@@ -456,28 +456,16 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     }
 
     let h_pad = if area.width < 60 { 1 } else { 2 };
-    let inner_width = area.width.saturating_sub(h_pad * 2).max(1);
-    let inner_height = area.height.saturating_sub(1) as usize;
-    let total_visual_lines = wrapped_lines_total(&lines, inner_width);
-    let max_scroll = total_visual_lines.saturating_sub(inner_height) as u16;
-    let scroll_y = max_scroll.saturating_sub(app.scroll_from_bottom);
-
     let paragraph = Paragraph::new(lines)
         .block(Block::default().padding(Padding::new(h_pad, h_pad, 1, 0)))
-        .wrap(Wrap { trim: false })
-        .scroll((scroll_y, 0));
-    frame.render_widget(paragraph, area);
-}
+        .wrap(Wrap { trim: false });
+    let total_visual_lines = paragraph.line_count(area.width);
+    let max_scroll = total_visual_lines
+        .saturating_sub(area.height as usize)
+        .min(u16::MAX as usize) as u16;
+    let scroll_y = max_scroll.saturating_sub(app.scroll_from_bottom);
 
-/// Count visual rows produced when wrapping `lines` into `width` columns (matching `Wrap { trim: false }`).
-fn wrapped_lines_total(lines: &[Line<'_>], width: u16) -> usize {
-    lines
-        .iter()
-        .map(|line| {
-            let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-            wrapped_single_line_rows(&text, width)
-        })
-        .sum()
+    frame.render_widget(paragraph.scroll((scroll_y, 0)), area);
 }
 
 /// Count visual rows for a multi-line string wrapped into `width` columns.
@@ -1656,6 +1644,61 @@ mod tests {
         assert!(
             rendered.contains("TAIL_PROMPT_OK"),
             "Expected tail of long wrapped prompt to be visible, got:\n{rendered}"
+        );
+    }
+
+    #[test]
+    fn rich_markdown_and_new_prompt_stay_visible_at_bottom() {
+        let mut app = TuiApp::new(
+            "openmi-default".into(),
+            PermissionMode::Trusted,
+            PathBuf::from("."),
+        );
+        let reply = "\
+| Check | Details |
+| --- | --- |
+| functions | `models` returns a catalog; `credits` still correctly rejects unauthenticated calls (401) |
+| cache | Upstash Redis `PING -> PONG` |
+| email | Resend key valid + domain verification status |
+| ai | AI provider `/models` reachable, key valid, and `llm_default_model` actually exists in the provider's list; live chat config sanity (AI not paused, catalog non-empty) |
+
+`admin-panel/public/index.html` / `app.js` / `styles.css` - a \"Run All Checks\" panel with grouped rows, per-check ✓/⚠/✗/skip badges, latency in ms, and actionable hint text under each failure.
+
+### Two design points worth noting
+
+1. **Unsaved-credential testing.** An optional collapsible block lets you paste an LLM base URL/key, Redis URL/token, or Resend key to validate values *before* saving them. Nothing is persisted.
+
+2. **Optional live email.** Entering a recipient sends one real Resend email, which is the only way to confirm the from-domain is verified rather than merely that the key parses.
+
+### Verification
+
+- Ran all unit tests and verified diagnostics endpoint.
+- END_OF_ASSISTANT_REPLY";
+
+        app.transcript.push(crate::tui::app::TranscriptEntry {
+            kind: TranscriptKind::Assistant,
+            text: reply.to_string(),
+        });
+        app.push_user("NEW_USER_PROMPT_VISIBLE".to_string());
+
+        let backend = TestBackend::new(42, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            rendered.contains("END_OF_ASSISTANT_REPLY"),
+            "Expected end of assistant reply to be visible, got:\n{rendered}"
+        );
+        assert!(
+            rendered.contains("NEW_USER_PROMPT_VISIBLE"),
+            "Expected newly sent user prompt to be visible, got:\n{rendered}"
         );
     }
 }
