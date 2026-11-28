@@ -78,6 +78,72 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="diagnostics-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="diagnostics-heading">Diagnostics &amp; Connectivity</h2>
+          <p class="panel-desc">
+            Verifies every external dependency behind the CLI — Supabase REST/Auth, migrated tables, the receipts
+            storage bucket, Edge Functions, Upstash Redis, Resend email and your AI provider. Nothing is saved: values
+            typed below are only used for this test run, and secrets are never echoed back.
+          </p>
+        </div>
+        <div class="panel-head-actions">
+          <button type="button" class="btn btn-secondary" id="run-diagnostics-btn">Run All Checks</button>
+        </div>
+      </div>
+
+      <details class="diag-overrides">
+        <summary>Optional: test unsaved credentials</summary>
+        <div class="form-grid diag-overrides-grid">
+          <div class="field">
+            <label for="diag-llm-base-url">LLM Base URL</label>
+            <input id="diag-llm-base-url" type="url" class="input mono" placeholder="Blank = use saved value" autocomplete="off" />
+            <span class="field-help">Changing the host requires an API key below (the stored key is never sent to a new host).</span>
+          </div>
+          <div class="field">
+            <label for="diag-llm-api-key">LLM API Key</label>
+            <input id="diag-llm-api-key" type="password" class="input mono" placeholder="Blank = use saved key" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="diag-redis-url">Upstash Redis REST URL</label>
+            <input id="diag-redis-url" type="url" class="input mono" placeholder="Blank = use Vercel env" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="diag-redis-token">Upstash Redis REST Token</label>
+            <input id="diag-redis-token" type="password" class="input mono" placeholder="Blank = use Vercel env" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="diag-resend-key">Resend API Key</label>
+            <input id="diag-resend-key" type="password" class="input mono" placeholder="Blank = use Vercel env" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="diag-email-to">Send a live test email to</label>
+            <input id="diag-email-to" type="email" class="input mono" placeholder="you@example.com (optional)" autocomplete="off" />
+            <span class="field-help">Sends one real email through Resend to confirm the from-domain is verified.</span>
+          </div>
+        </div>
+      </details>
+
+      <div id="diag-summary" class="diag-summary hidden"></div>
+
+      <div class="table-wrap">
+        <table class="data-table" id="diagnostics-table">
+          <thead>
+            <tr>
+              <th>Check</th>
+              <th class="col-num">Status</th>
+              <th>Detail</th>
+              <th class="col-num">Latency</th>
+            </tr>
+          </thead>
+          <tbody id="diagnostics-tbody">
+            <tr><td colspan="4" class="empty-cell">Press “Run All Checks” to probe each dependency.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="payments-heading">
       <div class="panel-head">
         <div>

@@ -688,6 +688,147 @@ function escapeAttr(str) {
   return escapeHtml(str).replace(/'/g, "&#39;");
 }
 
+const DIAG_GROUP_LABELS = {
+  config: "Configuration",
+  database: "Supabase database",
+  storage: "Supabase storage",
+  functions: "Edge Functions",
+  cache: "Upstash Redis",
+  email: "Resend email",
+  ai: "AI provider",
+};
+
+const DIAG_STATUS_BADGE = {
+  pass: "badge badge-ok",
+  warn: "badge badge-warn",
+  fail: "badge badge-danger",
+  skip: "badge badge-muted",
+};
+
+function renderDiagnostics(payload) {
+  const tbody = $("diagnostics-tbody");
+  const summaryEl = $("diag-summary");
+  if (!tbody) return;
+
+  const checks = Array.isArray(payload?.checks) ? payload.checks : [];
+  const summary = payload?.summary || {};
+
+  if (summaryEl) {
+    summaryEl.classList.remove("hidden");
+    summaryEl.innerHTML = `
+      <span class="${summary.fail > 0 ? "badge badge-danger" : summary.warn > 0 ? "badge badge-warn" : "badge badge-ok"}">
+        ${summary.fail > 0 ? "ACTION NEEDED" : summary.warn > 0 ? "DEGRADED" : "ALL GOOD"}
+      </span>
+      <span class="hint">
+        ${Number(summary.pass) || 0} passed · ${Number(summary.warn) || 0} warnings ·
+        ${Number(summary.fail) || 0} failed · ${Number(summary.skip) || 0} skipped —
+        ${payload?.checked_at ? new Date(payload.checked_at).toLocaleTimeString() : ""}
+      </span>
+    `;
+  }
+
+  tbody.innerHTML = "";
+  if (checks.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">No checks were run.</td></tr>`;
+    return;
+  }
+
+  let currentGroup = null;
+  for (const c of checks) {
+    if (c.group !== currentGroup) {
+      currentGroup = c.group;
+      const groupTr = document.createElement("tr");
+      groupTr.className = "diag-group-row";
+      const groupTd = document.createElement("td");
+      groupTd.colSpan = 4;
+      groupTd.textContent = DIAG_GROUP_LABELS[c.group] || c.group || "Other";
+      groupTr.appendChild(groupTd);
+      tbody.appendChild(groupTr);
+    }
+
+    const tr = document.createElement("tr");
+
+    const tdLabel = document.createElement("td");
+    tdLabel.textContent = c.label || c.id || "—";
+
+    const tdStatus = document.createElement("td");
+    tdStatus.className = "col-num";
+    const pill = document.createElement("span");
+    pill.className = DIAG_STATUS_BADGE[c.status] || "badge badge-muted";
+    pill.textContent = String(c.status || "unknown").toUpperCase();
+    tdStatus.appendChild(pill);
+
+    const tdDetail = document.createElement("td");
+    tdDetail.className = "diag-detail";
+    tdDetail.textContent = c.detail || "—";
+    if (c.hint) {
+      const hint = document.createElement("div");
+      hint.className = "diag-hint";
+      hint.textContent = c.hint;
+      tdDetail.appendChild(hint);
+    }
+
+    const tdLatency = document.createElement("td");
+    tdLatency.className = "col-num diag-latency";
+    tdLatency.textContent = Number.isFinite(c.latency_ms) ? `${c.latency_ms} ms` : "—";
+
+    tr.append(tdLabel, tdStatus, tdDetail, tdLatency);
+    tbody.appendChild(tr);
+  }
+}
+
+async function runDiagnostics() {
+  const btn = $("run-diagnostics-btn");
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  $("diagnostics-tbody").innerHTML =
+    `<tr><td colspan="4" class="empty-cell">Probing Supabase, Redis, Resend and the AI provider…</td></tr>`;
+  $("diag-summary").classList.add("hidden");
+
+  const payload = {};
+  const overrides = {
+    llm_base_url: $("diag-llm-base-url")?.value.trim(),
+    llm_api_key: $("diag-llm-api-key")?.value.trim(),
+    redis_url: $("diag-redis-url")?.value.trim(),
+    redis_token: $("diag-redis-token")?.value.trim(),
+    resend_api_key: $("diag-resend-key")?.value.trim(),
+    email_test_to: $("diag-email-to")?.value.trim(),
+  };
+  for (const [k, v] of Object.entries(overrides)) {
+    if (v) payload[k] = v;
+  }
+
+  try {
+    const res = await api("/api/diagnostics", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    renderDiagnostics(res);
+    if (res?.summary?.fail > 0) {
+      showToast(`${res.summary.fail} check(s) failed — see Diagnostics`, true);
+    } else if (res?.summary?.warn > 0) {
+      showToast(`Diagnostics finished with ${res.summary.warn} warning(s)`);
+    } else {
+      showToast("All connectivity checks passed");
+    }
+  } catch (err) {
+    $("diag-summary").classList.add("hidden");
+    $("diagnostics-tbody").innerHTML = "";
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 4;
+    td.className = "empty-cell";
+    td.textContent = `Diagnostics failed: ${err.message}`;
+    tr.appendChild(td);
+    $("diagnostics-tbody").appendChild(tr);
+    showToast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run All Checks";
+  }
+}
+
 async function loadAll() {
   setGlobalError(null);
   try {
@@ -917,6 +1058,8 @@ $("purge-devices-btn").addEventListener("click", async () => {
     showToast(err.message, true);
   }
 });
+
+$("run-diagnostics-btn")?.addEventListener("click", runDiagnostics);
 
 $("refresh-btn").addEventListener("click", loadAll);
 
