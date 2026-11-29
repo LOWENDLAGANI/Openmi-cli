@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use openmi_core::{
     AgentEvent, ApprovalDecision, ControlState, CreditStatus, Message, ModelInfo, PermissionMode,
-    ReasoningEffort, Role, TodoItem,
+    ReasoningEffort, Role, SponsorAd, TodoItem,
 };
 use similar::TextDiff;
 
@@ -337,6 +337,8 @@ pub struct TuiApp {
     pub settings: UserSettings,
     pub credits: Option<i64>,
     pub credit_status: Option<CreditStatus>,
+    pub sponsors: Vec<SponsorAd>,
+    pub sponsor_index: usize,
     pub cwd: PathBuf,
     pub control_state: ControlState,
     pub transcript: Vec<TranscriptEntry>,
@@ -446,6 +448,8 @@ impl TuiApp {
             settings: UserSettings::default(),
             credits: None,
             credit_status: None,
+            sponsors: Vec::new(),
+            sponsor_index: 0,
             cwd: canonical,
             control_state: ControlState::Idle,
             transcript: Vec::new(),
@@ -644,6 +648,20 @@ impl TuiApp {
     /// User-facing name of the currently selected model.
     pub fn model_display(&self) -> &str {
         self.display_name_for(&self.model)
+    }
+
+    pub fn current_sponsor(&self) -> Option<&SponsorAd> {
+        if self.sponsors.is_empty() {
+            None
+        } else {
+            Some(&self.sponsors[self.sponsor_index % self.sponsors.len()])
+        }
+    }
+
+    pub fn advance_sponsor(&mut self) {
+        if !self.sponsors.is_empty() {
+            self.sponsor_index = (self.sponsor_index + 1) % self.sponsors.len();
+        }
     }
 
     pub fn apply_credit_status(&mut self, status: CreditStatus) {

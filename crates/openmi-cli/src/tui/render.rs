@@ -666,6 +666,18 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             Span::styled("/help", pink),
         ]));
     }
+    if let Some(sp) = app.current_sponsor() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::styled("Sponsor", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(" · ", muted),
+            Span::styled(sp.brand_name.clone(), Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD)),
+            Span::styled(" — ", muted),
+            Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)),
+            Span::styled(" · ", muted),
+            Span::styled(sp.url.clone(), Style::default().fg(ACCENT)),
+        ]));
+    }
 
     let box_width = area.width.saturating_sub(4).clamp(28, 66);
     let box_height = (lines.len() as u16 + 2).min(area.height.saturating_sub(1).max(6));
@@ -703,10 +715,22 @@ fn render_activity_line(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         .active_activity_label()
         .unwrap_or_else(|| "Thinking...".to_string());
 
-    let line = Line::from(vec![
+    let mut spans = vec![
         Span::styled(format!("  {spinner} "), Style::default().fg(ACCENT)),
         Span::styled(label, Style::default().fg(MUTED)),
-    ]);
+    ];
+    if let Some(sp) = app.current_sponsor() {
+        spans.push(Span::styled("  │  ", Style::default().fg(BORDER_SUBTLE)));
+        spans.push(Span::styled("Sponsor: ", Style::default().fg(ACCENT)));
+        spans.push(Span::styled(
+            sp.brand_name.clone(),
+            Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(" — ", Style::default().fg(MUTED)));
+        spans.push(Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)));
+        spans.push(Span::styled(format!(" ({})", sp.url), Style::default().fg(MUTED)));
+    }
+    let line = Line::from(spans);
     frame.render_widget(Paragraph::new(line), area);
 }
 

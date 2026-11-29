@@ -170,6 +170,40 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="sponsors-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="sponsors-heading">CLI Sponsors &amp; Ads</h2>
+          <p class="panel-desc">Review advertiser submissions from <code>/advertise</code>, edit copy/URL before going live, pause/resume, or add your own House Promos.</p>
+        </div>
+        <button type="button" id="refresh-sponsors-btn" class="btn btn-sm btn-ghost">Refresh</button>
+      </div>
+
+      <form id="house-sponsor-form" style="display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 14px;align-items:center;">
+        <input id="house-brand" type="text" maxlength="40" class="input" style="width:150px;" placeholder="Brand (e.g. Openmi)" required />
+        <input id="house-tagline" type="text" maxlength="100" class="input" style="flex:1;min-width:200px;" placeholder="Short tagline (max 100 chars)" required />
+        <input id="house-url" type="url" class="input mono" style="width:220px;" placeholder="https://www.openmi.space" required />
+        <input id="house-days" type="number" min="1" max="3650" class="input mono" style="width:74px;" value="30" title="Duration (days)" />
+        <button type="submit" class="btn btn-sm btn-primary">+ Add House Ad</button>
+      </form>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Sponsor &amp; Copy (Editable)</th>
+              <th>Package &amp; Receipt</th>
+              <th>Status &amp; Views</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sponsors-tbody">
+            <tr><td colspan="4" class="empty-cell">Loading CLI sponsors…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="provider-heading">
       <div class="panel-head">
         <div>
