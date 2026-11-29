@@ -181,6 +181,10 @@ enum Commands {
         /// Convert Wallet Coins into a paid pass (pass-15 or pass-30).
         #[arg(long, value_name = "PLAN")]
         convert: Option<String>,
+
+        /// Convert Wallet Coins into overage token quota (1 Coin = 100k weighted tokens).
+        #[arg(long, value_name = "COINS")]
+        convert_quota: Option<i64>,
     },
 
     /// Open the Openmi Paid Pass upgrade page (/pay) in your browser.
@@ -244,8 +248,8 @@ enum Commands {
         #[arg(long, short = 'y', alias = "auto-approve")]
         yes: bool,
 
-        /// Allow spending wallet Coins automatically when daily credits are insufficient.
-        #[arg(long = "use-coins")]
+        /// Allow spending banked quota-wallet tokens automatically once the daily quota is used up.
+        #[arg(long = "use-wallet", alias = "use-coins")]
         use_coins: bool,
 
         /// Override the managed Openmi API base URL.
@@ -365,7 +369,8 @@ async fn main() -> ExitCode {
             json,
             api_url,
             convert,
-        }) => cmd::credits::execute(json, api_url, convert).await,
+            convert_quota,
+        }) => cmd::credits::execute(json, api_url, convert, convert_quota).await,
         Some(Commands::Upgrade {
             api_url,
             no_browser,

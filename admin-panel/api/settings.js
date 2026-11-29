@@ -120,6 +120,11 @@ function formatSettings(row, supabaseUrl) {
     paid_daily_credits: typeof row?.paid_daily_credits === "number" ? row.paid_daily_credits : 15,
     free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 2000000,
     paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 7000000,
+    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 150000,
+    paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 500000,
+    coin_quota_units: typeof row?.coin_quota_units === "number" ? row.coin_quota_units : 100000,
+    default_token_multiplier:
+      typeof row?.default_token_multiplier === "number" ? row.default_token_multiplier : 1.0,
     free_max_steps: typeof row?.free_max_steps === "number" ? row.free_max_steps : 40,
     paid_max_steps: typeof row?.paid_max_steps === "number" ? row.paid_max_steps : 70,
     pass_duration_minutes: typeof row?.pass_duration_minutes === "number" ? row.pass_duration_minutes : 60,
@@ -285,6 +290,29 @@ export default async function handler(req, res) {
           return sendJson(res, 400, { error: "paid_daily_token_limit must be >= 0" });
         }
         patch.paid_daily_token_limit = Math.floor(v);
+      }
+      for (const key of ["free_daily_quota", "paid_daily_quota"]) {
+        if (body[key] !== undefined) {
+          const v = Number(body[key]);
+          if (!Number.isFinite(v) || v < 0) {
+            return sendJson(res, 400, { error: `${key} must be >= 0` });
+          }
+          patch[key] = Math.floor(v);
+        }
+      }
+      if (body.coin_quota_units !== undefined) {
+        const v = Number(body.coin_quota_units);
+        if (!Number.isFinite(v) || v < 1) {
+          return sendJson(res, 400, { error: "coin_quota_units must be >= 1" });
+        }
+        patch.coin_quota_units = Math.floor(v);
+      }
+      if (body.default_token_multiplier !== undefined) {
+        const v = Number(body.default_token_multiplier);
+        if (!Number.isFinite(v) || v < 0) {
+          return sendJson(res, 400, { error: "default_token_multiplier must be >= 0" });
+        }
+        patch.default_token_multiplier = Math.round(v * 100) / 100;
       }
       if (body.free_max_steps !== undefined) {
         const v = Number(body.free_max_steps);
