@@ -107,29 +107,6 @@ fn auto_update_disabled() -> bool {
     false
 }
 
-const AUTO_UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
-
-fn should_check_for_update_now() -> bool {
-    let Ok(paths) = openmi_platform::AppPaths::resolve() else {
-        return true;
-    };
-    let stamp = paths.cache_dir.join("last_update_check");
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    if let Ok(raw) = std::fs::read_to_string(&stamp) {
-        if let Ok(last) = raw.trim().parse::<u64>() {
-            if now.saturating_sub(last) < AUTO_UPDATE_CHECK_INTERVAL_SECS {
-                return false;
-            }
-        }
-    }
-    let _ = std::fs::create_dir_all(&paths.cache_dir);
-    let _ = std::fs::write(&stamp, now.to_string());
-    true
-}
-
 /// Check for a newer release before booting the CLI and auto-update without prompting.
 ///
 /// Uses a short 3-second timeout for the version check so offline or slow networks never
