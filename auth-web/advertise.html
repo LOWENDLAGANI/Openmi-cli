@@ -50,16 +50,51 @@
       Every sponsor ad is reviewed by our operator before going live and rotates cleanly in the CLI welcome screen and thinking strip.
     </p>
 
-    <h2 style="font-size:16px;margin:24px 0 8px;">Live Terminal Preview</h2>
-    <div class="cli-preview" aria-live="polite">
-      <div><span class="p-pink">✦ Openmi CLI</span> <span class="p-muted">· AI coding assistant</span></div>
-      <div style="margin-top:6px;">
-        <span class="p-pink">Sponsor</span> <span class="p-muted">·</span>
-        <span class="p-lime" id="prev-brand">YourBrand</span>
-        <span class="p-muted">—</span>
-        <span id="prev-tagline">Ship faster with our developer API (free tier included)</span>
-        <span class="p-muted">·</span>
-        <span class="p-pink" id="prev-url">https://yourbrand.dev</span>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:24px 0 8px;">
+      <h2 style="font-size:16px;margin:0;">Live Terminal Preview (updates in real time)</h2>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-sm btn-primary" id="tab-welcome">Welcome Screen</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="tab-thinking">Thinking Bar</button>
+      </div>
+    </div>
+
+    <div class="cli-preview" aria-live="polite" style="padding:18px 20px;">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #26262e;">
+        <span style="width:10px;height:10px;border-radius:50%;background:#f28b82;display:inline-block;"></span>
+        <span style="width:10px;height:10px;border-radius:50%;background:#f5c26b;display:inline-block;"></span>
+        <span style="width:10px;height:10px;border-radius:50%;background:#c6ff4d;display:inline-block;"></span>
+        <span class="p-muted" style="margin-left:8px;font-size:12px;">openmi — ~/my-project</span>
+      </div>
+
+      <!-- Placement 1: Welcome Screen Card -->
+      <div id="mock-welcome" style="border:1px solid #ffb5d8;border-radius:10px;padding:16px 18px;text-align:center;max-width:640px;margin:0 auto;">
+        <div class="p-pink" style="margin-bottom:8px;">Openmi CLI</div>
+        <div class="p-muted" style="font-size:12px;margin-bottom:10px;">
+          <span class="p-pink">/plan</span> · <span class="p-pink">/compact</span> · <span class="p-pink">/model</span> · <span class="p-pink">/folder</span> · <span class="p-pink">/help</span>
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #2e2e36;word-break:break-word;">
+          <span class="p-pink">Sponsor</span> <span class="p-muted">·</span>
+          <span class="p-lime" data-prev-brand>YourBrand</span>
+          <span class="p-muted">—</span>
+          <span data-prev-tagline>Ship faster with our developer API (free tier included)</span>
+          <span class="p-muted">·</span>
+          <span class="p-pink" data-prev-url>https://yourbrand.dev</span>
+        </div>
+      </div>
+
+      <!-- Placement 2: Thinking / Activity Bar -->
+      <div id="mock-thinking" style="display:none;">
+        <div style="margin-bottom:8px;"><span class="p-lime">&gt;</span> <span>Refactor the auth middleware and add unit tests</span></div>
+        <div class="p-muted" style="margin-bottom:12px;font-size:12px;">  ✓ Read src/auth.ts · ✓ Updated src/auth.ts</div>
+        <div style="padding:8px 10px;background:#1b1b20;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          <span class="p-pink" id="mock-spinner">⠋</span>
+          <span class="p-muted"> Thinking...  │  </span>
+          <span class="p-pink">Sponsor: </span>
+          <span class="p-lime" data-prev-brand>YourBrand</span>
+          <span class="p-muted"> — </span>
+          <span data-prev-tagline>Ship faster with our developer API (free tier included)</span>
+          <span class="p-muted"> (<span data-prev-url>https://yourbrand.dev</span>)</span>
+        </div>
       </div>
     </div>
 
@@ -189,10 +224,35 @@
     }
 
     function updatePreview() {
-      $("prev-brand").textContent = $("adv-brand").value.trim() || "YourBrand";
-      $("prev-tagline").textContent = $("adv-tagline").value.trim() || "Ship faster with our developer API (free tier included)";
-      $("prev-url").textContent = $("adv-url").value.trim() || "https://yourbrand.dev";
+      const brand = $("adv-brand").value.trim() || "YourBrand";
+      const tagline = $("adv-tagline").value.trim() || "Ship faster with our developer API (free tier included)";
+      const url = $("adv-url").value.trim() || "https://yourbrand.dev";
+      document.querySelectorAll("[data-prev-brand]").forEach((el) => (el.textContent = brand));
+      document.querySelectorAll("[data-prev-tagline]").forEach((el) => (el.textContent = tagline));
+      document.querySelectorAll("[data-prev-url]").forEach((el) => (el.textContent = url));
     }
+
+    const tabWelcome = $("tab-welcome");
+    const tabThinking = $("tab-thinking");
+    const mockWelcome = $("mock-welcome");
+    const mockThinking = $("mock-thinking");
+    function setPreviewTab(which) {
+      const isWelcome = which === "welcome";
+      mockWelcome.style.display = isWelcome ? "" : "none";
+      mockThinking.style.display = isWelcome ? "none" : "";
+      tabWelcome.className = "btn btn-sm " + (isWelcome ? "btn-primary" : "btn-secondary");
+      tabThinking.className = "btn btn-sm " + (isWelcome ? "btn-secondary" : "btn-primary");
+    }
+    tabWelcome.addEventListener("click", () => setPreviewTab("welcome"));
+    tabThinking.addEventListener("click", () => setPreviewTab("thinking"));
+
+    const spinFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    let spinIdx = 0;
+    setInterval(() => {
+      spinIdx = (spinIdx + 1) % spinFrames.length;
+      const el = $("mock-spinner");
+      if (el) el.textContent = spinFrames[spinIdx];
+    }, 120);
 
     ["adv-brand", "adv-tagline", "adv-url"].forEach((id) => $(id).addEventListener("input", updatePreview));
     $("adv-pkg").addEventListener("change", renderPackages);
