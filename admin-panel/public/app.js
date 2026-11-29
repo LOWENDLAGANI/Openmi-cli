@@ -858,13 +858,14 @@ async function runDiagnostics() {
 async function loadAll() {
   setGlobalError(null);
   try {
-    const [settings, usersRes, devicesRes, paymentsRes, codesRes, waitlistRes] = await Promise.all([
+    const [settings, usersRes, devicesRes, paymentsRes, codesRes, waitlistRes, sponsorsRes] = await Promise.all([
       api("/api/settings"),
       api("/api/users"),
       api("/api/devices").catch(() => ({ devices: [] })),
       api("/api/payments").catch(() => ({ requests: [], pending_count: 0 })),
       api("/api/codes").catch(() => ({ codes: [] })),
       api("/api/waitlist").catch(() => ({ entries: [] })),
+      api("/api/sponsors").catch(() => ({ sponsors: [], pending_count: 0 })),
     ]);
     renderSettings(settings);
     state.users = usersRes.users || [];
@@ -873,6 +874,7 @@ async function loadAll() {
     renderPayments(paymentsRes.requests || [], paymentsRes.pending_count || 0);
     renderCodes(codesRes.codes || []);
     renderWaitlist(waitlistRes.entries || []);
+    renderSponsors(sponsorsRes.sponsors || []);
   } catch (err) {
     setGlobalError(
       `Failed to load Supabase data: ${err.message}. Make sure the latest Supabase migrations are applied and SUPABASE_SERVICE_ROLE_KEY is set in Vercel.`,
@@ -1351,3 +1353,132 @@ function renderWaitlist(entries) {
 $("refresh-waitlist-btn")?.addEventListener("click", () => loadAll());
 
 bootAuth();
+
+// ── CLI Sponsors & Ads ─────────────────────────────────────────────────────
+function renderSponsors(sponsors) {
+  const tbody = $("sponsors-tbody");
+  if (!tbody) return;
+  if (!sponsors || sponsors.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">No CLI sponsor submissions yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = "";
+  for (const s of sponsors) {
+    const badgeClass =
+      s.status === "active"
+        ? "badge-active"
+        : s.status === "rejected"
+          ? "badge-banned"
+          : "badge-zero";
+    const receiptLink = s.receipt_url
+      ? `<a href="${escapeAttr(s.receipt_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">Receipt ↗</a>`
+      : s.package_id === "house"
+        ? `<span class="hint">House Promo</span>`
+        : `<span class="hint">No receipt</span>`;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>
+        <div style="display:flex;flex-direction:column;gap:5px;min-width:240px;">
+          <div style="display:flex;gap:6px;">
+            <input type="text" class="input" style="width:130px;font-weight:600;" data-sp-brand value="${escapeAttr(s.brand_name)}" maxlength="40" title="Brand name" />
+            <input type="url" class="input mono" style="flex:1;" data-sp-url value="${escapeAttr(s.url)}" title="Target URL" />
+          </div>
+          <input type="text" class="input" data-sp-tagline value="${escapeAttr(s.tagline)}" maxlength="100" title="Tagline" />
+          <div class="hint">${escapeHtml(s.contact_email || "")}</div>
+        </div>
+      </td>
+      <td>
+        <div><strong>${escapeHtml(s.package_id)}</strong> (${s.days || 7}d) · <span class="mono">RM ${Number(s.amount_myr || 0).toFixed(2)}</span></div>
+        <div class="mono hint">${escapeHtml(s.reference || "—")}</div>
+        <div style="margin-top:4px;">${receiptLink}</div>
+      </td>
+      <td>
+        <span class="badge ${badgeClass}">${escapeHtml(s.status)}</span>
+        <div class="hint">${Number(s.impressions || 0).toLocaleString()} views</div>
+        ${s.ends_at ? `<div class="hint">Ends ${fmtShortDate(s.ends_at)}</div>` : ""}
+      </td>
+      <td class="col-actions">
+        <div class="row-actions" style="flex-wrap:wrap;gap:6px;">
+          ${
+            s.status === "pending"
+              ? `<button type="button" class="btn btn-sm btn-primary" data-sp-approve>Approve &amp; Go Live</button>
+                 <button type="button" class="btn btn-sm btn-danger-ghost" data-sp-reject>Reject</button>`
+              : s.status === "active"
+                ? `<button type="button" class="btn btn-sm btn-ghost" data-sp-pause>Pause</button>`
+                : s.status === "paused"
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-sp-resume>Resume</button>`
+                  : ""
+          }
+          <button type="button" class="btn btn-sm btn-ghost" data-sp-save>Save Edits</button>
+          <button type="button" class="btn btn-sm btn-danger-ghost" data-sp-del>Delete</button>
+        </div>
+      </td>
+    `;
+
+    const readEdits = () => ({
+      brand_name: tr.querySelector("[data-sp-brand]").value.trim(),
+      tagline: tr.querySelector("[data-sp-tagline]").value.trim(),
+      url: tr.querySelector("[data-sp-url]").value.trim(),
+    });
+
+    const callSponsorApi = async (payload, okMsg, btn) => {
+      if (btn) btn.disabled = true;
+      try {
+        await api("/api/sponsors", { method: "POST", body: JSON.stringify({ id: s.id, ...payload }) });
+        showToast(okMsg);
+        await loadAll();
+      } catch (err) {
+        showToast(err.message, true);
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    tr.querySelector("[data-sp-approve]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "review", decision: "active", days: s.days || 7, ...readEdits() }, `Approved ${s.brand_name} — now live in CLI!`, e.currentTarget),
+    );
+    tr.querySelector("[data-sp-reject]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "review", decision: "rejected" }, `Rejected sponsor ${s.brand_name}`, e.currentTarget),
+    );
+    tr.querySelector("[data-sp-pause]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "toggle", status: "paused" }, `Paused ${s.brand_name}`, e.currentTarget),
+    );
+    tr.querySelector("[data-sp-resume]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "toggle", status: "active" }, `Resumed ${s.brand_name}`, e.currentTarget),
+    );
+    tr.querySelector("[data-sp-save]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "update", ...readEdits() }, `Saved edits for ${s.brand_name}`, e.currentTarget),
+    );
+    tr.querySelector("[data-sp-del]")?.addEventListener("click", (e) =>
+      callSponsorApi({ action: "delete" }, `Deleted sponsor ${s.brand_name}`, e.currentTarget),
+    );
+
+    tbody.appendChild(tr);
+  }
+}
+
+$("house-sponsor-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/sponsors", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "create_house",
+        brand_name: $("house-brand").value.trim(),
+        tagline: $("house-tagline").value.trim(),
+        url: $("house-url").value.trim(),
+        days: Number($("house-days").value) || 30,
+      }),
+    });
+    $("house-brand").value = "";
+    $("house-tagline").value = "";
+    $("house-url").value = "";
+    showToast("House ad is now live in the CLI!");
+    await loadAll();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+$("refresh-sponsors-btn")?.addEventListener("click", () => loadAll());

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Advertise in Openmi CLI — Reach Developers in Their Terminal</title>
+  <meta name="description" content="Sponsor Openmi CLI and reach developers directly inside their terminal workspace. Simple 7, 14, and 30-day sponsor slots." />
+  <link rel="stylesheet" href="/site.css" />
+  <style>
+    .adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0; }
+    .pkg-card { border: 1px solid var(--border-strong); border-radius: 12px; padding: 18px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+    .pkg-card.is-selected { border-color: var(--pink-ink); box-shadow: 0 0 0 1px var(--pink-ink); }
+    .pkg-price { font-size: 26px; font-weight: 700; font-family: var(--font-mono); }
+    .cli-preview { background: #141417; color: #d9d9d9; border: 1px solid #2e2e36; border-radius: 12px; padding: 16px 18px; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; margin: 16px 0; overflow-x: auto; }
+    .cli-preview .p-pink { color: #ffb5d8; font-weight: 700; }
+    .cli-preview .p-lime { color: #c6ff4d; font-weight: 700; }
+    .cli-preview .p-muted { color: #9898a2; }
+    .adv-form { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; border: 1px solid var(--border-strong); border-radius: 12px; padding: 20px; background: var(--surface); }
+    .adv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .adv-field { display: flex; flex-direction: column; gap: 6px; }
+    .adv-field label { font-size: 13px; font-weight: 600; }
+    .adv-input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); font-size: 14px; }
+    .adv-status { padding: 10px 14px; border-radius: 8px; font-size: 13.5px; display: none; }
+    .adv-status.is-ok { display: block; background: rgba(34,197,94,.12); color: #16a34a; border: 1px solid rgba(34,197,94,.3); }
+    .adv-status.is-err { display: block; background: rgba(239,68,68,.12); color: #ef4444; border: 1px solid rgba(239,68,68,.3); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand-link">
+        <span class="brand-mark" aria-hidden="true">O</span>
+        <span>Openmi CLI</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/download">Download</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/pay">Passes</a>
+        <a href="/advertise" aria-current="page">Advertise</a>
+        <a href="/support">Support</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:860px;padding:40px 20px 64px;">
+    <span class="badge" style="margin-bottom:10px;display:inline-block;">CLI Sponsorship</span>
+    <h1 style="margin:0 0 10px;">Advertise inside Openmi CLI</h1>
+    <p class="muted" style="margin:0 0 20px;max-width:680px;">
+      Put your developer tool, SaaS, or API directly in front of engineers coding in their terminal.
+      Every sponsor ad is reviewed by our operator before going live and rotates cleanly in the CLI welcome screen and thinking strip.
+    </p>
+
+    <h2 style="font-size:16px;margin:24px 0 8px;">Live Terminal Preview</h2>
+    <div class="cli-preview" aria-live="polite">
+      <div><span class="p-pink">✦ Openmi CLI</span> <span class="p-muted">· AI coding assistant</span></div>
+      <div style="margin-top:6px;">
+        <span class="p-pink">Sponsor</span> <span class="p-muted">·</span>
+        <span class="p-lime" id="prev-brand">YourBrand</span>
+        <span class="p-muted">—</span>
+        <span id="prev-tagline">Ship faster with our developer API (free tier included)</span>
+        <span class="p-muted">·</span>
+        <span class="p-pink" id="prev-url">https://yourbrand.dev</span>
+      </div>
+    </div>
+
+    <h2 style="font-size:16px;margin:24px 0 8px;">1. Choose a Sponsor Package</h2>
+    <div class="adv-grid" id="pkg-grid"></div>
+
+    <form id="advertise-form" class="adv-form">
+      <h2 style="font-size:16px;margin:0;">2. Submit Your Ad &amp; Payment Receipt</h2>
+      <p class="muted" style="margin:0;font-size:13.5px;">
+        Step A: Pay for your selected package on
+        <a id="sociabuzz-link" href="https://sociabuzz.com/minetallestmc/tribe" target="_blank" rel="noopener noreferrer" style="color:var(--pink-ink);font-weight:600;text-decoration:underline;">Sociabuzz ↗</a>.
+        Step B: Fill in your ad copy and upload your receipt below. Once approved by our operator, your ad goes live immediately.
+      </p>
+
+      <div class="adv-row">
+        <div class="adv-field">
+          <label for="adv-brand">Brand Name (max 40 chars)</label>
+          <input id="adv-brand" class="adv-input" type="text" maxlength="40" placeholder="e.g. AcmeCloud" required />
+        </div>
+        <div class="adv-field">
+          <label for="adv-url">Target URL (https://...)</label>
+          <input id="adv-url" class="adv-input" type="url" placeholder="https://acme.dev" required />
+        </div>
+      </div>
+
+      <div class="adv-field">
+        <label for="adv-tagline">Short Tagline (max 100 chars)</label>
+        <input id="adv-tagline" class="adv-input" type="text" maxlength="100" placeholder="One-line pitch shown in the terminal" required />
+      </div>
+
+      <div class="adv-row">
+        <div class="adv-field">
+          <label for="adv-email">Contact Email</label>
+          <input id="adv-email" class="adv-input" type="email" placeholder="you@company.com" required />
+        </div>
+        <div class="adv-field">
+          <label for="adv-pkg">Package</label>
+          <select id="adv-pkg" class="adv-input" required>
+            <option value="7d">7-Day CLI Sponsor (RM 25)</option>
+            <option value="14d">14-Day CLI Sponsor (RM 45)</option>
+            <option value="30d">30-Day CLI Sponsor (RM 80)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="adv-row">
+        <div class="adv-field">
+          <label for="adv-amount">Amount Paid (MYR)</label>
+          <input id="adv-amount" class="adv-input" type="number" step="0.01" min="0.01" value="25.00" required />
+        </div>
+        <div class="adv-field">
+          <label for="adv-ref">Sociabuzz Transaction Reference</label>
+          <input id="adv-ref" class="adv-input" type="text" maxlength="120" placeholder="e.g. SBZ-123456789" required />
+        </div>
+      </div>
+
+      <div class="adv-field">
+        <label for="adv-receipt">Payment Receipt (PNG, JPEG, WEBP, or PDF · max 5 MB)</label>
+        <input id="adv-receipt" class="adv-input" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" required />
+      </div>
+
+      <div id="turnstile-advertise" style="margin:4px 0;"></div>
+      <div id="adv-status" class="adv-status" role="status" aria-live="polite"></div>
+
+      <button type="submit" id="adv-submit" class="btn btn-primary" style="align-self:flex-start;">Submit Sponsor Ad for Review →</button>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="/" class="brand-link" style="font-size:14px;">
+        <span class="brand-mark" style="width:28px;height:28px;font-size:13px;" aria-hidden="true">O</span>
+        <span>Openmi CLI</span>
+      </a>
+      <div class="footer-links">
+        <a href="/download">Download</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/pay">Passes</a>
+        <a href="/advertise">Advertise</a>
+        <a href="/support">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/site.js"></script>
+  <script type="module">
+    import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
+
+    const SPONSORS_ENDPOINT = "https://umjlmqeghfrfpduhkits.supabase.co/functions/v1/sponsors";
+    const $ = (id) => document.getElementById(id);
+
+    let packages = [
+      { id: "7d", name: "7-Day CLI Sponsor", days: 7, price_myr: 25 },
+      { id: "14d", name: "14-Day CLI Sponsor", days: 14, price_myr: 45 },
+      { id: "30d", name: "30-Day CLI Sponsor", days: 30, price_myr: 80 },
+    ];
+
+    function renderPackages() {
+      const grid = $("pkg-grid");
+      const sel = $("adv-pkg");
+      const current = sel.value || "7d";
+      grid.innerHTML = packages
+        .map(
+          (p) => `
+        <div class="pkg-card ${p.id === current ? "is-selected" : ""}" data-pkg="${p.id}" style="cursor:pointer;">
+          <strong>${p.name}</strong>
+          <div class="pkg-price">RM ${Number(p.price_myr).toFixed(2)}</div>
+          <div class="muted" style="font-size:13px;">${p.days} days · Rotates in CLI welcome &amp; thinking bar</div>
+        </div>`,
+        )
+        .join("");
+
+      sel.innerHTML = packages
+        .map((p) => `<option value="${p.id}">${p.name} (RM ${Number(p.price_myr).toFixed(2)})</option>`)
+        .join("");
+      sel.value = current;
+
+      const activePkg = packages.find((p) => p.id === sel.value) || packages[0];
+      if (activePkg) $("adv-amount").value = Number(activePkg.price_myr).toFixed(2);
+
+      grid.querySelectorAll("[data-pkg]").forEach((card) => {
+        card.addEventListener("click", () => {
+          sel.value = card.getAttribute("data-pkg");
+          renderPackages();
+        });
+      });
+    }
+
+    function updatePreview() {
+      $("prev-brand").textContent = $("adv-brand").value.trim() || "YourBrand";
+      $("prev-tagline").textContent = $("adv-tagline").value.trim() || "Ship faster with our developer API (free tier included)";
+      $("prev-url").textContent = $("adv-url").value.trim() || "https://yourbrand.dev";
+    }
+
+    ["adv-brand", "adv-tagline", "adv-url"].forEach((id) => $(id).addEventListener("input", updatePreview));
+    $("adv-pkg").addEventListener("change", renderPackages);
+
+    renderPackages();
+    mountTurnstile("turnstile-advertise");
+
+    fetch(SPONSORS_ENDPOINT)
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data.packages) && data.packages.length > 0) {
+          packages = data.packages;
+          renderPackages();
+        }
+        if (data.payment_link) {
+          $("sociabuzz-link").href = data.payment_link;
+        }
+      })
+      .catch(() => {});
+
+    $("advertise-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = $("adv-status");
+      const btn = $("adv-submit");
+      const file = $("adv-receipt").files?.[0];
+      if (!file) {
+        statusEl.className = "adv-status is-err";
+        statusEl.textContent = "Please attach your payment receipt.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Submitting…";
+      statusEl.className = "adv-status";
+
+      try {
+        const fd = new FormData();
+        fd.append("brand_name", $("adv-brand").value.trim());
+        fd.append("tagline", $("adv-tagline").value.trim());
+        fd.append("url", $("adv-url").value.trim());
+        fd.append("contact_email", $("adv-email").value.trim());
+        fd.append("package_id", $("adv-pkg").value);
+        fd.append("amount_myr", $("adv-amount").value);
+        fd.append("reference", $("adv-ref").value.trim());
+        fd.append("receipt", file);
+        fd.append("turnstile_token", getTurnstileToken("turnstile-advertise"));
+
+        const resp = await fetch(SPONSORS_ENDPOINT, { method: "POST", body: fd });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.message || data.error || `HTTP ${resp.status}`);
+        }
+        statusEl.className = "adv-status is-ok";
+        statusEl.textContent = "Submitted! Our operator will review your receipt and approve your CLI sponsor ad shortly.";
+        $("advertise-form").reset();
+        renderPackages();
+        updatePreview();
+      } catch (err) {
+        statusEl.className = "adv-status is-err";
+        statusEl.textContent = err.message || "Could not submit sponsor ad.";
+      } finally {
+        resetTurnstile("turnstile-advertise");
+        btn.disabled = false;
+        btn.textContent = "Submit Sponsor Ad for Review →";
+      }
+    });
+  </script>
+</body>
+</html>

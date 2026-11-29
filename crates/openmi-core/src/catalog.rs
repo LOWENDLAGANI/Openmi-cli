@@ -326,6 +326,33 @@ pub async fn convert_wallet_coins_to_pass(
     Ok(resp.json::<ConvertCoinsResult>().await?)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SponsorAd {
+    pub id: String,
+    pub brand_name: String,
+    pub tagline: String,
+    pub url: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SponsorsEnvelope {
+    #[serde(default)]
+    sponsors: Vec<SponsorAd>,
+}
+
+/// Fetch active operator-approved CLI sponsors (short timeout, non-fatal on failure).
+pub async fn fetch_active_sponsors(endpoint: &str) -> Result<Vec<SponsorAd>, CatalogError> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .build()?;
+    let resp = client.get(endpoint).send().await?;
+    if !resp.status().is_success() {
+        return Err(CatalogError::UnexpectedStatus(resp.status().as_u16()));
+    }
+    let env = resp.json::<SponsorsEnvelope>().await?;
+    Ok(env.sponsors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,8 +15,9 @@ use crossterm::terminal::{
 use futures_util::StreamExt;
 use openmi_checkpoints::CheckpointStore;
 use openmi_core::{
-    fetch_credit_status, fetch_models_with_fallback, AgentEvent, ApprovalDecision, CreditStatus,
-    ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
+    fetch_active_sponsors, fetch_credit_status, fetch_models_with_fallback, AgentEvent,
+    ApprovalDecision, CreditStatus, ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
+    SponsorAd,
 };
 use openmi_platform::AppPaths;
 use ratatui::backend::CrosstermBackend;
@@ -178,7 +179,24 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     let (turn_done_tx, mut turn_done_rx) = mpsc::channel::<openmi_core::AgentSession>(1);
     let (credit_tx, mut credit_rx) = mpsc::channel::<CreditStatus>(8);
     let (model_tx, mut model_rx) = mpsc::channel::<Vec<ModelInfo>>(2);
+    let (sponsor_tx, mut sponsor_rx) = mpsc::channel::<Vec<SponsorAd>>(2);
     let mut active_cancel: Option<CancellationToken> = None;
+
+    // Fetch active operator-approved CLI sponsors in background (non-blocking, short timeout).
+    {
+        let tx = sponsor_tx.clone();
+        let base = base_url_for_credits
+            .clone()
+            .unwrap_or_else(|| "https://umjlmqeghfrfpduhkits.supabase.co".to_string());
+        tokio::spawn(async move {
+            let ep = format!("{base}/functions/v1/sponsors?track=1");
+            if let Ok(sponsors) = fetch_active_sponsors(&ep).await {
+                if !sponsors.is_empty() {
+                    let _ = tx.send(sponsors).await;
+                }
+            }
+        });
+    }
 
     // Load the model catalog in the background so display names show up right away.
     {
@@ -801,6 +819,10 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
             }
             Some(models) = model_rx.recv() => {
                 app.apply_model_catalog(&models);
+                dirty = true;
+            }
+            Some(sponsors) = sponsor_rx.recv() => {
+                app.sponsors = sponsors;
                 dirty = true;
             }
             Some(status) = credit_rx.recv() => {
