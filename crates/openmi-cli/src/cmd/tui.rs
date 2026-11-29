@@ -1391,7 +1391,9 @@ fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String
     match err {
         // `session.rs` already emitted `AgentEvent::Error { code: "loop_cap", .. }`.
         openmi_core::CoreError::LoopCapExceeded(_) => None,
-        openmi_core::CoreError::OutOfCredits => Some(("out_of_credits".to_string(), err.to_string())),
+        openmi_core::CoreError::OutOfCredits => {
+            Some(("out_of_credits".to_string(), err.to_string()))
+        }
         openmi_core::CoreError::Unauthorized => Some(("unauthorized".to_string(), err.to_string())),
         openmi_core::CoreError::CoinsConfirmationRequired(_) => {
             Some(("coins_confirmation_required".to_string(), err.to_string()))

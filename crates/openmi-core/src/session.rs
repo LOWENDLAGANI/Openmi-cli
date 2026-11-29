@@ -46,13 +46,17 @@ pub enum CoreError {
     #[error("Turn cancelled.")]
     Cancelled,
 
-    #[error("Your session has expired or you're not signed in. Run `openmi login` to sign in again.")]
+    #[error(
+        "Your session has expired or you're not signed in. Run `openmi login` to sign in again."
+    )]
     Unauthorized,
 
     #[error("You've run out of credits. Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) or top up your balance to continue.")]
     OutOfCredits,
 
-    #[error("{0} Run `/upgrade` (or `openmi upgrade`) for more daily credits, or pass `--use-coins`.")]
+    #[error(
+        "{0} Run `/upgrade` (or `openmi upgrade`) for more daily credits, or pass `--use-coins`."
+    )]
     CoinsConfirmationRequired(String),
 
     #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.")]
