@@ -20,6 +20,10 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 12. `20261127000005_referral_invites.sql` — referral invite codes and paid-upgrade settlement trigger
 13. `20261128000001_windows_waitlist.sql` — Windows app waitlist table
 14. `20261128000002_fix_credit_ledger_and_sync_alias.sql` — `credit_ledger.kind` constraint fix, `sync_user_credits` alias, and `windows_waitlist` privilege lockdown
+15. `20261128000003_fix_admin_set_pass_and_redeem_sync.sql` — admin pass/redeem sync fixes
+16. `20261128000004_wallet_coin_plan_conversion.sql` — wallet Coins → pass conversion and manual payment coin conversion
+17. `20261128000005_cli_sponsors.sql` — CLI sponsor slots
+18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one weighted token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
 
 ## 2. Configure Edge Function secrets
 
@@ -45,7 +49,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
-Credit costs and daily allowances are configured in `app_settings` (`credit_cost`, per-model `credit_cost` in `models`, `free_daily_credits`, `paid_daily_credits`, `pass_duration_minutes`), not via env vars. New users start with the `user_credits.balance` column default (6 after migration 4).
+Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / `paid_daily_quota` (weighted tokens per UTC day), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (tokens banked per Coin), plus the legacy `free_daily_credits` / `paid_daily_credits` day counters and `pass_15_coin_cost` / `pass_30_coin_cost`. Migration 18 stubs `acquire_model_pass` and `refund_hour_session` to no-ops so older chat deployments cannot double-charge.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase.
 

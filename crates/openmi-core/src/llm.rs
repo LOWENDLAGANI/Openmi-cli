@@ -276,11 +276,14 @@ pub async fn stream_step(
         if status == 402 {
             let body_text = resp.text().await.unwrap_or_default();
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
-                if v.get("error").and_then(|e| e.as_str()) == Some("coins_confirmation_required") {
+                if matches!(
+                    v.get("error").and_then(|e| e.as_str()),
+                    Some("wallet_confirmation_required") | Some("coins_confirmation_required")
+                ) {
                     let summary = v
                         .get("message")
                         .and_then(|m| m.as_str())
-                        .unwrap_or("Daily credits are insufficient. Spend Coins from your wallet to continue?")
+                        .unwrap_or("Your daily quota is used up. Spend banked overage tokens to continue?")
                         .to_string();
                     return Err(CoreError::CoinsConfirmationRequired(summary));
                 }

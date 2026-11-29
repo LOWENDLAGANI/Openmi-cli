@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#FFB5D8" />
-  <meta name="description" content="Openmi Console — view your daily credits, token usage, active hourly pass, model availability, and CLI activity." />
+  <meta name="description" content="Openmi Console — view your daily weighted-token quota, overage wallet, model availability, and CLI activity." />
   <title>Dashboard — Openmi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -95,7 +95,7 @@
       <section id="signed-out-section" class="signed-out-card hidden">
         <div>
           <h2>Sign in to view your usage &amp; quotas</h2>
-          <p>Check your daily credits, 2M / 7M daily token usage, lifetime AI tokens, active hourly model pass, and credit ledger.</p>
+          <p>Check your daily weighted-token quota, 150k / 500k daily allowance, lifetime AI tokens, overage quota wallet, and credit ledger.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a href="/login?next=/dashboard" class="btn btn-primary">Sign in to Console</a>
@@ -147,7 +147,7 @@
         <div class="pass-strip" id="active-pass-strip">
           <div class="pass-strip-left">
             <div class="pass-strip-title">
-              <span>Active Hourly Pass</span>
+              <span>Overage Quota Wallet</span>
               <span class="badge badge-free" id="pass-status-badge">Idle</span>
             </div>
             <div class="pass-strip-sub" id="pass-status-desc">Starts automatically on your first CLI prompt.</div>
@@ -270,7 +270,7 @@
               <tr>
                 <th>Model</th>
                 <th>Context</th>
-                <th>Hourly Cost</th>
+                <th>Quota Cost</th>
                 <th>Availability</th>
               </tr>
             </thead>
@@ -286,7 +286,7 @@
         <div class="panel-head">
           <div>
             <h2 id="activity-heading">Recent Activity &amp; Credit Ledger</h2>
-            <p class="panel-desc">Latest hourly passes, automatic refunds, top-ups, and credit grants.</p>
+            <p class="panel-desc">Latest token charges, quota top-ups, coin conversions, and credit grants.</p>
           </div>
           <a href="/pay" class="btn btn-secondary btn-sm">View Receipts</a>
         </div>
