@@ -1052,8 +1052,6 @@ Deno.serve(async (req: Request) => {
   }
 
   const streamId = crypto.randomUUID();
-  const dailyTokensUsed = isByok ? 0 : Number(passMeta.daily_tokens_used ?? 0);
-  const dailyTokenLimit = isByok ? 0 : Number(passMeta.daily_token_limit ?? 0);
   const effectiveRpm = isByok ? Math.max(paidRpm, 60) : (isPaid ? paidRpm : freeRpm);
   const effectiveBurst10s = isByok ? Math.max(paidBurst10s, 15) : (isPaid ? paidBurst10s : freeBurst10s);
   const effectiveConcurrency = isByok ? Math.max(paidMaxConcurrency, 4) : (isPaid ? paidMaxConcurrency : freeMaxConcurrency);
@@ -1070,8 +1068,8 @@ Deno.serve(async (req: Request) => {
     globalRpmLimit: globalChatRpm,
     globalDailyTokenLimit: isByok ? 0 : globalDailyTokenLimit,
     estimatedInputTokens: isByok ? 0 : estimatedInputTokens,
-    dailyTokensUsed,
-    dailyTokenLimit,
+    dailyTokensUsed: 0,
+    dailyTokenLimit: 0,
   });
 
   if (!rl.allowed) {
@@ -1085,7 +1083,6 @@ Deno.serve(async (req: Request) => {
     const reasonMessages: Record<string, string> = {
       account_cooldown: `Temporarily paused due to repeated rate-limit violations. Try again in ${rl.retryAfterSecs}s.`,
       concurrency_limit: `Too many concurrent requests active (max ${effectiveConcurrency}). Retrying in ${rl.retryAfterSecs}s.`,
-      daily_token_limit_exceeded: `Daily token limit reached (${dailyTokensUsed.toLocaleString("en-US")} / ${dailyTokenLimit.toLocaleString("en-US")} tokens). Resets at 00:00 UTC.`,
       rate_limited_burst: `Sending requests too quickly. Please wait ${rl.retryAfterSecs}s.`,
       rate_limited_rpm: `Rate limit reached (${effectiveRpm} requests/min). Retrying in ${rl.retryAfterSecs}s.`,
       rate_limited_tpm: `Token throughput limit reached (${(isPaid ? paidTpm : freeTpm).toLocaleString("en-US")} tokens/min). Please wait ${rl.retryAfterSecs}s.`,

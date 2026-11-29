@@ -896,19 +896,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 }
 
 fn format_credit_summary(status: &CreditStatus) -> String {
-    let token_cap = status.effective_daily_token_limit();
-    let token_line = if token_cap > 0 {
-        format!(
-            "{}/{} tok",
-            openmi_core::format_token_count(status.daily_tokens_used),
-            openmi_core::format_token_count(token_cap)
-        )
-    } else {
-        format!(
-            "{} tok",
-            openmi_core::format_token_count(status.daily_tokens_used)
-        )
-    };
     let plan_line = if status.is_paid {
         match status.paid_until.as_deref() {
             Some(u) => format!("PAID (until {})", u.get(..10).unwrap_or(u)),
@@ -930,7 +917,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         )
     };
     let mut out = format!(
-        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Quota wallet: {} | Raw tokens: {token_line} | Max turns: {} | Coins: {}",
+        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Quota wallet: {} | Max turns: {} | Coins: {}",
         openmi_core::format_token_count(status.quota_wallet),
         status.effective_max_steps(),
         status.wallet_credit
