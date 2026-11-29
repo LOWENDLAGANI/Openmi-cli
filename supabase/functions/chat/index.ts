@@ -1368,7 +1368,8 @@ Deno.serve(async (req: Request) => {
               continue;
             }
 
-            // Capture OpenAI-compatible usage chunk (prompt_tokens + completion_tokens).
+            // Capture OpenAI-compatible usage chunk (prompt_tokens + completion_tokens),
+            // discounting cached prompt tokens (weighted at 10% to match upstream cache pricing).
             if (parsed.usage && typeof parsed.usage === "object") {
               const u = parsed.usage as Record<string, unknown>;
               const promptTok =
@@ -1387,9 +1388,26 @@ Deno.serve(async (req: Request) => {
                 typeof u.total_tokens === "number" && Number.isFinite(u.total_tokens)
                   ? Math.max(0, Math.floor(u.total_tokens))
                   : 0;
-              const combined = promptTok + completionTok;
+              const promptDetails =
+                u.prompt_tokens_details && typeof u.prompt_tokens_details === "object"
+                  ? (u.prompt_tokens_details as Record<string, unknown>)
+                  : u.input_tokens_details && typeof u.input_tokens_details === "object"
+                    ? (u.input_tokens_details as Record<string, unknown>)
+                    : null;
+              const cachedTokRaw =
+                promptDetails &&
+                typeof promptDetails.cached_tokens === "number" &&
+                Number.isFinite(promptDetails.cached_tokens)
+                  ? Math.max(0, Math.floor(promptDetails.cached_tokens))
+                  : typeof u.cache_read_input_tokens === "number" &&
+                      Number.isFinite(u.cache_read_input_tokens)
+                    ? Math.max(0, Math.floor(u.cache_read_input_tokens))
+                    : 0;
+              const cachedTok = Math.min(promptTok, cachedTokRaw);
+              const effectivePromptTok = (promptTok - cachedTok) + Math.ceil(cachedTok * 0.1);
+              const combined = effectivePromptTok + completionTok;
               if (combined > 0 || totalTok > 0) {
-                reportedTokens = Math.max(combined, totalTok);
+                reportedTokens = combined > 0 ? combined : totalTok;
               }
             }
 
