@@ -11,6 +11,7 @@
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/refund-policy", "destination": "/refund-policy.html" },
     { "source": "/support", "destination": "/support.html" },
-    { "source": "/waitlist", "destination": "/waitlist.html" }
+    { "source": "/waitlist", "destination": "/waitlist.html" },
+    { "source": "/advertise", "destination": "/advertise.html" }
   ]
 }
