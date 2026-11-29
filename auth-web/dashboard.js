@@ -148,45 +148,43 @@ function renderCredits(c) {
   const paidNote = isPaid && c.paid_until ? `Paid until ${fmtDate(c.paid_until)}` : "Free tier · 00:00 UTC reset";
   $("sidebar-paid-until").textContent = paidNote;
 
-  // Overage quota wallet & reset countdown
-  $("metric-quota-wallet").textContent = fmtTokens(quotaWallet);
+  // Backup overage tank & reset countdown (no raw token counts exposed)
+  $("metric-quota-wallet").textContent = quotaWallet > 0 ? "Available" : "Empty";
   const resetIn = fmtCountdown(c.next_reset_at);
   $("metric-reset-countdown").textContent = resetIn
     ? `Daily pool resets in ${resetIn} (00:00 UTC)`
     : "Non-expiring backup tank · resets 00:00 UTC";
 
-  // Daily weighted token quota
+  // Daily quota remaining (percentage only)
   if (quotaLimit > 0) {
-    const pct = quotaLimit > 0 ? Math.min(100, Math.round((quotaUsed / quotaLimit) * 100)) : 0;
-    $("metric-daily-tokens").textContent = `${fmtTokens(quotaUsed)} / ${fmtTokens(quotaLimit)}`;
-    $("metric-token-pct").textContent = `${pct}%`;
+    const remainingPct = Math.max(
+      0,
+      Math.min(100, Math.round(((quotaLimit - quotaUsed) / quotaLimit) * 100)),
+    );
+    $("metric-daily-tokens").textContent = `${remainingPct}% left`;
+    $("metric-token-pct").textContent = `${remainingPct}%`;
     const tokBar = $("bar-daily-tokens");
-    tokBar.style.width = `${pct}%`;
-    tokBar.className = `progress-fill${pct >= 100 ? " is-danger" : pct >= 80 ? " is-warn" : ""}`;
+    tokBar.style.width = `${remainingPct}%`;
+    tokBar.className = `progress-fill${remainingPct === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
-      pct >= 100
+      remainingPct === 0
         ? quotaWallet > 0
-          ? `Daily quota used — overage now draws ${fmtTokens(quotaWallet)} banked tokens`
+          ? "Daily quota used — drawing from backup tank"
           : "Daily quota used — resets at 00:00 UTC"
-        : `${fmtTokens(Math.max(0, quotaLimit - quotaUsed))} weighted tokens left today (×model cost)`;
+        : "Daily allowance remaining · resets at 00:00 UTC";
   } else {
-    $("metric-daily-tokens").textContent = fmtTokens(quotaUsed);
+    $("metric-daily-tokens").textContent = "100% left";
     $("metric-token-pct").textContent = "∞";
-    $("bar-daily-tokens").style.width = "0%";
+    $("bar-daily-tokens").style.width = "100%";
     $("metric-token-sub").textContent = "Unlimited daily quota";
   }
 
-  // Lifetime tokens (from account creation until now)
-  $("metric-lifetime-tokens").textContent = totalTokens.toLocaleString("en-US");
-  const createdAt = currentSession?.user?.created_at;
-  $("metric-lifetime-sub").textContent = createdAt
-    ? `In + out since ${fmtDate(createdAt)}`
-    : "Total input + output since account creation";
-
   // Wallet & turns
   $("metric-max-steps").textContent = `${maxSteps} turns`;
-  if ($("metric-pass-duration")) $("metric-pass-duration").textContent = `${fmtTokens(quotaWallet)} banked`;
-  $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (1 Coin = ${fmtTokens(coinUnits)} tokens) · ${paidNote}`;
+  if ($("metric-pass-duration")) {
+    $("metric-pass-duration").textContent = quotaWallet > 0 ? "Backup ready" : "No backup";
+  }
+  $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} · ${paidNote}`;
 
   // Wallet Coin -> Paid Plan conversion panel
   const cost15 = Number(c.pass_15_coin_cost ?? 15);
@@ -217,19 +215,19 @@ function renderCredits(c) {
   updateConvertCard("15", cost15);
   updateConvertCard("30", cost30);
 
-  // Overage quota wallet
+  // Backup overage strip
   const badge = $("pass-status-badge");
   const desc = $("pass-status-desc");
   if (badge && desc) {
     if (quotaWallet > 0) {
-      badge.textContent = `${fmtTokens(quotaWallet)} banked`;
+      badge.textContent = "Available";
       badge.className = "badge badge-paid";
       desc.textContent =
-        "Banked overage tokens are charged only after your daily quota is used up, and never expire.";
+        "Your backup tank is charged only after your daily quota reaches 0%, and never expires.";
     } else {
       badge.textContent = "Empty";
       badge.className = "badge badge-free";
-      desc.textContent = `No banked overage. Convert Coins (1 Coin = ${fmtTokens(coinUnits)} tokens) to keep working past your daily quota.`;
+      desc.textContent = "No backup overage. Convert Coins anytime to keep working past your daily quota.";
     }
   }
 
