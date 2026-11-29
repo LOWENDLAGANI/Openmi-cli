@@ -2,7 +2,7 @@
 // Replace TURNSTILE_SITE_KEY below with your Cloudflare Turnstile Site Key
 // from https://dash.cloudflare.com/?to=/:account/turnstile
 
-export const TURNSTILE_SITE_KEY = window.OPENMI_TURNSTILE_SITE_KEY || "";
+export const TURNSTILE_SITE_KEY = window.OPENMI_TURNSTILE_SITE_KEY || "0x4AAAAAAGYHL3ohFluM7wM3";
 
 const widgetIds = new Map();
 const tokens = new Map();
