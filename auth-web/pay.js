@@ -112,7 +112,7 @@ function renderPlans(plans, paymentLink, paused) {
             <h2 class="plan-title">${escapeHtml(p.name)}</h2>
             <span class="plan-tag">${tag}</span>
           </div>
-          <p class="plan-submeta">500k weighted tokens/day · +${p.upfront_credit} Wallet Coins</p>
+          <p class="plan-submeta">3.3× daily quota · +${p.upfront_credit} Wallet Coins</p>
           <div class="plan-price-row">
             <span class="plan-price">${escapeHtml(priceInfo.text)}</span>
             <span class="plan-period">/ ${p.days} days</span>
@@ -122,8 +122,8 @@ function renderPlans(plans, paymentLink, paused) {
           <div class="plan-divider" aria-hidden="true"></div>
           <ul class="plan-features">
             <li>
-              <div class="plan-feature-title">500,000 weighted tokens/day</div>
-              <div class="plan-feature-desc">Over 3.3x the 150k Free daily pool (resets 00:00 UTC). Switch models mid-chat for free.</div>
+              <div class="plan-feature-title">Over 3.3× higher daily quota</div>
+              <div class="plan-feature-desc">Much larger daily allowance than Free (resets 00:00 UTC). Switch models mid-chat for free.</div>
             </li>
             <li>
               <div class="plan-feature-title">Extended 70 turns/prompt</div>
@@ -135,7 +135,7 @@ function renderPlans(plans, paymentLink, paused) {
             </li>
             <li>
               <div class="plan-feature-title">+${p.upfront_credit} upfront Wallet Coins</div>
-              <div class="plan-feature-desc">Convert Coins anytime (1 Coin = 100k non-expiring overage tokens) when your daily pool hits zero.</div>
+              <div class="plan-feature-desc">Convert Coins anytime into your non-expiring backup tank when your daily quota hits 0%.</div>
             </li>
             <li>
               <div class="plan-feature-title">Extendable pass, never auto-renews</div>
@@ -153,7 +153,7 @@ function renderPlans(plans, paymentLink, paused) {
         <h2 class="plan-title">Free tier</h2>
         <span class="plan-tag">Always free</span>
       </div>
-      <p class="plan-submeta">150k weighted tokens/day · 40 turns/prompt</p>
+      <p class="plan-submeta">Standard daily quota · 40 turns/prompt</p>
       <div class="plan-price-row">
         <span class="plan-price">${escapeHtml(freePrice.text)}</span>
         <span class="plan-period">/ forever</span>
@@ -162,12 +162,12 @@ function renderPlans(plans, paymentLink, paused) {
       <div class="plan-divider" aria-hidden="true"></div>
       <ul class="plan-features">
         <li>
-          <div class="plan-feature-title">150,000 weighted tokens/day</div>
+          <div class="plan-feature-title">Daily quota included</div>
           <div class="plan-feature-desc">Resets every day at 00:00 UTC. Switch between Free-tier models anytime at zero extra cost.</div>
         </li>
         <li>
-          <div class="plan-feature-title">Non-expiring overage wallet</div>
-          <div class="plan-feature-desc">Convert Coins (1 Coin = 100k weighted tokens) into a permanent backup tank if you run out.</div>
+          <div class="plan-feature-title">Non-expiring backup tank</div>
+          <div class="plan-feature-desc">Convert Coins into a permanent backup tank whenever you need extra capacity.</div>
         </li>
         <li>
           <div class="plan-feature-title">Instant CLI workspace</div>
@@ -362,8 +362,8 @@ async function loadPayments() {
     const qLimit = Number(c.daily_quota_limit ?? (c.is_paid ? 500000 : 150000));
     const qUsed = Number(c.daily_quota_used ?? 0);
     const qRem = Math.max(0, qLimit - qUsed);
-    const fmtK = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-    $("stat-daily").textContent = `${fmtK(qRem)} / ${fmtK(qLimit)}`;
+    const remPct = qLimit > 0 ? Math.max(0, Math.min(100, Math.round((qRem / qLimit) * 100))) : 100;
+    $("stat-daily").textContent = `${remPct}%`;
     const coins = Number(c.wallet_credit ?? 0);
     $("stat-wallet").textContent = `${coins} ${coins === 1 ? "Coin" : "Coins"}`;
 
