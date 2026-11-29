@@ -235,6 +235,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 
     let mut events = EventStream::new();
     let mut ticker = interval(Duration::from_millis(120));
+    let mut last_sponsor_rotate = std::time::Instant::now();
     let mut dirty = true;
 
     while !app.should_quit {
@@ -426,6 +427,8 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                 }
                             }
                             KeyAction::Submit(input_text) => {
+                                app.advance_sponsor();
+                                last_sponsor_rotate = std::time::Instant::now();
                                 // Check if the user invoked a loaded slash-command skill (`/name [args]`).
                                 let matched_skill = input_text.trim().strip_prefix('/').and_then(|rest| {
                                     let mut parts = rest.splitn(2, char::is_whitespace);
@@ -861,6 +864,13 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
             _ = ticker.tick() => {
                 if app.is_busy() {
                     app.tick = app.tick.wrapping_add(1);
+                    dirty = true;
+                }
+                if app.sponsors.len() > 1
+                    && last_sponsor_rotate.elapsed() >= Duration::from_secs(45)
+                {
+                    app.advance_sponsor();
+                    last_sponsor_rotate = std::time::Instant::now();
                     dirty = true;
                 }
             }

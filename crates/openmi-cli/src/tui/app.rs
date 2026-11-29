@@ -650,6 +650,15 @@ impl TuiApp {
         self.display_name_for(&self.model)
     }
 
+    /// Show sponsor ads to Free-tier users only (hide for Paid pass users).
+    pub fn should_show_sponsors(&self) -> bool {
+        !self
+            .credit_status
+            .as_ref()
+            .map(|cs| cs.is_paid)
+            .unwrap_or(false)
+    }
+
     pub fn current_sponsor(&self) -> Option<&SponsorAd> {
         if self.sponsors.is_empty() {
             None
@@ -658,7 +667,6 @@ impl TuiApp {
         }
     }
 
-    #[allow(dead_code)]
     pub fn advance_sponsor(&mut self) {
         if !self.sponsors.is_empty() {
             self.sponsor_index = (self.sponsor_index + 1) % self.sponsors.len();

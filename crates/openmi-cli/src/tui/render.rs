@@ -50,6 +50,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
     } else {
         0
     };
+    let sponsor_height: u16 = if app.should_show_sponsors() && area.height >= 8 {
+        1
+    } else {
+        0
+    };
     let input_inner_width = area.width.saturating_sub(4).max(1);
     let wrapped_input_lines = if app.input.text().is_empty() {
         1
@@ -58,7 +63,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
     };
     let max_input_height = area
         .height
-        .saturating_sub(header_height + activity_height + todo_height + popup_height + 3)
+        .saturating_sub(
+            header_height + activity_height + todo_height + popup_height + sponsor_height + 3,
+        )
         .max(3);
     let input_height = (wrapped_input_lines + 2).min(max_input_height);
 
@@ -70,6 +77,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
             Constraint::Length(activity_height),
             Constraint::Length(todo_height),
             Constraint::Length(popup_height),
+            Constraint::Length(sponsor_height),
             Constraint::Length(input_height),
             Constraint::Length(1),
         ])
@@ -90,8 +98,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
             render_mention_suggestions(frame, app, root[4]);
         }
     }
-    render_input(frame, app, root[5]);
-    render_footer(frame, app, root[6]);
+    if sponsor_height > 0 {
+        render_sponsor_strip(frame, app, root[5]);
+    }
+    render_input(frame, app, root[6]);
+    render_footer(frame, app, root[7]);
 
     if let Some(pending) = &app.pending_approval {
         render_approval_popup(
@@ -707,24 +718,6 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             Span::styled("/help", pink),
         ]));
     }
-    if let Some(sp) = app.current_sponsor() {
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![
-            Span::styled(
-                "Sponsor",
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(" · ", muted),
-            Span::styled(
-                sp.brand_name.clone(),
-                Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(" — ", muted),
-            Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)),
-            Span::styled(" · ", muted),
-            Span::styled(sp.url.clone(), Style::default().fg(ACCENT)),
-        ]));
-    }
 
     let box_width = area.width.saturating_sub(4).clamp(28, 66);
     let box_height = (lines.len() as u16 + 2).min(area.height.saturating_sub(1).max(6));
@@ -770,31 +763,38 @@ fn render_activity_line(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     } else {
         Style::default().fg(INFO).add_modifier(Modifier::BOLD)
     };
-    let mut spans = vec![
+    let spans = vec![
         Span::styled(
             format!("  {spinner} "),
             Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
         ),
         Span::styled(label, label_style),
     ];
-    if let Some(sp) = app.current_sponsor() {
-        spans.push(Span::styled("  │  ", Style::default().fg(BORDER_SUBTLE)));
-        spans.push(Span::styled("Sponsor: ", Style::default().fg(ACCENT)));
-        spans.push(Span::styled(
-            sp.brand_name.clone(),
-            Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
-        ));
-        spans.push(Span::styled(" — ", Style::default().fg(MUTED)));
-        spans.push(Span::styled(
-            sp.tagline.clone(),
-            Style::default().fg(CHROME),
-        ));
-        spans.push(Span::styled(
-            format!(" ({})", sp.url),
-            Style::default().fg(MUTED),
-        ));
-    }
     let line = Line::from(spans);
+    frame.render_widget(Paragraph::new(line), area);
+}
+
+fn render_sponsor_strip(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
+    let line = if let Some(sp) = app.current_sponsor() {
+        Line::from(vec![
+            Span::styled(
+                "  Sponsor: ",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                sp.brand_name.clone(),
+                Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" — ", Style::default().fg(MUTED)),
+            Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)),
+            Span::styled(format!(" ({})", sp.url), Style::default().fg(INFO)),
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled("  Advertise here → ", Style::default().fg(MUTED)),
+            Span::styled("openmi.space/advertise", Style::default().fg(ACCENT)),
+        ])
+    };
     frame.render_widget(Paragraph::new(line), area);
 }
 
