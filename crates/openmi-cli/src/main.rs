@@ -79,8 +79,8 @@ struct Cli {
     auto_approve: bool,
 
     /// Model identifier override (when launching the default TUI or `-p` headless mode).
-    #[arg(long, default_value = "openmi-default")]
-    model: String,
+    #[arg(long)]
+    model: Option<String>,
 
     /// Permission mode override (default comes from `/settings`, initially `trusted`): read-only, ask, trusted, full-access.
     #[arg(long)]
@@ -107,8 +107,8 @@ enum Commands {
     /// Launch the interactive ratatui TUI (also the default when no subcommand is given).
     Tui {
         /// Model identifier override.
-        #[arg(long, default_value = "openmi-default")]
-        model: String,
+        #[arg(long)]
+        model: Option<String>,
 
         /// Permission mode override: read-only, ask, trusted, full-access.
         #[arg(long)]
@@ -301,9 +301,14 @@ async fn main() -> ExitCode {
             if let Some(prompt) = cli.prompt {
                 match parse_output_format(cli.output_format.as_deref(), false) {
                     Ok(output_format) => {
+                        let resolved_model = cli.model.unwrap_or_else(|| {
+                            settings::UserSettings::load_default()
+                                .last_model
+                                .unwrap_or_else(|| "openmi-default".to_string())
+                        });
                         cmd::run::execute(RunOptions {
                             prompt,
-                            model: cli.model,
+                            model: resolved_model,
                             permission: cli.permission,
                             cwd: cli.cwd,
                             output_format,

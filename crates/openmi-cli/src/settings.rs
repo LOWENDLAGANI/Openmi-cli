@@ -38,6 +38,10 @@ pub struct UserSettings {
     /// Shell lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`).
     #[serde(default)]
     pub hooks: HooksConfig,
+
+    /// Last model selected via `/model`, remembered locally across sessions and logins.
+    #[serde(default)]
+    pub last_model: Option<String>,
 }
 
 impl Default for UserSettings {
@@ -49,6 +53,7 @@ impl Default for UserSettings {
             reasoning_effort: ReasoningEffort::default(),
             permissions: PermissionRules::default(),
             hooks: HooksConfig::default(),
+            last_model: None,
         }
     }
 }
@@ -214,6 +219,7 @@ mod tests {
                 deny: vec!["Bash(rm -rf *)".into()],
             },
             hooks: HooksConfig::default(),
+            last_model: Some("claude-sonnet-4".into()),
         };
         updated.save_to(&path).unwrap();
 
@@ -231,6 +237,7 @@ mod tests {
             reasoning_effort: ReasoningEffort::Off,
             permissions: PermissionRules::default(),
             hooks: HooksConfig::default(),
+            last_model: None,
         };
         assert_eq!(s.effective_permission_mode(), PermissionMode::ReadOnly);
     }

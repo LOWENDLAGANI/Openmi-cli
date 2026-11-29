@@ -44,7 +44,7 @@ use crate::tui::slash::{execute_slash, parse_slash, SlashOutcome, FULL_ACCESS_CO
 
 #[derive(Debug, Clone)]
 pub struct TuiOptions {
-    pub model: String,
+    pub model: Option<String>,
     pub permission: Option<String>,
     pub cwd: Option<PathBuf>,
     pub api_url: Option<String>,
@@ -118,10 +118,15 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
         .as_ref()
         .map(|s| s.id.clone())
         .unwrap_or_else(SessionStore::new_session_id);
-    let initial_model = resumed
-        .as_ref()
-        .map(|s| s.model.clone())
-        .unwrap_or(opts.model);
+    let (initial_model, mut prompt_model_on_start) = if let Some(explicit) = opts.model {
+        (explicit, false)
+    } else if let Some(saved) = resumed.as_ref() {
+        (saved.model.clone(), false)
+    } else if let Some(remembered) = user_settings.last_model.clone() {
+        (remembered, false)
+    } else {
+        ("openmi-default".to_string(), true)
+    };
 
     let checkpoints = Arc::new(Mutex::new(CheckpointStore::new()));
     let (approval_tx, mut approval_rx) = mpsc::channel::<PendingApproval>(8);
@@ -290,6 +295,8 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                             }
                             KeyAction::SelectedModel(chosen) => {
                                 app.model = chosen.id.clone();
+                                app.settings.last_model = Some(chosen.id.clone());
+                                let _ = app.settings.save_default();
                                 if let Some(s) = session.as_mut() {
                                     s.set_model(chosen.id.clone());
                                 } else {
@@ -558,6 +565,8 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 .map(|(id, _)| id.clone())
                                                 .unwrap_or(m);
                                             app.model = m.clone();
+                                            app.settings.last_model = Some(m.clone());
+                                            let _ = app.settings.save_default();
                                             if let Some(s) = session.as_mut() {
                                                 s.set_model(m.clone());
                                             } else {
@@ -823,6 +832,10 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
             }
             Some(models) = model_rx.recv() => {
                 app.apply_model_catalog(&models);
+                if prompt_model_on_start && app.model_selector.is_none() && !models.is_empty() {
+                    prompt_model_on_start = false;
+                    app.model_selector = Some(ModelSelectorState::new(models, &app.model));
+                }
                 dirty = true;
             }
             Some(sponsors) = sponsor_rx.recv() => {
