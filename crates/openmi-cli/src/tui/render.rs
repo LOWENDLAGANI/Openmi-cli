@@ -418,10 +418,7 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             TranscriptKind::System => {
                 for (idx, line_text) in entry.text.lines().enumerate() {
                     let prefix = if idx == 0 { "• " } else { "  " };
-                    lines.push(Line::from(Span::styled(
-                        format!("{prefix}{line_text}"),
-                        Style::default().fg(MUTED),
-                    )));
+                    lines.push(style_system_line(prefix, line_text));
                 }
             }
             TranscriptKind::Error => {
@@ -476,6 +473,82 @@ fn wrapped_text_rows(text: &str, width: u16) -> usize {
     text.split('\n')
         .map(|line| wrapped_single_line_rows(line, width))
         .sum()
+}
+
+/// Style a `TranscriptKind::System` line (including `/help` output) with high-contrast Openmi
+/// brand colors so headings, slash commands, keybindings, and descriptions are easy to read.
+fn style_system_line(prefix: &str, line_text: &str) -> Line<'static> {
+    let trimmed = line_text.trim();
+    if trimmed.is_empty() {
+        return Line::from("");
+    }
+
+    let bullet_span = Span::styled(
+        prefix.to_string(),
+        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+    );
+
+    // Section heading (e.g. "Slash commands:", "Keybindings:", "Permission modes:")
+    if !line_text.starts_with(' ') && trimmed.ends_with(':') {
+        return Line::from(vec![
+            bullet_span,
+            Span::styled(
+                line_text.to_string(),
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+        ]);
+    }
+
+    // Footer tip line (e.g. "More info: /help steps | /help modes | ...")
+    if let Some(rest) = line_text.strip_prefix("More info:") {
+        let mut spans = vec![
+            bullet_span,
+            Span::styled(
+                "More info:".to_string(),
+                Style::default().fg(WARNING).add_modifier(Modifier::BOLD),
+            ),
+        ];
+        for (i, part) in rest.split('|').enumerate() {
+            if i > 0 {
+                spans.push(Span::styled(" |", Style::default().fg(MUTED)));
+            }
+            spans.push(Span::styled(
+                part.to_string(),
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ));
+        }
+        return Line::from(spans);
+    }
+
+    // Indented two-column help row: "  /cmd <arg>    Description" or "  Ctrl+C    Cancel"
+    if let Some(after_indent) = line_text.strip_prefix("  ") {
+        if let Some(split_idx) = after_indent.find("  ") {
+            let left = &after_indent[..split_idx];
+            let right = &after_indent[split_idx..];
+            let left_trimmed = left.trim();
+            if !left_trimmed.is_empty() && !right.trim().is_empty() {
+                let left_color = if left_trimmed.starts_with('/') || left_trimmed.starts_with("openmi") {
+                    SUCCESS
+                } else {
+                    WARNING
+                };
+                return Line::from(vec![
+                    Span::styled(format!("{prefix}  "), Style::default().fg(MUTED)),
+                    Span::styled(
+                        left.to_string(),
+                        Style::default().fg(left_color).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(right.to_string(), Style::default().fg(CHROME)),
+                ]);
+            }
+        }
+    }
+
+    // Default system line: bright Chrome Silver for readability.
+    Line::from(vec![
+        bullet_span,
+        Span::styled(line_text.to_string(), Style::default().fg(CHROME)),
+    ])
 }
 
 /// Count visual rows for a single logical line (no `\n`) wrapped into `width` columns.
