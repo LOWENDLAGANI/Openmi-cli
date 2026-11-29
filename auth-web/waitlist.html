@@ -184,6 +184,7 @@
             </button>
           </form>
 
+          <div id="turnstile-waitlist" style="margin-top:12px;"></div>
           <div id="waitlist-status" class="waitlist-status" role="status" aria-live="polite"></div>
 
           <ul class="waitlist-perks">
@@ -215,54 +216,61 @@
   </footer>
 
   <script src="/site.js"></script>
-  <script>
-    (function () {
-      var WAITLIST_ENDPOINT = "https://umjlmqeghfrfpduhkits.supabase.co/functions/v1/waitlist";
-      var form = document.getElementById("waitlist-form");
-      var emailInput = document.getElementById("waitlist-email");
-      var submitBtn = document.getElementById("waitlist-submit");
-      var statusEl = document.getElementById("waitlist-status");
+  <script type="module">
+    import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
 
-      function showStatus(msg, isError) {
-        statusEl.textContent = msg;
-        statusEl.className = "waitlist-status is-visible " + (isError ? "is-err" : "is-ok");
+    const WAITLIST_ENDPOINT = "https://umjlmqeghfrfpduhkits.supabase.co/functions/v1/waitlist";
+    const form = document.getElementById("waitlist-form");
+    const emailInput = document.getElementById("waitlist-email");
+    const submitBtn = document.getElementById("waitlist-submit");
+    const statusEl = document.getElementById("waitlist-status");
+
+    mountTurnstile("turnstile-waitlist");
+
+    function showStatus(msg, isError) {
+      statusEl.textContent = msg;
+      statusEl.className = "waitlist-status is-visible " + (isError ? "is-err" : "is-ok");
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const email = (emailInput.value || "").trim();
+      if (!email) {
+        showStatus("Please enter your email address.", true);
+        return;
       }
 
-      form.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        var email = (emailInput.value || "").trim();
-        if (!email) {
-          showStatus("Please enter your email address.", true);
-          return;
-        }
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Registering…";
+      statusEl.className = "waitlist-status";
 
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Registering…";
-        statusEl.className = "waitlist-status";
-
-        try {
-          var res = await fetch(WAITLIST_ENDPOINT, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, source: "waitlist_page" })
-          });
-          var data = await res.json().catch(function () { return {}; });
-          if (!res.ok) {
-            showStatus(data.message || data.error || "Could not register right now. Please try again.", true);
-          } else {
-            showStatus(data.message || "You're on the Windows App waitlist!", false);
-            if (!data.already_registered) {
-              emailInput.value = "";
-            }
+      try {
+        const res = await fetch(WAITLIST_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email,
+            source: "waitlist_page",
+            turnstile_token: getTurnstileToken("turnstile-waitlist"),
+          })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          showStatus(data.message || data.error || "Could not register right now. Please try again.", true);
+        } else {
+          showStatus(data.message || "You're on the Windows App waitlist!", false);
+          if (!data.already_registered) {
+            emailInput.value = "";
           }
-        } catch (err) {
-          showStatus("Network error. Please check your connection and try again.", true);
-        } finally {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Join Waitlist";
         }
-      });
-    })();
+      } catch (err) {
+        showStatus("Network error. Please check your connection and try again.", true);
+      } finally {
+        resetTurnstile("turnstile-waitlist");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Join Waitlist";
+      }
+    });
   </script>
 </body>
 </html>

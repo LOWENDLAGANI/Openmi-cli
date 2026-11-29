@@ -7,6 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit, getClientIp, isUpstashConfigured } from "../_shared/upstash.ts";
+import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 
 const DEVICE_CODE_TTL_SECONDS = 600; // 10 minutes
 const POLL_INTERVAL_SECONDS = 5;
@@ -196,6 +197,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json().catch(() => ({}));
+    const tsCheck = await verifyTurnstileToken(
+      typeof body.turnstile_token === "string" ? body.turnstile_token : null,
+      req,
+    );
+    if (!tsCheck.ok) {
+      return jsonResponse({ error: "turnstile_failed", message: tsCheck.message }, 400);
+    }
     const userCode = String(body.user_code ?? "").trim().toUpperCase();
     const action = String(body.action ?? "approve").toLowerCase();
 
