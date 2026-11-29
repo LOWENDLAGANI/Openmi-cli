@@ -527,11 +527,12 @@ fn style_system_line(prefix: &str, line_text: &str) -> Line<'static> {
             let right = &after_indent[split_idx..];
             let left_trimmed = left.trim();
             if !left_trimmed.is_empty() && !right.trim().is_empty() {
-                let left_color = if left_trimmed.starts_with('/') || left_trimmed.starts_with("openmi") {
-                    SUCCESS
-                } else {
-                    WARNING
-                };
+                let left_color =
+                    if left_trimmed.starts_with('/') || left_trimmed.starts_with("openmi") {
+                        SUCCESS
+                    } else {
+                        WARNING
+                    };
                 return Line::from(vec![
                     Span::styled(format!("{prefix}  "), Style::default().fg(MUTED)),
                     Span::styled(
@@ -669,9 +670,15 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     if let Some(sp) = app.current_sponsor() {
         lines.push(Line::from(""));
         lines.push(Line::from(vec![
-            Span::styled("Sponsor", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "Sponsor",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" · ", muted),
-            Span::styled(sp.brand_name.clone(), Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                sp.brand_name.clone(),
+                Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(" — ", muted),
             Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)),
             Span::styled(" · ", muted),
@@ -727,8 +734,14 @@ fn render_activity_line(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
         ));
         spans.push(Span::styled(" — ", Style::default().fg(MUTED)));
-        spans.push(Span::styled(sp.tagline.clone(), Style::default().fg(CHROME)));
-        spans.push(Span::styled(format!(" ({})", sp.url), Style::default().fg(MUTED)));
+        spans.push(Span::styled(
+            sp.tagline.clone(),
+            Style::default().fg(CHROME),
+        ));
+        spans.push(Span::styled(
+            format!(" ({})", sp.url),
+            Style::default().fg(MUTED),
+        ));
     }
     let line = Line::from(spans);
     frame.render_widget(Paragraph::new(line), area);

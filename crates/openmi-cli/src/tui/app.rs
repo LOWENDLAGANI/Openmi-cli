@@ -658,6 +658,7 @@ impl TuiApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn advance_sponsor(&mut self) {
         if !self.sponsors.is_empty() {
             self.sponsor_index = (self.sponsor_index + 1) % self.sponsors.len();

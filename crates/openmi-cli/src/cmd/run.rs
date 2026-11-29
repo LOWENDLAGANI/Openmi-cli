@@ -72,7 +72,13 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
     };
 
     let checkpoints = Arc::new(Mutex::new(CheckpointStore::new()));
-    checkpoints.lock().unwrap_or_else(|e| { eprintln!("Warning: checkpoint mutex poisoned; recovering"); e.into_inner() }).begin_run();
+    checkpoints
+        .lock()
+        .unwrap_or_else(|e| {
+            eprintln!("Warning: checkpoint mutex poisoned; recovering");
+            e.into_inner()
+        })
+        .begin_run();
 
     let approval_handler = select_headless_approval_handler(opts.yes);
     let mut session = build_session_with_options(

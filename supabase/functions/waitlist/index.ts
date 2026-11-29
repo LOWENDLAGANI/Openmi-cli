@@ -115,7 +115,12 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_payload", message: "Request body is empty or too large." }, 400);
   }
 
-  let body: { email?: unknown; source?: unknown; captcha_token?: unknown };
+  let body: {
+    email?: unknown;
+    source?: unknown;
+    turnstile_token?: unknown;
+    captcha_token?: unknown;
+  };
   try {
     const parsed = JSON.parse(rawText);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {

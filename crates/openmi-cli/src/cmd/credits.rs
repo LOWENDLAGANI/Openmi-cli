@@ -26,7 +26,8 @@ pub async fn execute(
                 plan_id
             )));
         }
-        let res = match convert_wallet_coins_to_pass(&endpoint, &valid.access_token, plan_id).await {
+        let res = match convert_wallet_coins_to_pass(&endpoint, &valid.access_token, plan_id).await
+        {
             Ok(r) => r,
             Err(CatalogError::Unauthorized) => return Err(CliError::Auth(AuthError::Revoked)),
             Err(err) => return Err(CliError::Other(err.into())),
@@ -42,10 +43,7 @@ pub async fn execute(
                 res.coins_spent, res.plan_id, res.days_added
             );
             if let Some(ref until) = res.paid_until {
-                println!(
-                    "Paid Until:    {}",
-                    until.get(..10).unwrap_or(until)
-                );
+                println!("Paid Until:    {}", until.get(..10).unwrap_or(until));
             }
             println!("Wallet Coins:  {} remaining", res.wallet_credit);
             println!("Daily Credits: {}", res.balance);
