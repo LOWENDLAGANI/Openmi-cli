@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
 import {
   initCurrency,
   getCurrencyState,
@@ -447,6 +448,7 @@ $("receipt-form").addEventListener("submit", async (e) => {
   fd.append("reference", $("ref-input").value.trim());
   fd.append("note", noteWithCurrency.slice(0, 500));
   fd.append("receipt", file);
+  fd.append("turnstile_token", getTurnstileToken("turnstile-pay"));
 
   const btn = $("submit-btn");
   btn.disabled = true;
@@ -471,6 +473,7 @@ $("receipt-form").addEventListener("submit", async (e) => {
   } catch (err) {
     showStatus(err.message || "Network error uploading receipt.", "error");
   } finally {
+    resetTurnstile("turnstile-pay");
     btn.disabled = false;
     btn.textContent = "Submit Receipt for Approval →";
   }
@@ -514,3 +517,4 @@ supabase.auth.onAuthStateChange((_event, session) => {
 
 const { data } = await supabase.auth.getSession();
 renderAuth(data.session);
+mountTurnstile("turnstile-pay");

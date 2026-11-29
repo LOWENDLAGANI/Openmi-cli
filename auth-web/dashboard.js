@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
 import {
   initCurrency,
   getCurrencyState,
@@ -545,7 +546,7 @@ $("redeem-form")?.addEventListener("submit", async (e) => {
         "Content-Type": "application/json",
         Authorization: `Bearer ${currentSession.access_token}`,
       },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, turnstile_token: getTurnstileToken("turnstile-redeem") }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
@@ -562,10 +563,13 @@ $("redeem-form")?.addEventListener("submit", async (e) => {
     statusEl.style.color = "var(--danger)";
     statusEl.textContent = err.message || "Could not redeem code.";
   } finally {
+    resetTurnstile("turnstile-redeem");
     btn.disabled = false;
     btn.textContent = "Redeem";
   }
 });
+
+mountTurnstile("turnstile-redeem");
 
 $("btn-copy-ref-code")?.addEventListener("click", async (e) => {
   if (!currentReferralCode) return;

@@ -11,6 +11,7 @@
 //                                  - Optionally notifies operator via Resend (non-fatal on mail failure)
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 
 const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -313,6 +314,11 @@ Deno.serve(async (req: Request) => {
       form = await req.formData();
     } catch (_) {
       return jsonResponse({ error: "invalid_request", message: "Expected multipart/form-data body." }, 400);
+    }
+
+    const tsCheck = await verifyTurnstileToken(String(form.get("turnstile_token") ?? ""), req);
+    if (!tsCheck.ok) {
+      return jsonResponse({ error: "turnstile_failed", message: tsCheck.message }, 400);
     }
 
     const planId = String(form.get("plan_id") ?? "").trim();

@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
 
 const SUPABASE_URL = "https://umjlmqeghfrfpduhkits.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5VfWWlMRio4X-dCfq8IZnw_oYPbh6db";
@@ -211,6 +212,7 @@ async function submitDecision(action) {
       body: JSON.stringify({
         user_code: code,
         action,
+        turnstile_token: getTurnstileToken("turnstile-verify"),
       }),
     });
     const data = await resp.json().catch(() => ({}));
@@ -233,6 +235,7 @@ async function submitDecision(action) {
       $("done-desc").textContent = "The CLI login request was denied.";
     }
   } catch (err) {
+    resetTurnstile("turnstile-verify");
     showStatus(`Error: ${err.message}`, "error");
     $("btn-approve").disabled = false;
     $("btn-deny").disabled = false;
@@ -244,6 +247,7 @@ $("btn-deny").addEventListener("click", () => submitDecision("deny"));
 
 // Boot
 initDeviceCode();
+mountTurnstile("turnstile-verify");
 supabase.auth.onAuthStateChange((_event, session) => {
   renderView(session);
 });

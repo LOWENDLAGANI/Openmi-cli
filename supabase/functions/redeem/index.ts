@@ -2,6 +2,7 @@
 // Redeems a Coin giveaway / promo code for the authenticated user.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -46,6 +47,14 @@ Deno.serve(async (req: Request) => {
     body = (await req.json()) as Record<string, unknown>;
   } catch (_) {
     return jsonResponse({ error: "invalid_request", message: "Expected JSON body" }, 400);
+  }
+
+  const tsCheck = await verifyTurnstileToken(
+    typeof body.turnstile_token === "string" ? body.turnstile_token : null,
+    req,
+  );
+  if (!tsCheck.ok) {
+    return jsonResponse({ error: "turnstile_failed", message: tsCheck.message }, 400);
   }
 
   const code = String(body.code ?? "").trim().toUpperCase();

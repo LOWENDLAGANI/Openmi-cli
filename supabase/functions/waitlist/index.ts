@@ -5,6 +5,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { checkSimpleRateLimit, getClientIp } from "../_shared/upstash.ts";
+import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -135,27 +136,15 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_email", message: "Please enter a valid email address." }, 400);
   }
 
-  // TODO: Set WAITLIST_TURNSTILE_SECRET in Supabase Secrets and pass `captcha_token`
-  // from the frontend form to enforce Cloudflare Turnstile verification.
-  const turnstileSecret = (Deno.env.get("WAITLIST_TURNSTILE_SECRET") ?? "").trim();
-  if (turnstileSecret) {
-    const token = typeof body.captcha_token === "string" ? body.captcha_token.trim() : "";
-    if (!token) {
-      return jsonResponse({ error: "captcha_required", message: "Please complete the verification challenge." }, 400);
-    }
-    try {
-      const verifyResp = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret: turnstileSecret, response: token, remoteip: clientIp }),
-      });
-      const verifyJson = (await verifyResp.json().catch(() => ({}))) as { success?: boolean };
-      if (!verifyJson.success) {
-        return jsonResponse({ error: "captcha_failed", message: "Verification failed. Please try again." }, 403);
-      }
-    } catch (_) {
-      return jsonResponse({ error: "captcha_error", message: "Could not verify challenge right now." }, 503);
-    }
+  const tsToken =
+    typeof body.turnstile_token === "string"
+      ? body.turnstile_token
+      : typeof body.captcha_token === "string"
+        ? body.captcha_token
+        : null;
+  const tsCheck = await verifyTurnstileToken(tsToken, req);
+  if (!tsCheck.ok) {
+    return jsonResponse({ error: "turnstile_failed", message: tsCheck.message }, 400);
   }
 
   const emailRl = await checkSimpleRateLimit("waitlist_email", normalized, 2, 3600);
