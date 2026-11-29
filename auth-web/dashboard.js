@@ -182,6 +182,35 @@ function renderCredits(c) {
   $("metric-pass-duration").textContent = `${passMins}m pass`;
   $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (no expiry · 1:1) · ${paidNote}`;
 
+  // Wallet Coin -> Paid Plan conversion panel
+  const cost15 = Number(c.pass_15_coin_cost ?? 15);
+  const cost30 = Number(c.pass_30_coin_cost ?? 29);
+  const walletBadge = $("convert-wallet-badge");
+  if (walletBadge) walletBadge.textContent = `${wallet} ${wallet === 1 ? "Coin" : "Coins"}`;
+
+  const updateConvertCard = (suffix, cost) => {
+    const costEl = $(`convert-cost-${suffix}`);
+    const barEl = $(`convert-bar-${suffix}`);
+    const subEl = $(`convert-sub-${suffix}`);
+    const btnEl = $(`btn-convert-${suffix}`);
+    const topupEl = $(`link-topup-${suffix}`);
+    if (costEl) costEl.textContent = `${cost} Coins`;
+    const pct = cost > 0 ? Math.min(100, Math.round((wallet / cost) * 100)) : 100;
+    if (barEl) barEl.style.width = `${pct}%`;
+    const shortBy = Math.max(0, cost - wallet);
+    if (shortBy === 0) {
+      if (subEl) subEl.textContent = `Ready! You have ${wallet} / ${cost} coins. Converting extends your Paid Pass by +${suffix} days.`;
+      if (btnEl) btnEl.disabled = false;
+      if (topupEl) topupEl.style.display = "none";
+    } else {
+      if (subEl) subEl.textContent = `You have ${wallet} / ${cost} coins — need ${shortBy} more ${shortBy === 1 ? "coin" : "coins"}.`;
+      if (btnEl) btnEl.disabled = true;
+      if (topupEl) topupEl.style.display = "";
+    }
+  };
+  updateConvertCard("15", cost15);
+  updateConvertCard("30", cost30);
+
   // Active hourly pass
   const activeMs = c.pass_expires_at ? Date.parse(c.pass_expires_at) - Date.now() : 0;
   const badge = $("pass-status-badge");
@@ -269,6 +298,8 @@ function renderLedger(rows) {
     admin_pass: { label: "Pass Update", cls: "badge-paid" },
     redeem_code: { label: "Coin Code", cls: "badge-paid" },
     referral_bonus: { label: "Invite Bonus", cls: "badge-paid" },
+    coin_convert: { label: "Plan Convert", cls: "badge-paid" },
+    payment_convert: { label: "Payment -> Coins", cls: "badge-paid" },
   };
 
   const fmtDelta = (n) => {
@@ -446,6 +477,51 @@ $("btn-refresh").addEventListener("click", async () => {
 $("btn-signout").addEventListener("click", async () => {
   await supabase.auth.signOut();
   window.location.reload();
+});
+
+document.querySelectorAll("[data-convert-plan]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!currentSession) return;
+    const planId = btn.getAttribute("data-convert-plan");
+    if (!planId) return;
+    const statusEl = $("convert-status-msg");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Converting…";
+    if (statusEl) {
+      statusEl.style.display = "block";
+      statusEl.style.color = "var(--ink-secondary)";
+      statusEl.textContent = "Converting wallet coins into your paid pass…";
+    }
+    try {
+      const resp = await fetch(CREDITS_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${currentSession.access_token}`,
+          apikey: SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({ plan_id: planId }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.message || data.error || `HTTP ${resp.status}`);
+      }
+      if (statusEl) {
+        statusEl.style.color = "var(--ok)";
+        statusEl.textContent = `Success! Converted ${data.coins_spent} coins into +${data.days_added} paid days.`;
+      }
+      await loadDashboardData(true);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = "var(--danger)";
+        statusEl.textContent = err.message || "Could not convert coins.";
+      }
+    } finally {
+      btn.textContent = origText;
+      if (currentCredits) renderCredits(currentCredits);
+    }
+  });
 });
 
 $("redeem-form")?.addEventListener("submit", async (e) => {

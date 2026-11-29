@@ -210,11 +210,13 @@ Deno.serve(async (req: Request) => {
   let topupPaused = /^(on|true|1|paused|yes)$/i.test((Deno.env.get("TOPUP_PAUSED") ?? "").trim());
   let paidDailyCredits = 15;
   let freeDailyCredits = 6;
+  let pass15CoinCost = 15;
+  let pass30CoinCost = 29;
 
   try {
     const { data: cfg } = await admin
       .from("app_settings")
-      .select("payment_link, topup_paused, paid_daily_credits, free_daily_credits")
+      .select("payment_link, topup_paused, paid_daily_credits, free_daily_credits, pass_15_coin_cost, pass_30_coin_cost")
       .eq("id", 1)
       .maybeSingle();
     if (cfg) {
@@ -222,12 +224,18 @@ Deno.serve(async (req: Request) => {
       if (typeof cfg.topup_paused === "boolean") topupPaused = cfg.topup_paused;
       if (typeof cfg.paid_daily_credits === "number") paidDailyCredits = cfg.paid_daily_credits;
       if (typeof cfg.free_daily_credits === "number") freeDailyCredits = cfg.free_daily_credits;
+      if (typeof cfg.pass_15_coin_cost === "number" && cfg.pass_15_coin_cost > 0) pass15CoinCost = Math.floor(cfg.pass_15_coin_cost);
+      if (typeof cfg.pass_30_coin_cost === "number" && cfg.pass_30_coin_cost > 0) pass30CoinCost = Math.floor(cfg.pass_30_coin_cost);
     }
   } catch (_) {
     // Use defaults if not migrated yet.
   }
 
-  const plans = PLANS.map((p) => ({ ...p, daily_credits: paidDailyCredits }));
+  const plans = PLANS.map((p) => ({
+    ...p,
+    daily_credits: paidDailyCredits,
+    coin_cost: p.id === "pass-15" ? pass15CoinCost : pass30CoinCost,
+  }));
 
   if (req.method === "GET") {
     const [{ data: credits, error: creditsErr }, { data: requests, error: reqErr }] = await Promise.all([
@@ -308,10 +316,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const planId = String(form.get("plan_id") ?? "").trim();
+    const isWalletTopup = planId === "wallet-topup";
     const plan = plans.find((p) => p.id === planId);
-    if (!plan) {
-      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15 or pass-30." }, 400);
+    if (!plan && !isWalletTopup) {
+      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15, pass-30, or wallet-topup." }, 400);
     }
+    const planName = isWalletTopup ? "Wallet Coin Top-up" : plan!.name;
 
     const reference = String(form.get("reference") ?? "").trim();
     if (!reference || reference.length > 120) {
@@ -322,13 +332,19 @@ Deno.serve(async (req: Request) => {
     }
 
     const rawAmount = String(form.get("amount_myr") ?? "").trim();
-    const amountMyr = rawAmount ? Math.round(Number(rawAmount) * 100) / 100 : plan.price_myr;
-    const minAcceptable = Math.round(plan.price_myr * 0.95 * 100) / 100;
+    const amountMyr = rawAmount
+      ? Math.round(Number(rawAmount) * 100) / 100
+      : isWalletTopup
+        ? NaN
+        : plan!.price_myr;
+    const minAcceptable = isWalletTopup ? 0.01 : Math.round(plan!.price_myr * 0.95 * 100) / 100;
     if (!Number.isFinite(amountMyr) || amountMyr < minAcceptable || amountMyr > 100000) {
       return jsonResponse(
         {
           error: "invalid_amount",
-          message: `Amount is below the minimum required for ${plan.name}.`,
+          message: isWalletTopup
+            ? "Please enter a valid payment amount greater than 0."
+            : `Amount is below the minimum required for ${planName}.`,
         },
         400,
       );
@@ -374,7 +390,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: created, error: rpcErr } = await admin.rpc("submit_payment_request", {
       p_user_id: userId,
-      p_plan_id: plan.id,
+      p_plan_id: planId,
       p_amount_myr: amountMyr,
       p_reference: reference,
       p_note: note,
@@ -390,7 +406,7 @@ Deno.serve(async (req: Request) => {
     // Non-fatal operator notification email via Resend.
     await notifyOperatorEmail({
       payerEmail: user.email ?? "",
-      planName: plan.name,
+      planName,
       amountMyr,
       reference,
       note,

@@ -141,6 +141,8 @@ function renderSettings(s) {
   $("referral-enabled").checked = s.referral_enabled !== false;
   $("referral-inviter-coins").value = s.referral_inviter_coins ?? 3;
   $("referral-invitee-coins").value = s.referral_invitee_coins ?? 3;
+  $("pass-15-coin-cost").value = s.pass_15_coin_cost ?? 15;
+  $("pass-30-coin-cost").value = s.pass_30_coin_cost ?? 29;
   $("llm-api-key").value = "";
   $("current-key-hint").textContent = s.has_api_key
     ? `Stored: ${s.llm_api_key_masked}`
@@ -162,13 +164,22 @@ function renderPayments(requests, pendingCount) {
 
   tbody.innerHTML = "";
   for (const r of state.payments) {
-    const defaultCredit = r.plan_id === "pass-30" ? 3 : 2;
+    const isWalletTopup = r.plan_id === "wallet-topup";
+    const defaultCredit = isWalletTopup
+      ? Math.max(1, Math.floor(Number(r.amount_myr) || 0))
+      : r.plan_id === "pass-30"
+        ? 3
+        : 2;
     const badgeClass =
-      r.status === "approved"
+      r.status === "approved" || r.status === "converted"
         ? "badge-active"
         : r.status === "rejected"
           ? "badge-banned"
           : "badge-zero";
+    const statusLabel =
+      r.status === "converted"
+        ? `converted (+${r.credit_granted || 0} coins)`
+        : r.status;
     const receiptLink = r.receipt_url
       ? `<a href="${escapeAttr(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">Open Receipt ↗</a>`
       : `<span class="hint">Expired link</span>`;
@@ -189,23 +200,24 @@ function renderPayments(requests, pendingCount) {
         <div style="margin-top:4px;">${receiptLink}</div>
       </td>
       <td>
-        <span class="badge ${badgeClass}">${escapeHtml(r.status)}</span>
+        <span class="badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
         ${r.decision_note ? `<div class="hint">${escapeHtml(r.decision_note)}</div>` : ""}
       </td>
       <td class="col-actions">
         ${
           r.status === "pending"
-            ? `<div style="display:flex;flex-direction:column;gap:6px;min-width:190px;">
+            ? `<div style="display:flex;flex-direction:column;gap:6px;min-width:220px;">
                  <div style="display:flex;gap:6px;align-items:center;">
-                   <input type="number" min="0" max="100000" step="1" class="input mono" style="width:70px;" data-credit value="${defaultCredit}" title="Upfront wallet credits" />
+                   <input type="number" min="0" max="100000" step="1" class="input mono" style="width:74px;" data-credit value="${defaultCredit}" title="Coins to credit" />
                    <input type="text" class="input" style="flex:1;" data-note placeholder="Note (optional)" />
                  </div>
-                 <div class="row-actions">
-                   <button type="button" class="btn btn-sm btn-primary" data-approve>Approve</button>
+                 <div class="row-actions" style="flex-wrap:wrap;">
+                   ${isWalletTopup ? "" : `<button type="button" class="btn btn-sm btn-primary" data-approve>Approve</button>`}
+                   <button type="button" class="btn btn-sm btn-ghost" data-convert title="Credit exact coins into user's wallet without activating a pass">${isWalletTopup ? "Credit Coins" : "Convert to Coins"}</button>
                    <button type="button" class="btn btn-sm btn-danger-ghost" data-reject>Reject</button>
                  </div>
                </div>`
-            : `<span class="hint">${r.credit_granted ? `+${r.credit_granted} wallet cr` : "—"}</span>`
+            : `<span class="hint">${r.credit_granted ? `+${r.credit_granted} wallet coins` : "—"}</span>`
         }
       </td>
     `;
@@ -214,9 +226,16 @@ function renderPayments(requests, pendingCount) {
       const creditInput = tr.querySelector("[data-credit]");
       const noteInput = tr.querySelector("[data-note]");
       const approveBtn = tr.querySelector("[data-approve]");
+      const convertBtn = tr.querySelector("[data-convert]");
       const rejectBtn = tr.querySelector("[data-reject]");
 
       const handleDecision = async (decision, btn) => {
+        const coins = Math.floor(Number(creditInput.value) || 0);
+        if (decision === "converted" && coins <= 0) {
+          showToast("Enter a positive number of coins to credit.", true);
+          creditInput.focus();
+          return;
+        }
         btn.disabled = true;
         try {
           await api("/api/payments", {
@@ -225,11 +244,17 @@ function renderPayments(requests, pendingCount) {
               action: "review",
               id: r.id,
               decision,
-              credit_granted: Number(creditInput.value),
+              credit_granted: coins,
               decision_note: noteInput.value.trim(),
             }),
           });
-          showToast(decision === "approved" ? `Approved ${r.plan_id} for ${r.user_email}` : `Rejected receipt ${r.reference}`);
+          const msg =
+            decision === "approved"
+              ? `Approved ${r.plan_id} for ${r.user_email}`
+              : decision === "converted"
+                ? `Converted receipt to +${coins} wallet coins for ${r.user_email}`
+                : `Rejected receipt ${r.reference}`;
+          showToast(msg);
           await loadAll();
         } catch (err) {
           showToast(err.message, true);
@@ -237,7 +262,8 @@ function renderPayments(requests, pendingCount) {
         }
       };
 
-      approveBtn.addEventListener("click", () => handleDecision("approved", approveBtn));
+      if (approveBtn) approveBtn.addEventListener("click", () => handleDecision("approved", approveBtn));
+      if (convertBtn) convertBtn.addEventListener("click", () => handleDecision("converted", convertBtn));
       rejectBtn.addEventListener("click", () => handleDecision("rejected", rejectBtn));
     }
 
@@ -905,6 +931,8 @@ $("save-provider-btn").addEventListener("click", async () => {
       referral_enabled: $("referral-enabled").checked,
       referral_inviter_coins: Number($("referral-inviter-coins").value) || 0,
       referral_invitee_coins: Number($("referral-invitee-coins").value) || 0,
+      pass_15_coin_cost: Math.max(1, Math.floor(Number($("pass-15-coin-cost").value) || 15)),
+      pass_30_coin_cost: Math.max(1, Math.floor(Number($("pass-30-coin-cost").value) || 29)),
     };
     const typedKey = $("llm-api-key").value.trim();
     if (typedKey) payload.llm_api_key = typedKey;

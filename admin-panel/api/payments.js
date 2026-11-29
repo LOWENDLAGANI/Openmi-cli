@@ -93,8 +93,8 @@ export default async function handler(req, res) {
       }
       const id = String(body.id || "").trim();
       const decision = String(body.decision || "").trim();
-      if (!id || !["approved", "rejected"].includes(decision)) {
-        return sendJson(res, 400, { error: "id and decision (approved|rejected) are required" });
+      if (!id || !["approved", "rejected", "converted"].includes(decision)) {
+        return sendJson(res, 400, { error: "id and decision (approved|rejected|converted) are required" });
       }
 
       const creditRaw = body.credit_granted;

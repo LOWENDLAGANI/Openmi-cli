@@ -144,6 +144,8 @@ function formatSettings(row, supabaseUrl) {
     referral_enabled: row?.referral_enabled !== false,
     referral_inviter_coins: Number(row?.referral_inviter_coins ?? 3),
     referral_invitee_coins: Number(row?.referral_invitee_coins ?? 3),
+    pass_15_coin_cost: typeof row?.pass_15_coin_cost === "number" && row.pass_15_coin_cost > 0 ? row.pass_15_coin_cost : 15,
+    pass_30_coin_cost: typeof row?.pass_30_coin_cost === "number" && row.pass_30_coin_cost > 0 ? row.pass_30_coin_cost : 29,
     models: normalizeModels(row?.models, row?.models).map(publicModel),
     updated_at: row?.updated_at || null,
   };
@@ -213,6 +215,16 @@ export default async function handler(req, res) {
       }
       if (body.referral_invitee_coins !== undefined) {
         patch.referral_invitee_coins = Math.max(0, Math.floor(Number(body.referral_invitee_coins) || 0));
+      }
+      if (body.pass_15_coin_cost !== undefined) {
+        const v = Math.floor(Number(body.pass_15_coin_cost) || 0);
+        if (v < 1) return sendJson(res, 400, { error: "pass_15_coin_cost must be >= 1" });
+        patch.pass_15_coin_cost = v;
+      }
+      if (body.pass_30_coin_cost !== undefined) {
+        const v = Math.floor(Number(body.pass_30_coin_cost) || 0);
+        if (v < 1) return sendJson(res, 400, { error: "pass_30_coin_cost must be >= 1" });
+        patch.pass_30_coin_cost = v;
       }
       if (typeof body.llm_base_url === "string" && body.llm_base_url.trim()) {
         patch.llm_base_url = body.llm_base_url.trim().replace(/\/+$/, "");

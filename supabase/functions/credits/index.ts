@@ -19,7 +19,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
       "Cache-Control": "no-store",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       ...(extraHeaders ?? {}),
     },
   });
@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return jsonResponse({ ok: true }, 200);
   }
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
@@ -95,6 +95,41 @@ Deno.serve(async (req: Request) => {
   }
 
   const userId = userData.user.id;
+
+  if (req.method === "POST") {
+    const rlPost = await checkSimpleRateLimit("credits-convert", userId, 10, 60);
+    if (!rlPost.allowed) {
+      return jsonResponse(
+        { error: "rate_limited", message: "Too many conversion attempts. Please wait a moment." },
+        429,
+        { "Retry-After": String(rlPost.resetSecs) },
+      );
+    }
+
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch (_) {
+      return jsonResponse({ error: "invalid_json", message: "Invalid JSON body." }, 400);
+    }
+
+    const planId = typeof body.plan_id === "string" ? body.plan_id.trim() : "";
+    if (planId !== "pass-15" && planId !== "pass-30") {
+      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15 or pass-30." }, 400);
+    }
+
+    const { data: converted, error: convertErr } = await admin.rpc("convert_wallet_coins_to_pass", {
+      p_user_id: userId,
+      p_plan_id: planId,
+    });
+    if (convertErr) {
+      const msg = convertErr.message || "Could not convert coins to pass.";
+      const isInsufficient = /not enough/i.test(msg);
+      return jsonResponse({ error: isInsufficient ? "insufficient_coins" : "convert_failed", message: msg }, 400);
+    }
+    return jsonResponse(converted ?? { ok: true }, 200);
+  }
+
   const rl = await checkSimpleRateLimit("credits", userId, 60, 60);
   if (!rl.allowed) {
     return jsonResponse(
@@ -109,7 +144,11 @@ Deno.serve(async (req: Request) => {
   // Preferred path: atomic UTC daily-reset + active pass sync RPC, plus live service status.
   const [{ data: synced, error: rpcErr }, { data: settingsRow }] = await Promise.all([
     admin.rpc("sync_user_daily_credits", { p_user_id: userId }),
-    admin.from("app_settings").select("ai_enabled, pass_duration_minutes").eq("id", 1).maybeSingle(),
+    admin
+      .from("app_settings")
+      .select("ai_enabled, pass_duration_minutes, pass_15_coin_cost, pass_30_coin_cost")
+      .eq("id", 1)
+      .maybeSingle(),
   ]);
 
   const aiEnabled = settingsRow ? settingsRow.ai_enabled !== false : true;
@@ -117,6 +156,14 @@ Deno.serve(async (req: Request) => {
     settingsRow && typeof settingsRow.pass_duration_minutes === "number" && settingsRow.pass_duration_minutes > 0
       ? Math.floor(settingsRow.pass_duration_minutes)
       : 60;
+  const pass15CoinCost =
+    settingsRow && typeof settingsRow.pass_15_coin_cost === "number" && settingsRow.pass_15_coin_cost > 0
+      ? Math.floor(settingsRow.pass_15_coin_cost)
+      : 15;
+  const pass30CoinCost =
+    settingsRow && typeof settingsRow.pass_30_coin_cost === "number" && settingsRow.pass_30_coin_cost > 0
+      ? Math.floor(settingsRow.pass_30_coin_cost)
+      : 29;
 
   if (!rpcErr && synced && typeof synced === "object") {
     const s = synced as Record<string, unknown>;
@@ -135,6 +182,8 @@ Deno.serve(async (req: Request) => {
       total_tokens_used: Number(s.total_tokens_used ?? 0),
       max_steps: Number(s.max_steps ?? (isPaid ? 70 : 40)),
       pass_duration_minutes: passDurationMinutes,
+      pass_15_coin_cost: pass15CoinCost,
+      pass_30_coin_cost: pass30CoinCost,
       ai_enabled: aiEnabled,
       next_reset_at: s.next_reset_at ?? null,
       active_model: s.active_model ?? null,

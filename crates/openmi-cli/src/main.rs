@@ -177,6 +177,10 @@ enum Commands {
         /// Override the managed Openmi API base URL.
         #[arg(long)]
         api_url: Option<String>,
+
+        /// Convert Wallet Coins into a paid pass (pass-15 or pass-30).
+        #[arg(long, value_name = "PLAN")]
+        convert: Option<String>,
     },
 
     /// Open the Openmi Paid Pass upgrade page (/pay) in your browser.
@@ -352,7 +356,11 @@ async fn main() -> ExitCode {
             cmd::whoami::execute(api_url).await.map_err(map_anyhow_auth)
         }
         Some(Commands::Models { json, api_url }) => cmd::models::execute(json, api_url).await,
-        Some(Commands::Credits { json, api_url }) => cmd::credits::execute(json, api_url).await,
+        Some(Commands::Credits {
+            json,
+            api_url,
+            convert,
+        }) => cmd::credits::execute(json, api_url, convert).await,
         Some(Commands::Upgrade {
             api_url,
             no_browser,
