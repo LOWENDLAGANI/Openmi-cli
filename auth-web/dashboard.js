@@ -118,6 +118,11 @@ function renderServiceStatus(aiEnabled) {
 function renderCredits(c) {
   currentCredits = c;
   const isPaid = Boolean(c.is_paid);
+  if (isPaid) {
+    window.OpenmiAds?.hideAll();
+  } else {
+    window.OpenmiAds?.mountAll();
+  }
   const dailyBal = Number(c.balance ?? 0);
   const dailyLimit = Number(c.daily_limit ?? (isPaid ? 15 : 6));
   const wallet = Number(c.wallet_credit ?? 0);
