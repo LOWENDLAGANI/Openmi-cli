@@ -20,6 +20,9 @@ pub enum CatalogError {
 
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
+
+    #[error("{0}")]
+    ApiMessage(String),
 }
 
 fn default_credit_cost() -> u32 {
@@ -93,6 +96,10 @@ pub struct CreditStatus {
     pub provider_url: Option<String>,
     #[serde(default)]
     pub topup_paused: bool,
+    #[serde(default)]
+    pub pass_15_coin_cost: Option<i64>,
+    #[serde(default)]
+    pub pass_30_coin_cost: Option<i64>,
 }
 
 impl CreditStatus {
@@ -276,6 +283,47 @@ pub async fn fetch_credit_status(
         return Err(CatalogError::UnexpectedStatus(resp.status().as_u16()));
     }
     Ok(resp.json::<CreditStatus>().await?)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConvertCoinsResult {
+    pub ok: bool,
+    pub plan_id: String,
+    pub days_added: i64,
+    pub coins_spent: i64,
+    pub wallet_credit: i64,
+    pub balance: i64,
+    pub paid_until: Option<String>,
+    pub plan: String,
+}
+
+/// Convert wallet coins into a paid pass (`pass-15` or `pass-30`) via `POST /functions/v1/credits`.
+pub async fn convert_wallet_coins_to_pass(
+    endpoint: &str,
+    bearer_token: &str,
+    plan_id: &str,
+) -> Result<ConvertCoinsResult, CatalogError> {
+    let client = reqwest::Client::builder().build()?;
+    let resp = client
+        .post(endpoint)
+        .bearer_auth(bearer_token)
+        .json(&serde_json::json!({ "plan_id": plan_id }))
+        .send()
+        .await?;
+    let status = resp.status();
+    if status.as_u16() == 401 {
+        return Err(CatalogError::Unauthorized);
+    }
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(msg) = v.get("message").and_then(|m| m.as_str()) {
+                return Err(CatalogError::ApiMessage(msg.to_string()));
+            }
+        }
+        return Err(CatalogError::UnexpectedStatus(status.as_u16()));
+    }
+    Ok(resp.json::<ConvertCoinsResult>().await?)
 }
 
 #[cfg(test)]

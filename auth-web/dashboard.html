@@ -169,6 +169,44 @@
           </div>
         </form>
 
+        <!-- Convert Wallet Coins to Paid Plan -->
+        <section class="panel" id="coin-convert-panel" aria-labelledby="coin-convert-heading">
+          <div class="panel-head">
+            <div>
+              <h2 id="coin-convert-heading">Convert Wallet Coins to Paid Plan</h2>
+              <p class="panel-desc">Use your Wallet Coins to activate or extend a Paid Pass anytime. If you're short, top up the remaining coins on the Pay page.</p>
+            </div>
+            <span class="badge badge-paid" id="convert-wallet-badge">0 Coins</span>
+          </div>
+          <div style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+            <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>15-Day Paid Pass</strong>
+                <span class="badge badge-free mono" id="convert-cost-15">15 Coins</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="convert-bar-15" style="width:0%"></div></div>
+              <div class="metric-sub" id="convert-sub-15">Checking wallet balance…</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-convert-15" data-convert-plan="pass-15" disabled>Convert to 15-Day Pass</button>
+                <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-15">Top Up Coins</a>
+              </div>
+            </div>
+            <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>30-Day Paid Pass</strong>
+                <span class="badge badge-free mono" id="convert-cost-30">29 Coins</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="convert-bar-30" style="width:0%"></div></div>
+              <div class="metric-sub" id="convert-sub-30">Checking wallet balance…</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-convert-30" data-convert-plan="pass-30" disabled>Convert to 30-Day Pass</button>
+                <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-30">Top Up Coins</a>
+              </div>
+            </div>
+          </div>
+          <div id="convert-status-msg" class="metric-sub" style="padding:0 20px 14px;display:none;"></div>
+        </section>
+
         <!-- Invite & Earn Coins (Referral Commission) -->
         <section class="panel" id="referral-panel" aria-labelledby="referral-heading">
           <div class="panel-head">

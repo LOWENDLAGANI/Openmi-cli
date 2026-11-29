@@ -12,7 +12,8 @@ pub mod web_fetch;
 
 pub use background::BackgroundTaskManager;
 pub use catalog::{
-    fetch_credit_status, fetch_models_with_fallback, format_token_count, CreditStatus, ModelInfo,
+    convert_wallet_coins_to_pass, fetch_credit_status, fetch_models_with_fallback,
+    format_token_count, ConvertCoinsResult, CreditStatus, ModelInfo,
 };
 pub use events::{AgentEvent, ControlState, TodoItem, TodoStatus};
 pub use hooks::{HookOutcome, HookRule, HooksConfig};

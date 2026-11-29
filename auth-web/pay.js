@@ -182,16 +182,21 @@ function renderPlans(plans, paymentLink, paused) {
   // Keep receipt form's plan dropdown labels synced with the selected currency
   const planSelect = $("plan-select");
   if (planSelect) {
+    const urlPlan = new URLSearchParams(window.location.search).get("plan");
     const prevVal = planSelect.value;
-    planSelect.innerHTML = ordered
-      .map((p) => {
-        const info = formatFromMyr(p.price_myr, currState.currency);
-        const priceLabel = info.text;
-        return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · +${p.upfront_credit} Wallet Coins)</option>`;
-      })
-      .join("");
-    if (prevVal && ordered.some((p) => p.id === prevVal)) {
+    planSelect.innerHTML =
+      ordered
+        .map((p) => {
+          const info = formatFromMyr(p.price_myr, currState.currency);
+          const priceLabel = info.text;
+          return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · +${p.upfront_credit} Wallet Coins)</option>`;
+        })
+        .join("") +
+      `<option value="wallet-topup">Top up Wallet Coins (any amount)</option>`;
+    if (prevVal && (prevVal === "wallet-topup" || ordered.some((p) => p.id === prevVal))) {
       planSelect.value = prevVal;
+    } else if (urlPlan && (urlPlan === "wallet-topup" || ordered.some((p) => p.id === urlPlan))) {
+      planSelect.value = urlPlan;
     }
   }
 
@@ -288,11 +293,15 @@ function renderRequests(requests) {
   list.innerHTML = requests
     .map((r) => {
       const pillClass =
-        r.status === "approved"
+        r.status === "approved" || r.status === "converted"
           ? "pill-approved"
           : r.status === "rejected"
             ? "pill-rejected"
             : "pill-pending";
+      const statusText =
+        r.status === "converted"
+          ? `Converted to +${r.credit_granted || 0} coins`
+          : r.status;
       const receiptLink = r.receipt_url
         ? `<a href="${escapeHtml(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="link-btn">View receipt</a>`
         : "";
@@ -310,7 +319,7 @@ function renderRequests(requests) {
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             ${receiptLink}
-            <span class="pill ${pillClass}">${escapeHtml(r.status)}</span>
+            <span class="pill ${pillClass}">${escapeHtml(statusText)}</span>
           </div>
         </div>
       `;
@@ -368,19 +377,34 @@ async function loadPayments() {
 
 function syncAmountWithPlan(force = false) {
   const planId = $("plan-select").value;
+  const currState = getCurrencyState();
+  const labelEl = $("amount-label");
+  const input = $("amount-input");
+
+  if (planId === "wallet-topup") {
+    const conv = convertFromMyr(1, currState.currency);
+    const curr = conv.currency;
+    const isZeroDec = isZeroDecimalCurrency(curr);
+    if (labelEl) labelEl.textContent = `Amount Paid (${curr})`;
+    input.step = isZeroDec ? "1" : "0.01";
+    input.min = isZeroDec ? "1" : "0.01";
+    input.placeholder = isZeroDec ? "0" : "0.00";
+    if (force) {
+      input.value = "";
+    }
+    return;
+  }
+
   const plan = loadedPlans.find((p) => p.id === planId);
   if (!plan) return;
-  const currState = getCurrencyState();
   const conv = convertFromMyr(plan.price_myr, currState.currency);
   const curr = conv.currency;
   const isZeroDec = isZeroDecimalCurrency(curr);
   const formattedVal = isZeroDec ? String(Math.round(conv.amount)) : conv.amount.toFixed(2);
   const minVal = isZeroDec ? String(Math.max(1, Math.floor(conv.amount * 0.95))) : Math.max(0.01, conv.amount * 0.95).toFixed(2);
 
-  const labelEl = $("amount-label");
   if (labelEl) labelEl.textContent = `Amount Paid (${curr})`;
 
-  const input = $("amount-input");
   input.step = isZeroDec ? "1" : "0.01";
   input.min = minVal;
   input.placeholder = formattedVal;
