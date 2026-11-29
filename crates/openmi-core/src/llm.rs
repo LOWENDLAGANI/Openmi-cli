@@ -240,11 +240,37 @@ pub async fn stream_step(
 
         let resp = tokio::select! {
             _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-            res = send_fut => res.map_err(|e| CoreError::Llm(e.to_string()))?,
+            res = send_fut => res.map_err(|_| {
+                CoreError::Llm(
+                    "Could not reach the Openmi server. Please check your internet connection and try again."
+                        .to_string(),
+                )
+            })?,
         };
 
         let status = resp.status().as_u16();
-        if status == 401 || status == 403 {
+        if status == 401 {
+            return Err(CoreError::Unauthorized);
+        }
+        if status == 403 {
+            let body_text = resp.text().await.unwrap_or_default();
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
+                let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
+                if err_code == "plan_required" {
+                    let msg = v
+                        .get("message")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("This model or feature requires a paid Openmi plan.");
+                    return Err(CoreError::Llm(append_upgrade_hint(msg)));
+                }
+                if err_code == "account_banned" {
+                    let msg = v
+                        .get("message")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("This account has been suspended.");
+                    return Err(CoreError::Llm(msg.to_string()));
+                }
+            }
             return Err(CoreError::Unauthorized);
         }
         if status == 402 {
@@ -277,7 +303,10 @@ pub async fn stream_step(
                 .as_ref()
                 .and_then(|v| v.get("message").and_then(|m| m.as_str()))
                 .map(str::to_string)
-                .unwrap_or_else(|| format!("HTTP 429: {body}"));
+                .unwrap_or_else(|| {
+                    "You've hit a usage or rate limit. Please wait a moment and try again."
+                        .to_string()
+                });
             let retry_after_body = parsed_json
                 .as_ref()
                 .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()));
@@ -304,16 +333,30 @@ pub async fn stream_step(
                 }
                 continue;
             }
-            return Err(CoreError::Llm(err_msg));
+            return Err(CoreError::Llm(append_upgrade_hint(&err_msg)));
         }
         if !(200..300).contains(&status) {
             let body = resp.text().await.unwrap_or_default();
             if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&body) {
                 if let Some(msg) = parsed.get("message").and_then(|m| m.as_str()) {
-                    return Err(CoreError::Llm(format!("HTTP {status}: {msg}")));
+                    let friendly = if status >= 500 {
+                        format!(
+                            "The AI service ran into a temporary issue ({msg}). Please try again in a moment."
+                        )
+                    } else {
+                        msg.to_string()
+                    };
+                    return Err(CoreError::Llm(friendly));
                 }
             }
-            return Err(CoreError::Llm(format!("HTTP {status}: {body}")));
+            if status >= 500 {
+                return Err(CoreError::Llm(format!(
+                    "The AI service is temporarily unavailable (HTTP {status}). Please try again in a moment."
+                )));
+            }
+            return Err(CoreError::Llm(format!(
+                "Request failed (HTTP {status}). Please try again."
+            )));
         }
         break resp;
     };
@@ -416,4 +459,19 @@ pub async fn stream_step(
         tool_calls,
         finish_reason,
     })
+}
+
+fn append_upgrade_hint(msg: &str) -> String {
+    let trimmed = msg.trim();
+    if trimmed.to_ascii_lowercase().contains("upgrade") {
+        return trimmed.to_string();
+    }
+    let sep = if trimmed.ends_with(['.', '!', '?']) {
+        " "
+    } else {
+        ". "
+    };
+    format!(
+        "{trimmed}{sep}Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits."
+    )
 }
