@@ -11,7 +11,7 @@ use openmi_platform::{atomic_write, PathGuard};
 use crate::permissions::PermissionMode;
 use crate::session::{BeforeWriteHook, CoreError};
 
-const MAX_READ_BYTES: usize = 200_000;
+const MAX_READ_BYTES: usize = 48 * 1024;
 const DEFAULT_GREP_LIMIT: usize = 60;
 const MAX_GREP_LIMIT: usize = 200;
 const DEFAULT_GLOB_LIMIT: usize = 100;
