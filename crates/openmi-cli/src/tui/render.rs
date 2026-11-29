@@ -14,16 +14,18 @@ use crate::tui::app::{
 use crate::tui::markdown::{render_markdown_lines, MarkdownTheme};
 use crate::tui::slash::FULL_ACCESS_MODAL_WARNING;
 
-// Openmi brand palette: Candy Pink (#FFB5D8), Lime Burst (#C6FF4D), Chrome Silver (#D9D9D9).
+// Openmi brand palette: Candy Pink (#FFB5D8), Lime Burst (#C6FF4D), Sky Cyan (#7DD3FC), Crisp Silver (#EEF0F5).
 const ACCENT: Color = Color::Rgb(255, 181, 216); // Candy Pink (#FFB5D8)
 const USER_COLOR: Color = Color::Rgb(198, 255, 77); // Lime Burst (#C6FF4D)
 const SUCCESS: Color = Color::Rgb(198, 255, 77); // Lime Burst (#C6FF4D)
-const CHROME: Color = Color::Rgb(217, 217, 217); // Chrome Silver (#D9D9D9)
-const WARNING: Color = Color::Rgb(245, 194, 107); // Warm amber (Permissions, notices)
+const INFO: Color = Color::Rgb(125, 211, 252); // Sky Cyan (#7DD3FC) (Models, tools, info highlights)
+const CHROME: Color = Color::Rgb(238, 240, 245); // Crisp Silver (#EEF0F5) (Clear readable text)
+const WARNING: Color = Color::Rgb(245, 194, 107); // Warm amber (Credits, permissions, notices)
 const DANGER: Color = Color::Rgb(242, 139, 130); // Soft coral (Errors, removals)
 const PRO_BADGE: Color = Color::Rgb(255, 181, 216); // Candy Pink (Pro models)
-const MUTED: Color = Color::Rgb(152, 152, 162); // Silver-slate (Hints, secondary text)
-const BORDER_SUBTLE: Color = Color::Rgb(108, 108, 118); // Chrome-muted border / divider
+const MUTED: Color = Color::Rgb(176, 178, 190); // Clear silver-slate (Secondary labels, hints)
+const THINKING_COLOR: Color = Color::Rgb(140, 142, 156); // Subtle slate (Non-important AI thinking)
+const BORDER_SUBTLE: Color = Color::Rgb(128, 130, 144); // Crisp border / divider
 
 /// Render the full TUI layout safely at any terminal size (including 80x24, Termux, and SSH).
 pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
@@ -267,8 +269,12 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             let label = if total == 1 { "credit" } else { "credits" };
             format!("{total} {label} ")
         };
+        let credit_color = if total == 0 { DANGER } else { WARNING };
         right_len += s.chars().count();
-        right_spans.push(Span::styled(s, Style::default().fg(MUTED)));
+        right_spans.push(Span::styled(
+            s,
+            Style::default().fg(credit_color).add_modifier(Modifier::BOLD),
+        ));
     } else if let Some(c) = app.credits {
         let s = if narrow {
             format!("{c} cr ")
@@ -276,8 +282,12 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             let label = if c == 1 { "credit" } else { "credits" };
             format!("{c} {label} ")
         };
+        let credit_color = if c == 0 { DANGER } else { WARNING };
         right_len += s.chars().count();
-        right_spans.push(Span::styled(s, Style::default().fg(MUTED)));
+        right_spans.push(Span::styled(
+            s,
+            Style::default().fg(credit_color).add_modifier(Modifier::BOLD),
+        ));
     }
 
     let right_width = (right_len as u16).min(area.width / 2);
@@ -297,12 +307,15 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
         ),
         Span::styled("· ", Style::default().fg(MUTED)),
-        Span::styled(app.model_display(), Style::default().fg(Color::Reset)),
+        Span::styled(
+            app.model_display(),
+            Style::default().fg(INFO).add_modifier(Modifier::BOLD),
+        ),
     ];
     if app.settings.reasoning_effort != ReasoningEffort::Off {
         left_spans.push(Span::styled(
             format!(" · effort:{}", app.settings.reasoning_effort.as_str()),
-            Style::default().fg(ACCENT),
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
         ));
     }
     if !narrow {
@@ -323,10 +336,16 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         match app.mode {
             PermissionMode::Trusted => {}
             PermissionMode::Ask => {
-                left_spans.push(Span::styled("  Ask", Style::default().fg(WARNING)));
+                left_spans.push(Span::styled(
+                    "  Ask",
+                    Style::default().fg(WARNING).add_modifier(Modifier::BOLD),
+                ));
             }
             PermissionMode::ReadOnly => {
-                left_spans.push(Span::styled("  Read-only", Style::default().fg(MUTED)));
+                left_spans.push(Span::styled(
+                    "  Read-only",
+                    Style::default().fg(INFO).add_modifier(Modifier::BOLD),
+                ));
             }
             PermissionMode::FullAccess => {
                 left_spans.push(Span::styled(
@@ -393,15 +412,17 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                 lines.push(Line::from(Span::styled(
                     "Thinking",
                     Style::default()
-                        .fg(MUTED)
+                        .fg(THINKING_COLOR)
                         .add_modifier(Modifier::ITALIC | Modifier::BOLD),
                 )));
                 for line_text in entry.text.lines() {
                     lines.push(Line::from(vec![
-                        Span::styled("  │ ", Style::default().fg(MUTED)),
+                        Span::styled("  │ ", Style::default().fg(THINKING_COLOR)),
                         Span::styled(
                             line_text.to_string(),
-                            Style::default().fg(MUTED).add_modifier(Modifier::ITALIC),
+                            Style::default()
+                                .fg(THINKING_COLOR)
+                                .add_modifier(Modifier::ITALIC),
                         ),
                     ]));
                 }
@@ -415,14 +436,23 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             }
             TranscriptKind::ToolOk => {
                 lines.push(Line::from(vec![
-                    Span::styled("  ✓ ", Style::default().fg(SUCCESS)),
-                    Span::styled(entry.text.clone(), Style::default().fg(MUTED)),
+                    Span::styled(
+                        "  ✓ ",
+                        Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(entry.text.clone(), Style::default().fg(INFO)),
                 ]));
             }
             TranscriptKind::ToolErr => {
                 lines.push(Line::from(vec![
-                    Span::styled("  ✗ ", Style::default().fg(DANGER)),
-                    Span::styled(entry.text.clone(), Style::default().fg(DANGER)),
+                    Span::styled(
+                        "  ✗ ",
+                        Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        entry.text.clone(),
+                        Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
+                    ),
                 ]));
             }
             TranscriptKind::System => {
@@ -436,7 +466,7 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                     let prefix = if idx == 0 { "! " } else { "  " };
                     lines.push(Line::from(Span::styled(
                         format!("{prefix}{line_text}"),
-                        Style::default().fg(DANGER),
+                        Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
                     )));
                 }
             }
@@ -448,9 +478,9 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                     } else if line_text.starts_with('-') && !line_text.starts_with("---") {
                         Style::default().fg(DANGER)
                     } else if line_text.starts_with("@@") {
-                        Style::default().fg(ACCENT)
+                        Style::default().fg(INFO).add_modifier(Modifier::BOLD)
                     } else {
-                        Style::default().fg(MUTED)
+                        Style::default().fg(CHROME)
                     };
                     lines.push(Line::from(Span::styled(line_text.to_string(), diff_style)));
                 }
@@ -732,9 +762,20 @@ fn render_activity_line(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         .active_activity_label()
         .unwrap_or_else(|| "Thinking...".to_string());
 
+    let is_thinking = label.starts_with("Thinking");
+    let label_style = if is_thinking {
+        Style::default()
+            .fg(THINKING_COLOR)
+            .add_modifier(Modifier::ITALIC)
+    } else {
+        Style::default().fg(INFO).add_modifier(Modifier::BOLD)
+    };
     let mut spans = vec![
-        Span::styled(format!("  {spinner} "), Style::default().fg(ACCENT)),
-        Span::styled(label, Style::default().fg(MUTED)),
+        Span::styled(
+            format!("  {spinner} "),
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(label, label_style),
     ];
     if let Some(sp) = app.current_sponsor() {
         spans.push(Span::styled("  │  ", Style::default().fg(BORDER_SUBTLE)));

@@ -6,6 +6,7 @@ use ratatui::text::{Line, Span};
 pub struct MarkdownTheme {
     pub accent: Color,
     pub code: Color,
+    #[allow(dead_code)]
     pub muted: Color,
     pub border: Color,
 }
@@ -60,14 +61,10 @@ pub fn render_markdown_lines(text: &str, indent: &str, theme: MarkdownTheme) -> 
         }
 
         // Headings (#, ##, ###, ...)
-        if let Some((level, heading)) = parse_heading(trimmed_start) {
-            let style = if level <= 2 {
-                Style::default()
-                    .fg(theme.accent)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().add_modifier(Modifier::BOLD)
-            };
+        if let Some((_level, heading)) = parse_heading(trimmed_start) {
+            let style = Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD);
             lines.push(Line::from(vec![
                 Span::raw(indent.to_string()),
                 Span::styled(heading.to_string(), style),
@@ -79,15 +76,9 @@ pub fn render_markdown_lines(text: &str, indent: &str, theme: MarkdownTheme) -> 
         if let Some(quoted) = trimmed_start.strip_prefix("> ") {
             let mut spans = vec![
                 Span::raw(indent.to_string()),
-                Span::styled("│ ", Style::default().fg(theme.border)),
+                Span::styled("│ ", Style::default().fg(theme.accent)),
             ];
-            spans.extend(parse_inline_spans(
-                quoted,
-                Style::default()
-                    .fg(theme.muted)
-                    .add_modifier(Modifier::ITALIC),
-                theme,
-            ));
+            spans.extend(parse_inline_spans(quoted, Style::default(), theme));
             lines.push(Line::from(spans));
             continue;
         }
