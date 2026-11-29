@@ -609,8 +609,8 @@ impl AgentSession {
                 Ok(r) => r,
                 Err(CoreError::CoinsConfirmationRequired(summary)) => {
                     let req = ApprovalRequest {
-                        call_id: format!("coins-step-{step}"),
-                        tool_name: "spend_coins".to_string(),
+                        call_id: format!("quota-step-{step}"),
+                        tool_name: "spend_quota".to_string(),
                         summary,
                     };
                     let decision = tokio::select! {

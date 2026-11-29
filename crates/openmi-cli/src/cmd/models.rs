@@ -36,7 +36,7 @@ pub async fn execute(json: bool, api_url: Option<String>) -> Result<(), CliError
             if m.is_byok {
                 let prov = m.provider_name.as_deref().unwrap_or("BYOK");
                 println!(
-                    "{:<28} {:<24}  [BYOK · {}]  {}k ctx",
+                    "{:<28} {:<24}  [BYOK · unmetered · {}]  {}k ctx",
                     m.id,
                     m.name(),
                     prov,
@@ -45,10 +45,10 @@ pub async fn execute(json: bool, api_url: Option<String>) -> Result<(), CliError
             } else {
                 let tier = if m.paid_only { "[Paid]" } else { "Free" };
                 println!(
-                    "{:<28} {:<24} {:>3} cr/hr  {:<6}  {}k ctx",
+                    "{:<28} {:<24} x{:<4.1}      {:<6}  {}k ctx",
                     m.id,
                     m.name(),
-                    m.credit_cost,
+                    m.token_multiplier,
                     tier,
                     m.context_window / 1000
                 );

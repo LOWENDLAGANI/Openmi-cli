@@ -9,15 +9,14 @@
 //     data: {"type":"done","finish_reason":"stop"|"tool_calls"|...}
 //     data: {"type":"error","code":"...","message":"..."}
 //
-// Billing model:
-//   - Free tier: 6 credits/day (00:00 UTC reset, no rollover)
-//   - Paid pass (paid_until > now): 15 credits/day + unlocks paid_only models
-//   - Wallet credit: never expires; spent only after daily balance is exhausted
-//   - Hourly model pass: first prompt to a model deducts its hourly credit_cost and
-//     grants 60 minutes (server time) of unlimited prompts to that model.
-//     Single active pass at a time (prompting another model replaces the previous pass).
-//   - Automatic metering refund: if upstream LLM fails on the exact request that started
-//     a brand-new pass, refund_hour_session returns exact daily & wallet portions and ends the hour.
+// Billing model (single weighted token quota meter):
+//   - Every turn costs ceil((input + output) * model token_multiplier) units.
+//   - Daily quota: Free 150k units, Paid 500k units, reset 00:00 UTC, no rollover.
+//   - `quota_wallet` holds non-expiring overage units (1 Coin = 100k units) and is
+//     charged only after the daily quota is exhausted.
+//   - Charging happens once, on completion, in `finally` / stream `cancel()` / `req.signal`
+//     abort, so Ctrl+C mid-generation still bills the partial output.
+//   - BYOK turns are never metered.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -428,6 +427,7 @@ interface CatalogModel {
   id: string;
   label?: string;
   credit_cost?: number;
+  token_multiplier?: number;
   paid_only?: boolean;
   base_url?: string;
   api_key?: string;
@@ -509,7 +509,8 @@ function resolveModelPricing(
   requestedModel: string,
   upstreamModel: string,
   fallbackCost: number,
-): { passModelId: string; creditCost: number; paidOnly: boolean } {
+  fallbackMultiplier: number,
+): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean } {
   const byRequested = catalog.find((m) => m.id === requestedModel);
   const byUpstream = catalog.find((m) => m.id === upstreamModel);
   const matched = byRequested ?? byUpstream;
@@ -518,8 +519,12 @@ function resolveModelPricing(
     matched && typeof matched.credit_cost === "number" && Number.isFinite(matched.credit_cost) && matched.credit_cost >= 0
       ? Math.floor(matched.credit_cost)
       : fallbackCost;
+  const tokenMultiplier =
+    matched && typeof matched.token_multiplier === "number" && Number.isFinite(matched.token_multiplier) && matched.token_multiplier >= 0
+      ? matched.token_multiplier
+      : fallbackMultiplier;
   const paidOnly = Boolean(matched?.paid_only);
-  return { passModelId, creditCost, paidOnly };
+  return { passModelId, creditCost, tokenMultiplier, paidOnly };
 }
 
 Deno.serve(async (req: Request) => {
@@ -563,7 +568,7 @@ Deno.serve(async (req: Request) => {
   let dbBaseUrl = "";
   let dbDefaultModel = "";
   let dbCreditCost = 3;
-  let dbPassDurationMinutes = 60;
+  let dbTokenMultiplier = 1.0;
   let dbPaymentLink = DEFAULT_PAYMENT_LINK;
   let dbModels: CatalogModel[] = [];
 
@@ -589,7 +594,7 @@ Deno.serve(async (req: Request) => {
     const { data: cfg } = await admin
       .from("app_settings")
       .select(
-        "ai_enabled, llm_base_url, llm_api_key, llm_default_model, credit_cost, pass_duration_minutes, payment_link, models, free_rpm, paid_rpm, free_burst_10s, paid_burst_10s, free_tpm, paid_tpm, free_max_concurrency, paid_max_concurrency, free_max_input_tokens, paid_max_input_tokens, free_max_output_tokens, paid_max_output_tokens, ip_chat_rpm, global_chat_rpm, global_daily_token_limit",
+        "ai_enabled, llm_base_url, llm_api_key, llm_default_model, credit_cost, default_token_multiplier, pass_duration_minutes, payment_link, models, free_rpm, paid_rpm, free_burst_10s, paid_burst_10s, free_tpm, paid_tpm, free_max_concurrency, paid_max_concurrency, free_max_input_tokens, paid_max_input_tokens, free_max_output_tokens, paid_max_output_tokens, ip_chat_rpm, global_chat_rpm, global_daily_token_limit",
       )
       .eq("id", 1)
       .maybeSingle();
@@ -599,8 +604,8 @@ Deno.serve(async (req: Request) => {
       if (typeof cfg.llm_base_url === "string") dbBaseUrl = cfg.llm_base_url.trim();
       if (typeof cfg.llm_default_model === "string") dbDefaultModel = cfg.llm_default_model.trim();
       if (typeof cfg.credit_cost === "number" && cfg.credit_cost >= 0) dbCreditCost = Math.floor(cfg.credit_cost);
-      if (typeof cfg.pass_duration_minutes === "number" && cfg.pass_duration_minutes > 0) {
-        dbPassDurationMinutes = Math.floor(cfg.pass_duration_minutes);
+      if (typeof cfg.default_token_multiplier === "number" && cfg.default_token_multiplier >= 0) {
+        dbTokenMultiplier = cfg.default_token_multiplier;
       }
       if (typeof cfg.payment_link === "string" && /^https?:\/\//i.test(cfg.payment_link.trim())) {
         dbPaymentLink = cfg.payment_link.trim();
@@ -718,7 +723,8 @@ Deno.serve(async (req: Request) => {
   const rawEffort = String((body as Record<string, unknown>).reasoning_effort ?? "").trim().toLowerCase();
   const reasoningEffort: "low" | "medium" | "high" | null =
     rawEffort === "low" || rawEffort === "medium" || rawEffort === "high" ? rawEffort : null;
-  const allowCoins = Boolean((body as Record<string, unknown>).allow_coins);
+  // Overage spending from the banked quota wallet is opt-in (CLI `--use-wallet`).
+  const allowWallet = Boolean((body as Record<string, unknown>).allow_coins);
   const byokParsed = parseByokModelId(requestedModel);
 
   let isByok = false;
@@ -727,8 +733,8 @@ Deno.serve(async (req: Request) => {
   let llmApiKey = "";
   let llmBaseUrl = globalBaseUrl;
   let upstreamCandidates: UpstreamCandidate[] = [];
-  let purchasedSessionId: string | null = null;
   let passMeta: Record<string, unknown> = {};
+  let chargeMultiplier = 1;
 
   if (byokParsed) {
     // 3b. BYOK path: resolve user-owned provider, verify model, decrypt key, bypass credits & daily caps.
@@ -859,59 +865,29 @@ Deno.serve(async (req: Request) => {
         503,
       );
     }
-    const { passModelId, creditCost, paidOnly } = resolveModelPricing(
+    const { passModelId, tokenMultiplier, paidOnly } = resolveModelPricing(
       dbModels,
       requestedModel,
       upstreamModel,
       dbCreditCost,
+      dbTokenMultiplier,
     );
+    chargeMultiplier = tokenMultiplier;
 
-    // 3c. If daily credits are insufficient and wallet Coins would be used, ask for confirmation first.
-    if (!allowCoins && creditCost > 0) {
-      const { data: synced } = await admin.rpc("sync_user_daily_credits", { p_user_id: userId });
-      if (synced && typeof synced === "object") {
-        const s = synced as Record<string, unknown>;
-        const activeModel = typeof s.active_model === "string" ? s.active_model : null;
-        const passExpiresAt = typeof s.pass_expires_at === "string" ? Date.parse(s.pass_expires_at) : 0;
-        const hasActivePass = activeModel === passModelId && Number.isFinite(passExpiresAt) && passExpiresAt > Date.now();
-        const isPaid = Boolean(s.is_paid);
-        const dailyBal = Math.max(0, Number(s.balance ?? 0));
-        const coinsBal = Math.max(0, Number(s.wallet_credit ?? 0));
-
-        if (!hasActivePass && (!paidOnly || isPaid) && dailyBal < creditCost && dailyBal + coinsBal >= creditCost) {
-          const coinsNeeded = creditCost - dailyBal;
-          return jsonResponse(
-            {
-              error: "coins_confirmation_required",
-              model: passModelId,
-              cost: creditCost,
-              daily_balance: dailyBal,
-              coins_needed: coinsNeeded,
-              coins_balance: coinsBal,
-              duration_minutes: dbPassDurationMinutes,
-              message: `Daily credits (${dailyBal}) are insufficient for '${passModelId}' (${creditCost} cr/hr). Spend ${coinsNeeded} Coin${coinsNeeded === 1 ? "" : "s"} from your wallet (${coinsBal} Coins available) to start a ${dbPassDurationMinutes}m pass?`,
-            },
-            402,
-          );
-        }
-      }
-    }
-
-    // 4. Acquire or reuse 1-hour model pass atomically in Postgres
-    const { data: passResult, error: passErr } = await admin.rpc("acquire_model_pass", {
+    // 4. Gate the turn on the weighted daily quota. Nothing is charged up front:
+    //    the charge is settled from measured usage once the turn finishes or is cancelled.
+    const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
       p_user_id: userId,
-      p_model_id: passModelId,
-      p_credit_cost: creditCost,
       p_paid_only: paidOnly,
-      p_duration_minutes: dbPassDurationMinutes,
+      p_allow_wallet: allowWallet,
     });
 
-    if (passErr) {
-      return jsonResponse({ error: "credit_check_failed", message: passErr.message }, 500);
+    if (quotaErr) {
+      return jsonResponse({ error: "credit_check_failed", message: quotaErr.message }, 500);
     }
 
-    if (passResult && typeof passResult === "object") {
-      const res = passResult as Record<string, unknown>;
+    if (quotaResult && typeof quotaResult === "object") {
+      const res = quotaResult as Record<string, unknown>;
       passMeta = res;
       const status = String(res.status ?? "");
 
@@ -926,58 +902,45 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      if (status === "daily_token_limit_exceeded") {
-        const used = Number(res.daily_tokens_used ?? 0);
-        const limit = Number(res.daily_token_limit ?? 0);
+      if (status === "wallet_confirmation_required") {
+        const banked = Number(res.quota_wallet ?? 0);
+        return jsonResponse(
+          {
+            error: "wallet_confirmation_required",
+            message: `Your daily quota is used up. Spend banked overage tokens (${banked.toLocaleString("en-US")} available) to keep going?`,
+            daily_quota_used: Number(res.daily_quota_used ?? 0),
+            daily_quota_limit: Number(res.daily_quota_limit ?? 0),
+            quota_wallet: banked,
+            next_reset_at: res.next_reset_at ?? null,
+            payment_link: res.payment_link ?? null,
+          },
+          402,
+        );
+      }
+
+      if (status === "quota_exhausted") {
+        const used = Number(res.daily_quota_used ?? 0);
+        const limit = Number(res.daily_quota_limit ?? 0);
         const isPaid = Boolean(res.is_paid);
         const upgradeHint = isPaid ? "" : ` or upgrade at ${upgradeLink}`;
         return jsonResponse(
           {
-            error: "daily_token_limit_exceeded",
-            message: `Daily token limit reached (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} input+output tokens used today). Resets at 00:00 UTC${upgradeHint}`,
-            daily_tokens_used: used,
-            daily_token_limit: limit,
+            error: "daily_quota_exceeded",
+            message: `Daily token quota reached (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} weighted tokens today). Resets at 00:00 UTC. Top up at ${upgradeLink}${upgradeHint}`,
+            daily_quota_used: used,
+            daily_quota_limit: limit,
+            quota_wallet: Number(res.quota_wallet ?? 0),
             next_reset_at: res.next_reset_at ?? null,
             upgrade_url: upgradeLink,
           },
           429,
         );
       }
-
-      if (status === "insufficient_credits") {
-        const bal = Number(res.balance ?? 0);
-        const wallet = Number(res.wallet_credit ?? 0);
-        return jsonResponse(
-          {
-            error: "out_of_credits",
-            message: `Insufficient credits for '${passModelId}' (needs ${creditCost} cr/hr; you have ${bal} daily credits + ${wallet} Coins). Resets at 00:00 UTC or upgrade at ${upgradeLink}`,
-            balance: bal,
-            wallet_credit: wallet,
-            required: creditCost,
-            next_reset_at: res.next_reset_at ?? null,
-            upgrade_url: upgradeLink,
-          },
-          402,
-        );
-      }
-
-      if (status === "purchased" && typeof res.session_id === "string") {
-        purchasedSessionId = res.session_id;
-      }
     }
   }
 
-  const refundIfNewlyPurchased = async () => {
-    if (!purchasedSessionId) return;
-    try {
-      await admin.rpc("refund_hour_session", {
-        p_user_id: userId,
-        p_session_id: purchasedSessionId,
-      });
-    } catch (_) {
-      // Best-effort refund; never mask original upstream error.
-    }
-  };
+  // Quota is charged on completion, so a rejected request has nothing to refund.
+  const refundIfNewlyPurchased = async () => {};
 
   // Merge optional client-registered MCP tools (`mcp__*`) with built-in tools.
   const extraTools: unknown[] = Array.isArray(body?.tools)
@@ -1298,6 +1261,8 @@ Deno.serve(async (req: Request) => {
       await releaseSlot(0);
       return;
     }
+    // Fall back to an input+output estimate so a cancelled or usage-less stream
+    // (e.g. Ctrl+C mid-generation, upstream abort) still bills partial output.
     const tokensToRecord =
       reportedTokens > 0
         ? reportedTokens
@@ -1306,10 +1271,17 @@ Deno.serve(async (req: Request) => {
       admin.rpc("record_token_usage", {
         p_user_id: userId,
         p_tokens: tokensToRecord,
+        p_multiplier: chargeMultiplier,
       }),
       releaseSlot(tokensToRecord),
     ]);
   };
+
+  // A client disconnect (Ctrl+C) aborts the request; settle the partial turn here too,
+  // in case the runtime does not drive the stream's cancel() handler.
+  req.signal.addEventListener("abort", () => {
+    void commitTokenUsage();
+  });
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -1492,30 +1464,28 @@ Deno.serve(async (req: Request) => {
       }
     },
     cancel() {
+      // Returning the promise keeps the isolate alive until the charge is written.
       upstreamReader.cancel().catch(() => {});
-      void commitTokenUsage();
+      return commitTokenUsage();
     },
   });
 
   const extraHeaders: Record<string, string> = {};
   if (typeof passMeta.plan === "string") extraHeaders["X-Openmi-Plan"] = passMeta.plan;
-  if (typeof passMeta.balance === "number") {
-    extraHeaders["X-Openmi-Credits-Remaining"] = String(passMeta.balance);
+  if (typeof passMeta.daily_quota_used === "number") {
+    extraHeaders["X-Openmi-Daily-Quota-Used"] = String(passMeta.daily_quota_used);
+  }
+  if (typeof passMeta.daily_quota_limit === "number") {
+    extraHeaders["X-Openmi-Daily-Quota-Limit"] = String(passMeta.daily_quota_limit);
+  }
+  if (typeof passMeta.quota_wallet === "number") {
+    extraHeaders["X-Openmi-Quota-Wallet"] = String(passMeta.quota_wallet);
   }
   if (typeof passMeta.wallet_credit === "number") {
     extraHeaders["X-Openmi-Wallet-Credit"] = String(passMeta.wallet_credit);
   }
-  if (typeof passMeta.active_model === "string") {
-    extraHeaders["X-Openmi-Active-Model"] = passMeta.active_model;
-  }
-  if (typeof passMeta.pass_expires_at === "string") {
-    extraHeaders["X-Openmi-Pass-Expires-At"] = passMeta.pass_expires_at;
-  }
   if (typeof passMeta.daily_tokens_used === "number") {
     extraHeaders["X-Openmi-Daily-Tokens-Used"] = String(passMeta.daily_tokens_used);
-  }
-  if (typeof passMeta.daily_token_limit === "number") {
-    extraHeaders["X-Openmi-Daily-Token-Limit"] = String(passMeta.daily_token_limit);
   }
   if (typeof passMeta.max_steps === "number") {
     extraHeaders["X-Openmi-Max-Steps"] = String(passMeta.max_steps);

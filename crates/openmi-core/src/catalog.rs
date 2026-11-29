@@ -29,13 +29,21 @@ fn default_credit_cost() -> u32 {
     3
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+fn default_token_multiplier() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelInfo {
     pub id: String,
     pub label: String,
     pub context_window: u32,
     #[serde(default = "default_credit_cost")]
     pub credit_cost: u32,
+    /// Weighted-token cost multiplier applied to (input + output) tokens per turn.
+    /// `1.0` is the base rate, `0.0` means unmetered (BYOK), higher costs more quota.
+    #[serde(default = "default_token_multiplier")]
+    pub token_multiplier: f64,
     #[serde(default)]
     pub paid_only: bool,
     /// User-facing name configured in the Admin Panel (falls back to `label`, then `id`).
@@ -76,6 +84,17 @@ pub struct CreditStatus {
     pub daily_tokens_used: i64,
     #[serde(default)]
     pub daily_token_limit: Option<i64>,
+    /// Weighted units consumed today: ceil((input + output) * model multiplier).
+    #[serde(default)]
+    pub daily_quota_used: i64,
+    #[serde(default)]
+    pub daily_quota_limit: Option<i64>,
+    /// Non-expiring overage units, charged after the daily quota is exhausted.
+    #[serde(default)]
+    pub quota_wallet: i64,
+    /// Weighted units granted per Coin when converting wallet Coins to quota.
+    #[serde(default)]
+    pub coin_quota_units: Option<i64>,
     #[serde(default)]
     pub max_steps: Option<u32>,
     #[serde(default)]
@@ -103,14 +122,6 @@ pub struct CreditStatus {
 }
 
 impl CreditStatus {
-    /// Returns the active model and remaining whole minutes (rounded up) if a server pass is live.
-    pub fn active_pass_remaining(&self) -> Option<(&str, u64)> {
-        let model = self.active_model.as_deref()?;
-        let exp = self.pass_expires_at.as_deref()?;
-        let mins = remaining_minutes_from_rfc3339(exp)?;
-        Some((model, mins))
-    }
-
     /// Effective per-prompt agent loop step/turn limit (defaults: 40 Free, 70 Paid).
     pub fn effective_max_steps(&self) -> u32 {
         self.max_steps
@@ -122,6 +133,31 @@ impl CreditStatus {
     pub fn effective_daily_token_limit(&self) -> i64 {
         self.daily_token_limit
             .unwrap_or(if self.is_paid { 7_000_000 } else { 2_000_000 })
+    }
+
+    /// Effective daily weighted-token quota (defaults: 150,000 Free, 500,000 Paid).
+    /// A value of `0` disables the quota gate.
+    pub fn effective_daily_quota_limit(&self) -> i64 {
+        self.daily_quota_limit
+            .unwrap_or(if self.is_paid { 500_000 } else { 150_000 })
+    }
+
+    /// Billable weighted units still available today, including overage wallet units.
+    pub fn quota_remaining(&self) -> i64 {
+        let limit = self.effective_daily_quota_limit();
+        let daily = if limit <= 0 {
+            0
+        } else {
+            (limit - self.daily_quota_used).max(0)
+        };
+        daily + self.quota_wallet.max(0)
+    }
+
+    /// Weighted units granted per Coin (default 100,000).
+    pub fn effective_coin_quota_units(&self) -> i64 {
+        self.coin_quota_units
+            .filter(|&v| v > 0)
+            .unwrap_or(100_000)
     }
 
     pub fn effective_upgrade_url(&self) -> &str {
@@ -207,6 +243,7 @@ pub fn fallback_models() -> Vec<ModelInfo> {
         label: "Openmi Default".to_string(),
         context_window: 128_000,
         credit_cost: 3,
+        token_multiplier: 1.0,
         paid_only: false,
         display_name: None,
         description: None,
@@ -327,6 +364,44 @@ pub async fn convert_wallet_coins_to_pass(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConvertQuotaResult {
+    pub ok: bool,
+    pub coins_spent: i64,
+    pub units_granted: i64,
+    pub wallet_credit: i64,
+    pub quota_wallet: i64,
+}
+
+/// Convert Wallet Coins into non-expiring overage quota via `POST /functions/v1/credits`.
+pub async fn convert_coins_to_quota(
+    endpoint: &str,
+    bearer_token: &str,
+    coins: i64,
+) -> Result<ConvertQuotaResult, CatalogError> {
+    let client = reqwest::Client::builder().build()?;
+    let resp = client
+        .post(endpoint)
+        .bearer_auth(bearer_token)
+        .json(&serde_json::json!({ "action": "convert_quota", "coins": coins }))
+        .send()
+        .await?;
+    let status = resp.status();
+    if status.as_u16() == 401 {
+        return Err(CatalogError::Unauthorized);
+    }
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(msg) = v.get("message").and_then(|m| m.as_str()) {
+                return Err(CatalogError::ApiMessage(msg.to_string()));
+            }
+        }
+        return Err(CatalogError::UnexpectedStatus(status.as_u16()));
+    }
+    Ok(resp.json::<ConvertQuotaResult>().await?)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SponsorAd {
     pub id: String,
     pub brand_name: String,
@@ -366,6 +441,7 @@ mod tests {
             label: "Cached Model".to_string(),
             context_window: 64_000,
             credit_cost: 3,
+            token_multiplier: 1.0,
             paid_only: true,
             display_name: None,
             description: None,
@@ -385,6 +461,7 @@ mod tests {
             label: "DS".into(),
             context_window: 64_000,
             credit_cost: 2,
+            token_multiplier: 1.0,
             paid_only: false,
             display_name: Some("  DeepSeek Fast ".into()),
             description: None,
@@ -409,6 +486,7 @@ mod tests {
         let legacy_model: ModelInfo =
             serde_json::from_str(r#"{"id":"m1","label":"M1","context_window":128000}"#).unwrap();
         assert_eq!(legacy_model.credit_cost, 3);
+        assert_eq!(legacy_model.token_multiplier, 1.0);
         assert!(!legacy_model.paid_only);
         assert!(!legacy_model.is_byok);
         assert_eq!(legacy_model.provider_name, None);
@@ -434,12 +512,17 @@ mod tests {
             Some("https://www.openmi.space/provider")
         );
 
+        assert_eq!(legacy_credit.effective_daily_quota_limit(), 150_000);
+        assert_eq!(legacy_credit.effective_coin_quota_units(), 100_000);
+
         let paid_credit: CreditStatus = serde_json::from_str(
-            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"max_steps":70,"provider_url":"https://www.openmi.space/provider"}"#,
+            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"daily_quota_used":275000,"daily_quota_limit":500000,"quota_wallet":80000,"max_steps":70,"provider_url":"https://www.openmi.space/provider"}"#,
         )
         .unwrap();
         assert_eq!(paid_credit.daily_tokens_used, 1_250_000);
         assert_eq!(paid_credit.effective_daily_token_limit(), 7_000_000);
+        assert_eq!(paid_credit.effective_daily_quota_limit(), 500_000);
+        assert_eq!(paid_credit.quota_remaining(), 225_000 + 80_000);
         assert_eq!(paid_credit.effective_max_steps(), 70);
         assert_eq!(
             paid_credit.effective_provider_url().as_deref(),

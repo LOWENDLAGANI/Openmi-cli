@@ -241,14 +241,24 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let mut right_spans: Vec<Span<'_>> = Vec::new();
     let mut right_len: usize = 0;
     if let Some(cs) = &app.credit_status {
-        if let Some((_, mins)) = cs.active_pass_remaining() {
+        if cs.effective_daily_quota_limit() > 0 {
             let s = if narrow {
-                format!("{mins}m · ")
+                format!("{} q · ", openmi_core::format_token_count(cs.quota_remaining()))
             } else {
-                format!("{mins}m pass · ")
+                format!(
+                    "{} tokens · ",
+                    openmi_core::format_token_count(cs.quota_remaining())
+                )
             };
             right_len += s.chars().count();
-            right_spans.push(Span::styled(s, Style::default().fg(SUCCESS)));
+            right_spans.push(Span::styled(
+                s,
+                Style::default().fg(if cs.quota_remaining() > 0 {
+                    SUCCESS
+                } else {
+                    WARNING
+                }),
+            ));
         }
         let total = cs.balance + cs.wallet_credit;
         let s = if narrow {
@@ -1138,10 +1148,6 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
     let popup_area = centered_rect(78, 60, frame.area());
     frame.render_widget(Clear, popup_area);
 
-    let active_pass = app
-        .credit_status
-        .as_ref()
-        .and_then(|cs| cs.active_pass_remaining());
     let is_paid_user = app
         .credit_status
         .as_ref()
@@ -1150,7 +1156,7 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
 
     let mut lines: Vec<Line<'_>> = Vec::new();
     lines.push(Line::from(Span::styled(
-        "Pick an AI model (1-hour pass starts on your first message):",
+        "Pick an AI model (cost is charged per turn from your daily token quota):",
         Style::default().fg(MUTED),
     )));
     lines.push(Line::from(""));
@@ -1172,7 +1178,7 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
             if m.is_byok {
                 let prov = m.provider_name.as_deref().unwrap_or("Custom");
                 spans.push(Span::styled(
-                    format!("  ·  0 credits ({prov})"),
+                    format!("  ·  unmetered ({prov})"),
                     Style::default().fg(MUTED),
                 ));
                 spans.push(Span::styled(
@@ -1180,23 +1186,15 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
                     Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
                 ));
             } else {
-                let credit_label = if m.credit_cost == 1 {
-                    "1 credit/hr".to_string()
+                let meter_label = if m.token_multiplier == 1.0 {
+                    "x1 tokens".to_string()
                 } else {
-                    format!("{} credits/hr", m.credit_cost)
+                    format!("x{:.1} tokens", m.token_multiplier)
                 };
                 spans.push(Span::styled(
-                    format!("  ·  {credit_label}"),
+                    format!("  ·  {meter_label}"),
                     Style::default().fg(MUTED),
                 ));
-                if let Some((active_id, mins)) = active_pass {
-                    if active_id == m.id {
-                        spans.push(Span::styled(
-                            format!("  Active ({mins}m left)"),
-                            Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
-                        ));
-                    }
-                }
                 if m.paid_only {
                     let badge_color = if is_paid_user { PRO_BADGE } else { WARNING };
                     spans.push(Span::styled(
@@ -1662,6 +1660,7 @@ mod tests {
                     label: "Openmi Default".into(),
                     context_window: 128_000,
                     credit_cost: 3,
+                    token_multiplier: 1.0,
                     paid_only: false,
                     display_name: Some("Openmi".into()),
                     description: Some("Balanced everyday model".into()),
@@ -1673,6 +1672,7 @@ mod tests {
                     label: "Claude 3.5 Sonnet".into(),
                     context_window: 200_000,
                     credit_cost: 3,
+                    token_multiplier: 10.0,
                     paid_only: true,
                     display_name: None,
                     description: None,
@@ -1684,6 +1684,7 @@ mod tests {
                     label: "GPT-4o".into(),
                     context_window: 128_000,
                     credit_cost: 0,
+                    token_multiplier: 0.0,
                     paid_only: false,
                     display_name: Some("My GPT-4o".into()),
                     description: Some("BYOK · OpenAI (gpt-4o)".into()),

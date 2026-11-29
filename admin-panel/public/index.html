@@ -260,15 +260,27 @@
         </div>
 
         <div class="field">
-          <label for="free-daily-tokens">Free Daily Token Cap (in + out)</label>
-          <input id="free-daily-tokens" type="number" min="0" step="100000" class="input mono" />
-          <span class="field-help">Default: <code>2000000</code> tokens/day (hard cap, 0 = unlimited).</span>
+          <label for="free-daily-tokens">Free Daily Quota (weighted tokens)</label>
+          <input id="free-daily-tokens" type="number" min="0" step="10000" class="input mono" />
+          <span class="field-help">Default: <code>150000</code> weighted tokens/day. Weighted = (input + output) × model multiplier. 0 = unlimited.</span>
         </div>
 
         <div class="field">
-          <label for="paid-daily-tokens">Paid Daily Token Cap (in + out)</label>
-          <input id="paid-daily-tokens" type="number" min="0" step="100000" class="input mono" />
-          <span class="field-help">Default: <code>7000000</code> tokens/day (hard cap, 0 = unlimited).</span>
+          <label for="paid-daily-tokens">Paid Daily Quota (weighted tokens)</label>
+          <input id="paid-daily-tokens" type="number" min="0" step="10000" class="input mono" />
+          <span class="field-help">Default: <code>500000</code> weighted tokens/day. 0 = unlimited.</span>
+        </div>
+
+        <div class="field">
+          <label for="coin-quota-units">Coin → Token Quota (tokens per Coin)</label>
+          <input id="coin-quota-units" type="number" min="1" step="10000" class="input mono" />
+          <span class="field-help">Default: <code>100000</code> overage tokens banked per Wallet Coin.</span>
+        </div>
+
+        <div class="field">
+          <label for="default-token-multiplier">Default Model Token Multiplier</label>
+          <input id="default-token-multiplier" type="number" min="0" step="0.1" class="input mono" />
+          <span class="field-help">Default: <code>1.0</code>. Used when a catalog model has no <code>token_multiplier</code>.</span>
         </div>
 
         <div class="field">

@@ -575,15 +575,13 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             let active_note = app
                                                 .credit_status
                                                 .as_ref()
-                                                .and_then(|cs| cs.active_pass_remaining())
-                                                .map(|(am, mins)| {
-                                                    if am == m {
-                                                        format!(" Active pass already running ({mins}m left).")
-                                                    } else {
-                                                        format!(" Note: sending a prompt will replace your active `{am}` pass ({mins}m left).")
-                                                    }
+                                                .map(|cs| {
+                                                    format!(
+                                                        " Charged per turn from your daily quota ({} tokens left today).",
+                                                        openmi_core::format_token_count(cs.quota_remaining())
+                                                    )
                                                 })
-                                                .unwrap_or_else(|| " Your 1-hour pass starts when you send your first prompt.".to_string());
+                                                .unwrap_or_default();
                                             let shown = app.display_name_for(&m).to_string();
                                             app.push_system(format!("Switched to {shown}.{active_note}"));
                                         }
@@ -898,9 +896,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 }
 
 fn format_credit_summary(status: &CreditStatus) -> String {
-    let cap = status
-        .daily_limit
-        .unwrap_or(if status.is_paid { 15 } else { 6 });
     let token_cap = status.effective_daily_token_limit();
     let token_line = if token_cap > 0 {
         format!(
@@ -922,19 +917,27 @@ fn format_credit_summary(status: &CreditStatus) -> String {
     } else {
         "FREE".to_string()
     };
-    let pass_line = match status.active_pass_remaining() {
-        Some((m, mins)) => format!("{m} ({mins}m remaining)"),
-        None => "none (starts on first prompt)".to_string(),
+    let quota_line = if status.effective_daily_quota_limit() > 0 {
+        format!(
+            "{}/{}",
+            openmi_core::format_token_count(status.daily_quota_used),
+            openmi_core::format_token_count(status.effective_daily_quota_limit())
+        )
+    } else {
+        format!(
+            "{} (unlimited)",
+            openmi_core::format_token_count(status.daily_quota_used)
+        )
     };
     let mut out = format!(
-        "Plan: {plan_line} | Daily: {}/{cap} cr | Tokens: {token_line} | Max turns: {} | Wallet: {} Coins | Active pass: {pass_line}",
-        status.balance,
+        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Quota wallet: {} | Raw tokens: {token_line} | Max turns: {} | Coins: {}",
+        openmi_core::format_token_count(status.quota_wallet),
         status.effective_max_steps(),
         status.wallet_credit
     );
     if !status.is_paid {
         out.push_str(&format!(
-            "\nUpgrade to Paid (15 cr/day, 7M tok/day, 70 turns + Paid models): {}",
+            "\nUpgrade to Paid (500k weighted tokens/day, 70 turns + Paid models): {}",
             status.effective_upgrade_url()
         ));
     }
@@ -945,7 +948,7 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
     if chosen.is_byok {
         let prov = chosen.provider_name.as_deref().unwrap_or("BYOK");
         return format!(
-            "Switched to {} (BYOK · {prov} — 0 credits, no daily token cap).",
+            "Switched to {} (BYOK · {prov} — unmetered, no quota charged).",
             chosen.name()
         );
     }
@@ -961,33 +964,15 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Selected {} ({} cr/hr) — Paid pass required before prompting. Upgrade: {url}",
+            "Selected {} (x{:.1} tokens) — Paid pass required before prompting. Upgrade: {url}",
             chosen.name(),
-            chosen.credit_cost
-        );
-    }
-    if let Some((active_id, mins)) = app
-        .credit_status
-        .as_ref()
-        .and_then(|cs| cs.active_pass_remaining())
-    {
-        if active_id == chosen.id {
-            return format!(
-                "Switched to {} — active 1-hour pass running ({mins}m remaining).",
-                chosen.name()
-            );
-        }
-        return format!(
-            "Switched to {} ({} cr/hr). Your 1-hour pass starts when you send your first prompt (replaces active {} pass, {mins}m left).",
-            chosen.name(),
-            chosen.credit_cost,
-            app.display_name_for(active_id)
+            chosen.token_multiplier
         );
     }
     format!(
-        "Switched to {} ({} cr/hr). Your 1-hour pass starts when you send your first prompt.",
+        "Switched to {} (x{:.1} tokens per turn). Charged from your daily quota when the turn finishes.",
         chosen.name(),
-        chosen.credit_cost
+        chosen.token_multiplier
     )
 }
 

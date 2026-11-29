@@ -12,9 +12,9 @@ pub mod web_fetch;
 
 pub use background::BackgroundTaskManager;
 pub use catalog::{
-    convert_wallet_coins_to_pass, fetch_active_sponsors, fetch_credit_status,
-    fetch_models_with_fallback, format_token_count, ConvertCoinsResult, CreditStatus, ModelInfo,
-    SponsorAd,
+    convert_coins_to_quota, convert_wallet_coins_to_pass, fetch_active_sponsors,
+    fetch_credit_status, fetch_models_with_fallback, format_token_count, ConvertCoinsResult,
+    ConvertQuotaResult, CreditStatus, ModelInfo, SponsorAd,
 };
 pub use events::{AgentEvent, ControlState, TodoItem, TodoStatus};
 pub use hooks::{HookOutcome, HookRule, HooksConfig};

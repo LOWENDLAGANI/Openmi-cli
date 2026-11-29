@@ -1,6 +1,6 @@
 // Supabase Edge Function: models
 // Endpoint:
-//   GET /functions/v1/models -> ModelInfo[] ({ id, label, context_window, credit_cost, paid_only })
+//   GET /functions/v1/models -> ModelInfo[] ({ id, label, context_window, token_multiplier, credit_cost, paid_only })
 //
 // Reads live catalog from `public.app_settings.models` (if present), falling back to
 // `OPENMI_MODELS_JSON` secret or the built-in default catalog.
@@ -13,6 +13,7 @@ interface ModelInfo {
   id: string;
   label: string;
   context_window: number;
+  token_multiplier: number;
   credit_cost: number;
   paid_only: boolean;
   display_name?: string;
@@ -22,10 +23,10 @@ interface ModelInfo {
 }
 
 const DEFAULT_MODELS: ModelInfo[] = [
-  { id: "openmi-default", label: "Openmi Default", context_window: 128000, credit_cost: 3, paid_only: false },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, credit_cost: 2, paid_only: false },
-  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, credit_cost: 3, paid_only: false },
-  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, credit_cost: 3, paid_only: true },
+  { id: "openmi-default", label: "Openmi Default", context_window: 128000, token_multiplier: 1.0, credit_cost: 3, paid_only: false },
+  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, token_multiplier: 0.8, credit_cost: 2, paid_only: false },
+  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, token_multiplier: 8.0, credit_cost: 3, paid_only: false },
+  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, token_multiplier: 10.0, credit_cost: 3, paid_only: true },
 ];
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -59,6 +60,10 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       typeof m.credit_cost === "number" && Number.isFinite(m.credit_cost) && m.credit_cost >= 0
         ? Math.floor(m.credit_cost)
         : 3;
+    const tokenMultiplier =
+      typeof m.token_multiplier === "number" && Number.isFinite(m.token_multiplier) && m.token_multiplier >= 0
+        ? m.token_multiplier
+        : 1.0;
     const paidOnly = Boolean(m.paid_only);
     // NOTE: only public fields are copied. `api_key` / `base_url` are intentionally dropped
     // because this endpoint is readable by every client.
@@ -68,6 +73,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       id,
       label,
       context_window: contextWindow,
+      token_multiplier: tokenMultiplier,
       credit_cost: creditCost,
       paid_only: paidOnly,
       ...(displayName ? { display_name: displayName } : {}),
@@ -164,6 +170,7 @@ Deno.serve(async (req: Request) => {
                   display_name: label,
                   description: `BYOK · ${providerName} (${m.id})`,
                   context_window: m.context_window ?? 128000,
+                  token_multiplier: 0,
                   credit_cost: 0,
                   paid_only: false,
                   is_byok: true,

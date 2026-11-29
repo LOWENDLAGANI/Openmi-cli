@@ -127,10 +127,12 @@ function renderCredits(c) {
   const dailyLimit = Number(c.daily_limit ?? (isPaid ? 15 : 6));
   const wallet = Number(c.wallet_credit ?? 0);
   const tokensUsed = Number(c.daily_tokens_used ?? 0);
-  const tokenLimit = Number(c.daily_token_limit ?? (isPaid ? 7_000_000 : 2_000_000));
+  const quotaUsed = Number(c.daily_quota_used ?? 0);
+  const quotaLimit = Number(c.daily_quota_limit ?? (isPaid ? 500_000 : 150_000));
+  const quotaWallet = Number(c.quota_wallet ?? 0);
+  const coinUnits = Number(c.coin_quota_units ?? 100_000);
   const totalTokens = Number(c.total_tokens_used ?? tokensUsed);
   const maxSteps = Number(c.max_steps ?? (isPaid ? 70 : 40));
-  const passMins = Number(c.pass_duration_minutes ?? 60);
 
   renderServiceStatus(c.ai_enabled !== false);
 
@@ -157,23 +159,25 @@ function renderCredits(c) {
     ? `Resets in ${resetIn} (00:00 UTC)`
     : "Resets at 00:00 UTC";
 
-  // Daily tokens
-  if (tokenLimit > 0) {
-    const pct = Math.min(100, Math.round((tokensUsed / tokenLimit) * 100));
-    $("metric-daily-tokens").textContent = `${fmtTokens(tokensUsed)} / ${fmtTokens(tokenLimit)}`;
+  // Daily weighted token quota
+  if (quotaLimit > 0) {
+    const pct = quotaLimit > 0 ? Math.min(100, Math.round((quotaUsed / quotaLimit) * 100)) : 0;
+    $("metric-daily-tokens").textContent = `${fmtTokens(quotaUsed)} / ${fmtTokens(quotaLimit)}`;
     $("metric-token-pct").textContent = `${pct}%`;
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${pct}%`;
     tokBar.className = `progress-fill${pct >= 100 ? " is-danger" : pct >= 80 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
       pct >= 100
-        ? "Daily hard cap reached — resets at 00:00 UTC"
-        : `${fmtTokens(Math.max(0, tokenLimit - tokensUsed))} remaining today (hard cap)`;
+        ? quotaWallet > 0
+          ? `Daily quota used — overage now draws ${fmtTokens(quotaWallet)} banked tokens`
+          : "Daily quota used — resets at 00:00 UTC"
+        : `${fmtTokens(Math.max(0, quotaLimit - quotaUsed))} weighted tokens left today (×model cost)`;
   } else {
-    $("metric-daily-tokens").textContent = fmtTokens(tokensUsed);
+    $("metric-daily-tokens").textContent = fmtTokens(quotaUsed);
     $("metric-token-pct").textContent = "∞";
     $("bar-daily-tokens").style.width = "0%";
-    $("metric-token-sub").textContent = "Unlimited daily token cap";
+    $("metric-token-sub").textContent = "Unlimited daily quota";
   }
 
   // Lifetime tokens (from account creation until now)
@@ -185,8 +189,8 @@ function renderCredits(c) {
 
   // Wallet & turns
   $("metric-max-steps").textContent = `${maxSteps} turns`;
-  $("metric-pass-duration").textContent = `${passMins}m pass`;
-  $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (no expiry · 1:1) · ${paidNote}`;
+  if ($("metric-pass-duration")) $("metric-pass-duration").textContent = `${fmtTokens(quotaWallet)} banked`;
+  $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (1 Coin = ${fmtTokens(coinUnits)} tokens) · ${paidNote}`;
 
   // Wallet Coin -> Paid Plan conversion panel
   const cost15 = Number(c.pass_15_coin_cost ?? 15);
@@ -217,19 +221,20 @@ function renderCredits(c) {
   updateConvertCard("15", cost15);
   updateConvertCard("30", cost30);
 
-  // Active hourly pass
-  const activeMs = c.pass_expires_at ? Date.parse(c.pass_expires_at) - Date.now() : 0;
+  // Overage quota wallet
   const badge = $("pass-status-badge");
   const desc = $("pass-status-desc");
-  if (c.active_model && Number.isFinite(activeMs) && activeMs > 0) {
-    const minsLeft = Math.ceil(activeMs / 60000);
-    badge.textContent = `Active · ${minsLeft}m left`;
-    badge.className = "badge badge-paid";
-    desc.innerHTML = `Unlimited prompts on <span class="mono" style="font-weight:600;">${escapeHtml(c.active_model)}</span> until ${escapeHtml(fmtDateTime(c.pass_expires_at))} (subject to daily token cap).`;
-  } else {
-    badge.textContent = "Idle";
-    badge.className = "badge badge-free";
-    desc.textContent = `No active hourly pass. Your ${passMins}-minute pass starts automatically on your first CLI prompt.`;
+  if (badge && desc) {
+    if (quotaWallet > 0) {
+      badge.textContent = `${fmtTokens(quotaWallet)} banked`;
+      badge.className = "badge badge-paid";
+      desc.textContent =
+        "Banked overage tokens are charged only after your daily quota is used up, and never expire.";
+    } else {
+      badge.textContent = "Empty";
+      badge.className = "badge badge-free";
+      desc.textContent = `No banked overage. Convert Coins (1 Coin = ${fmtTokens(coinUnits)} tokens) to keep working past your daily quota.`;
+    }
   }
 
   renderModels();
@@ -240,12 +245,7 @@ function renderModels() {
   const q = ($("model-search").value || "").trim().toLowerCase();
   const isPaid = Boolean(currentCredits?.is_paid);
   const aiOnline = currentCredits ? currentCredits.ai_enabled !== false : true;
-  const activeModel =
-    currentCredits?.active_model &&
-    currentCredits?.pass_expires_at &&
-    Date.parse(currentCredits.pass_expires_at) > Date.now()
-      ? currentCredits.active_model
-      : null;
+  const activeModel = null;
 
   const list = loadedModels.filter((m) => {
     if (!q) return true;
@@ -261,7 +261,7 @@ function renderModels() {
   tbody.innerHTML = list
     .map((m) => {
       const name = m.display_name || m.label || m.id;
-      const cost = Number(m.credit_cost ?? 3);
+      const mult = Number(m.token_multiplier ?? 1);
       let availHtml = "";
       if (!aiOnline) {
         availHtml = `<span class="badge badge-danger">Service Paused</span>`;
@@ -281,7 +281,7 @@ function renderModels() {
             ${m.description ? `<div class="model-desc">${escapeHtml(m.description)}</div>` : ""}
           </td>
           <td class="mono">${escapeHtml(fmtContext(m.context_window))}</td>
-          <td class="mono">${cost} cr/hr</td>
+          <td class="mono">${mult}× tokens</td>
           <td>${availHtml}</td>
         </tr>
       `;
@@ -306,6 +306,8 @@ function renderLedger(rows) {
     referral_bonus: { label: "Invite Bonus", cls: "badge-paid" },
     coin_convert: { label: "Plan Convert", cls: "badge-paid" },
     payment_convert: { label: "Payment -> Coins", cls: "badge-paid" },
+    token_charge: { label: "Quota Overage", cls: "badge-free" },
+    quota_topup: { label: "Coin -> Quota", cls: "badge-paid" },
   };
 
   const fmtDelta = (n) => {

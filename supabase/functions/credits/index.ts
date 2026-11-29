@@ -113,6 +113,27 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "invalid_json", message: "Invalid JSON body." }, 400);
     }
 
+    // `action: "convert_quota"` buys non-expiring overage units with wallet Coins.
+    if (body.action === "convert_quota") {
+      const coins = Math.floor(Number(body.coins ?? 0));
+      if (!Number.isFinite(coins) || coins <= 0) {
+        return jsonResponse({ error: "invalid_amount", message: "Enter a positive number of Coins." }, 400);
+      }
+      const { data: convertedQuota, error: quotaErr } = await admin.rpc("convert_coin_to_quota", {
+        p_user_id: userId,
+        p_coins: coins,
+      });
+      if (quotaErr) {
+        const msg = quotaErr.message || "Could not convert Coins to quota.";
+        const isInsufficient = /not enough/i.test(msg);
+        return jsonResponse(
+          { error: isInsufficient ? "insufficient_coins" : "convert_failed", message: msg },
+          400,
+        );
+      }
+      return jsonResponse(convertedQuota ?? { ok: true }, 200);
+    }
+
     const planId = typeof body.plan_id === "string" ? body.plan_id.trim() : "";
     if (planId !== "pass-15" && planId !== "pass-30") {
       return jsonResponse({ error: "invalid_plan", message: "Choose pass-15 or pass-30." }, 400);
@@ -146,7 +167,7 @@ Deno.serve(async (req: Request) => {
     admin.rpc("sync_user_daily_credits", { p_user_id: userId }),
     admin
       .from("app_settings")
-      .select("ai_enabled, pass_duration_minutes, pass_15_coin_cost, pass_30_coin_cost")
+      .select("ai_enabled, pass_duration_minutes, pass_15_coin_cost, pass_30_coin_cost, coin_quota_units")
       .eq("id", 1)
       .maybeSingle(),
   ]);
@@ -164,6 +185,10 @@ Deno.serve(async (req: Request) => {
     settingsRow && typeof settingsRow.pass_30_coin_cost === "number" && settingsRow.pass_30_coin_cost > 0
       ? Math.floor(settingsRow.pass_30_coin_cost)
       : 29;
+  const coinQuotaUnits =
+    settingsRow && typeof settingsRow.coin_quota_units === "number" && settingsRow.coin_quota_units > 0
+      ? Math.floor(settingsRow.coin_quota_units)
+      : 100_000;
 
   if (!rpcErr && synced && typeof synced === "object") {
     const s = synced as Record<string, unknown>;
@@ -179,6 +204,10 @@ Deno.serve(async (req: Request) => {
       daily_limit: Number(s.daily_limit ?? (isPaid ? 15 : 6)),
       daily_tokens_used: Number(s.daily_tokens_used ?? 0),
       daily_token_limit: Number(s.daily_token_limit ?? (isPaid ? 7_000_000 : 2_000_000)),
+      daily_quota_used: Number(s.daily_quota_used ?? 0),
+      daily_quota_limit: Number(s.daily_quota_limit ?? (isPaid ? 500_000 : 150_000)),
+      quota_wallet: Number(s.quota_wallet ?? 0),
+      coin_quota_units: coinQuotaUnits,
       total_tokens_used: Number(s.total_tokens_used ?? 0),
       max_steps: Number(s.max_steps ?? (isPaid ? 70 : 40)),
       pass_duration_minutes: passDurationMinutes,
@@ -186,8 +215,6 @@ Deno.serve(async (req: Request) => {
       pass_30_coin_cost: pass30CoinCost,
       ai_enabled: aiEnabled,
       next_reset_at: s.next_reset_at ?? null,
-      active_model: s.active_model ?? null,
-      pass_expires_at: s.pass_expires_at ?? null,
       payment_link: paymentLink,
       pay_url: envPayUrl || paymentLink,
       provider_url: envProviderUrl || null,
@@ -215,6 +242,10 @@ Deno.serve(async (req: Request) => {
       daily_limit: isPaid ? 15 : 6,
       daily_tokens_used: 0,
       daily_token_limit: isPaid ? 7_000_000 : 2_000_000,
+      daily_quota_used: 0,
+      daily_quota_limit: isPaid ? 500_000 : 150_000,
+      quota_wallet: 0,
+      coin_quota_units: 100_000,
       max_steps: isPaid ? 70 : 40,
       is_paid: isPaid,
       payment_link: DEFAULT_PAYMENT_LINK,
@@ -229,6 +260,10 @@ Deno.serve(async (req: Request) => {
     daily_limit: 6,
     daily_tokens_used: 0,
     daily_token_limit: 2_000_000,
+    daily_quota_used: 0,
+    daily_quota_limit: 150_000,
+    quota_wallet: 0,
+    coin_quota_units: 100_000,
     max_steps: 40,
     plan: "free",
     is_paid: false,

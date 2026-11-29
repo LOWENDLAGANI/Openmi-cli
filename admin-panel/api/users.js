@@ -26,7 +26,7 @@ export default async function handler(req, res) {
       const [rawUsers, creditRows] = await Promise.all([
         fetchAllAuthUsers(),
         supabaseFetch(
-          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,daily_tokens_used,total_tokens_used,paid_until,has_paid,active_model,pass_expires_at,updated_at",
+          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,daily_tokens_used,daily_quota_used,quota_wallet,total_tokens_used,paid_until,has_paid,active_model,pass_expires_at,updated_at",
         ),
       ]);
 
@@ -56,6 +56,8 @@ export default async function handler(req, res) {
           balance: c ? Number(c.balance) : null,
           wallet_credit: c ? Number(c.wallet_credit || 0) : 0,
           daily_tokens_used: c ? Number(c.daily_tokens_used || 0) : 0,
+          daily_quota_used: c ? Number(c.daily_quota_used || 0) : 0,
+          quota_wallet: c ? Number(c.quota_wallet || 0) : 0,
           total_tokens_used: c ? Number(c.total_tokens_used || 0) : 0,
           active_model: passActive ? c.active_model : null,
           pass_expires_at: passActive ? c.pass_expires_at : null,

@@ -1,5 +1,5 @@
 use openmi_core::catalog::CatalogError;
-use openmi_core::{convert_wallet_coins_to_pass, fetch_credit_status};
+use openmi_core::{convert_coins_to_quota, convert_wallet_coins_to_pass, fetch_credit_status};
 
 use crate::auth::device_flow::{resolve_api_base_url, DeviceAuthClient};
 use crate::auth::{default_token_store, AuthError, TokenStore};
@@ -9,6 +9,7 @@ pub async fn execute(
     json: bool,
     api_url: Option<String>,
     convert: Option<String>,
+    convert_quota: Option<i64>,
 ) -> Result<(), CliError> {
     let store = default_token_store()?;
     let stored = store.load()?.ok_or(AuthError::NotLoggedIn)?;
@@ -17,6 +18,34 @@ pub async fn execute(
     let valid = client.ensure_valid_tokens(&store).await?;
 
     let endpoint = format!("{base_url}/functions/v1/credits");
+
+    if let Some(coins) = convert_quota {
+        if coins <= 0 {
+            return Err(CliError::Other(anyhow::anyhow!(
+                "Enter a positive number of Coins to convert."
+            )));
+        }
+        let res = match convert_coins_to_quota(&endpoint, &valid.access_token, coins).await {
+            Ok(r) => r,
+            Err(CatalogError::Unauthorized) => return Err(CliError::Auth(AuthError::Revoked)),
+            Err(err) => return Err(CliError::Other(err.into())),
+        };
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&res).map_err(anyhow::Error::from)?
+            );
+        } else {
+            println!(
+                "Converted {} Coins into {} weighted tokens of overage quota.",
+                res.coins_spent,
+                openmi_core::format_token_count(res.units_granted)
+            );
+            println!("Quota Wallet:  {}", openmi_core::format_token_count(res.quota_wallet));
+            println!("Wallet Coins:  {} remaining", res.wallet_credit);
+        }
+        return Ok(());
+    }
 
     if let Some(plan_id) = convert {
         let plan_id = plan_id.trim();
@@ -63,9 +92,6 @@ pub async fn execute(
             serde_json::to_string_pretty(&status).map_err(anyhow::Error::from)?
         );
     } else {
-        let daily_cap = status
-            .daily_limit
-            .unwrap_or(if status.is_paid { 15 } else { 6 });
         if status.is_paid {
             if let Some(ref until) = status.paid_until {
                 println!(
@@ -78,30 +104,31 @@ pub async fn execute(
         } else {
             println!("Plan:          FREE");
         }
-        println!(
-            "Daily Credits: {} / {} (resets 00:00 UTC)",
-            status.balance, daily_cap
-        );
-        let token_cap = status.effective_daily_token_limit();
-        if token_cap > 0 {
+        let quota_cap = status.effective_daily_quota_limit();
+        if quota_cap > 0 {
             println!(
-                "Daily Tokens:  {} / {} (in + out, resets 00:00 UTC)",
-                openmi_core::format_token_count(status.daily_tokens_used),
-                openmi_core::format_token_count(token_cap)
+                "Daily Quota:   {} / {} weighted tokens (resets 00:00 UTC)",
+                openmi_core::format_token_count(status.daily_quota_used),
+                openmi_core::format_token_count(quota_cap)
             );
         } else {
             println!(
-                "Daily Tokens:  {} (unlimited)",
-                openmi_core::format_token_count(status.daily_tokens_used)
+                "Daily Quota:   {} (unlimited)",
+                openmi_core::format_token_count(status.daily_quota_used)
             );
         }
+        println!(
+            "Quota Wallet:  {} weighted tokens (overage, never expires)",
+            openmi_core::format_token_count(status.quota_wallet)
+        );
         println!(
             "Max Turns:     {} steps/prompt",
             status.effective_max_steps()
         );
         println!(
-            "Wallet Coins:  {} (never expires · 1 Coin = 1 Credit)",
-            status.wallet_credit
+            "Wallet Coins:  {} (1 Coin = {} tokens via `openmi credits --convert-quota N`)",
+            status.wallet_credit,
+            openmi_core::format_token_count(status.effective_coin_quota_units())
         );
         let cost_15 = status.pass_15_coin_cost.unwrap_or(15);
         let cost_30 = status.pass_30_coin_cost.unwrap_or(29);
@@ -122,11 +149,6 @@ pub async fn execute(
                 format!("need {} more", short_30)
             },
         );
-        if let Some((model, mins)) = status.active_pass_remaining() {
-            println!("Active Pass:   {} ({}m remaining)", model, mins);
-        } else {
-            println!("Active Pass:   none (1-hr pass starts on your first prompt)");
-        }
         if !status.is_paid {
             println!("Upgrade:       {}", status.effective_upgrade_url());
         }
