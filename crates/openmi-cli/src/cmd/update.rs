@@ -130,14 +130,13 @@ fn should_check_for_update_now() -> bool {
     true
 }
 
-/// Check for a newer release before booting the CLI (at most once per 24 hours).
+/// Check for a newer release before booting the CLI and auto-update without prompting.
 ///
 /// Uses a short 3-second timeout for the version check so offline or slow networks never
-/// stall startup. When a newer release is found, prompts the user interactively before
-/// downloading, verifying SHA-256, and replacing the binary (in non-interactive mode,
-/// prints a notice to stderr without replacing the binary).
+/// stall startup. When a newer release is found, downloads, verifies SHA-256, replaces
+/// the binary, and immediately re-executes the updated binary with the original arguments.
 pub async fn auto_update_before_boot() -> Option<std::process::ExitCode> {
-    if auto_update_disabled() || !should_check_for_update_now() {
+    if auto_update_disabled() {
         return None;
     }
 
@@ -171,23 +170,6 @@ pub async fn auto_update_before_boot() -> Option<std::process::ExitCode> {
     }
 
     let latest = release.tag_name.trim_start_matches('v');
-    if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-        eprintln!(
-            "Update available: openmi v{current_version} -> v{latest}. Run `openmi update` to install."
-        );
-        return None;
-    }
-
-    eprint!("Update available: openmi v{current_version} -> v{latest}. Install now? [y/N]: ");
-    let _ = std::io::Write::flush(&mut std::io::stderr());
-    let mut answer = String::new();
-    if std::io::stdin().read_line(&mut answer).is_err() {
-        return None;
-    }
-    if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
-        return None;
-    }
-
     eprintln!("Updating openmi v{current_version} -> v{latest}...");
 
     let download_client = reqwest::Client::builder()

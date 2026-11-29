@@ -446,12 +446,13 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             let res = sess.run_turn(&expanded, tx.clone(), cancel).await;
                                             sess.set_allowed_tools(None);
                                             if let Err(err) = res {
-                                                let _ = tx
-                                                    .send(AgentEvent::Error {
-                                                        code: "turn_error".to_string(),
-                                                        message: err.to_string(),
-                                                    })
-                                                    .await;
+                                                if let Some((code, message)) =
+                                                    format_tui_turn_error(&err)
+                                                {
+                                                    let _ = tx
+                                                        .send(AgentEvent::Error { code, message })
+                                                        .await;
+                                                }
                                             }
                                             let _ = done_tx.send(sess).await;
                                         });
@@ -771,10 +772,13 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             )
                                             .await
                                         {
-                                            let _ = tx.send(AgentEvent::Error {
-                                                code: "turn_error".to_string(),
-                                                message: err.to_string(),
-                                            }).await;
+                                            if let Some((code, message)) =
+                                                format_tui_turn_error(&err)
+                                            {
+                                                let _ = tx
+                                                    .send(AgentEvent::Error { code, message })
+                                                    .await;
+                                            }
                                         }
                                         let _ = done_tx.send(sess).await;
                                     });
@@ -1383,9 +1387,37 @@ impl PendingSessionUpdates {
     }
 }
 
+fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String)> {
+    match err {
+        // `session.rs` already emitted `AgentEvent::Error { code: "loop_cap", .. }`.
+        openmi_core::CoreError::LoopCapExceeded(_) => None,
+        openmi_core::CoreError::OutOfCredits => Some(("out_of_credits".to_string(), err.to_string())),
+        openmi_core::CoreError::Unauthorized => Some(("unauthorized".to_string(), err.to_string())),
+        openmi_core::CoreError::CoinsConfirmationRequired(_) => {
+            Some(("coins_confirmation_required".to_string(), err.to_string()))
+        }
+        openmi_core::CoreError::Llm(msg) => Some(("llm_error".to_string(), msg.clone())),
+        openmi_core::CoreError::Cancelled => Some(("cancelled".to_string(), err.to_string())),
+        other => Some(("turn_error".to_string(), other.to_string())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_tui_turn_error_deduplicates_loop_cap_and_strips_llm_prefix() {
+        assert!(format_tui_turn_error(&openmi_core::CoreError::LoopCapExceeded(40)).is_none());
+        let (code, msg) =
+            format_tui_turn_error(&openmi_core::CoreError::Llm("Rate limit hit.".into())).unwrap();
+        assert_eq!(code, "llm_error");
+        assert_eq!(msg, "Rate limit hit.");
+
+        let (code, msg) = format_tui_turn_error(&openmi_core::CoreError::OutOfCredits).unwrap();
+        assert_eq!(code, "out_of_credits");
+        assert!(msg.contains("/upgrade"));
+    }
 
     #[test]
     fn pending_session_updates_queues_and_clears_on_apply() {

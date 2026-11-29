@@ -21,13 +21,13 @@ pub enum CliError {
     #[error("{0}")]
     Auth(#[from] AuthError),
 
-    #[error("insufficient credits (HTTP 402) — top up your Openmi balance to continue")]
+    #[error("You've run out of credits. Upgrade your Openmi pass (`openmi upgrade`) or top up your balance to continue.")]
     OutOfCredits,
 
-    #[error("loop cap exceeded after {0} steps")]
+    #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`openmi upgrade`) for higher limits, or break the task into smaller steps.")]
     LoopCap(u32),
 
-    #[error("cancelled")]
+    #[error("Cancelled.")]
     Cancelled,
 
     #[error("{0}")]

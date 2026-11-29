@@ -43,19 +43,19 @@ const WORKER_SUBAGENT_TOOLS: &[&str] = &[
 
 #[derive(Debug, Error)]
 pub enum CoreError {
-    #[error("turn cancelled")]
+    #[error("Turn cancelled.")]
     Cancelled,
 
-    #[error("authentication required or expired (HTTP 401/403)")]
+    #[error("Your session has expired or you're not signed in. Run `openmi login` to sign in again.")]
     Unauthorized,
 
-    #[error("insufficient credits (HTTP 402)")]
+    #[error("You've run out of credits. Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) or top up your balance to continue.")]
     OutOfCredits,
 
-    #[error("coins confirmation required: {0}")]
+    #[error("{0} Run `/upgrade` (or `openmi upgrade`) for more daily credits, or pass `--use-coins`.")]
     CoinsConfirmationRequired(String),
 
-    #[error("loop cap exceeded after {0} steps")]
+    #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.")]
     LoopCapExceeded(u32),
 
     #[error("path guard rejected access: {0}")]
@@ -912,7 +912,10 @@ impl AgentSession {
         let _ = event_tx
             .send(AgentEvent::Error {
                 code: "loop_cap".to_string(),
-                message: format!("exceeded maximum step limit ({})", self.max_steps),
+                message: format!(
+                    "Reached the maximum turn limit ({} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.",
+                    self.max_steps
+                ),
             })
             .await;
         Err(CoreError::LoopCapExceeded(self.max_steps))
