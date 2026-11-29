@@ -148,16 +148,12 @@ function renderCredits(c) {
   const paidNote = isPaid && c.paid_until ? `Paid until ${fmtDate(c.paid_until)}` : "Free tier · 00:00 UTC reset";
   $("sidebar-paid-until").textContent = paidNote;
 
-  // Daily credits
-  $("metric-daily-credits").textContent = `${dailyBal} / ${dailyLimit}`;
-  const creditPct = dailyLimit > 0 ? Math.min(100, Math.max(0, (dailyBal / dailyLimit) * 100)) : 100;
-  const creditBar = $("bar-daily-credits");
-  creditBar.style.width = `${creditPct}%`;
-  creditBar.className = `progress-fill${creditPct === 0 ? " is-danger" : creditPct <= 25 ? " is-warn" : ""}`;
+  // Overage quota wallet & reset countdown
+  $("metric-quota-wallet").textContent = fmtTokens(quotaWallet);
   const resetIn = fmtCountdown(c.next_reset_at);
   $("metric-reset-countdown").textContent = resetIn
-    ? `Resets in ${resetIn} (00:00 UTC)`
-    : "Resets at 00:00 UTC";
+    ? `Daily pool resets in ${resetIn} (00:00 UTC)`
+    : "Non-expiring backup tank · resets 00:00 UTC";
 
   // Daily weighted token quota
   if (quotaLimit > 0) {

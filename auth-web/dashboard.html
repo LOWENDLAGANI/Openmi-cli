@@ -107,22 +107,21 @@
         <div class="metrics-grid">
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Daily Credits</span>
+              <span class="metric-label">Daily Weighted Quota</span>
               <span class="badge badge-free" id="metric-tier-badge">FREE</span>
             </div>
-            <div class="metric-value mono" id="metric-daily-credits">—</div>
-            <div class="progress-track"><div class="progress-fill" id="bar-daily-credits" style="width:0%"></div></div>
-            <div class="metric-sub" id="metric-reset-countdown">Resets at 00:00 UTC</div>
+            <div class="metric-value mono" id="metric-daily-tokens">—</div>
+            <div class="progress-track"><div class="progress-fill" id="bar-daily-tokens" style="width:0%"></div></div>
+            <div class="metric-sub" id="metric-token-sub">Resets at 00:00 UTC</div>
           </article>
 
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Daily Tokens (In + Out)</span>
+              <span class="metric-label">Overage Quota Wallet</span>
               <span class="metric-label mono" id="metric-token-pct">0%</span>
             </div>
-            <div class="metric-value mono" id="metric-daily-tokens">—</div>
-            <div class="progress-track"><div class="progress-fill" id="bar-daily-tokens" style="width:0%"></div></div>
-            <div class="metric-sub" id="metric-token-sub">Hard cap across the day</div>
+            <div class="metric-value mono" id="metric-quota-wallet">—</div>
+            <div class="metric-sub" id="metric-reset-countdown">Non-expiring backup tank (1 Coin = 100k tokens)</div>
           </article>
 
           <article class="metric-card">
@@ -137,10 +136,10 @@
           <article class="metric-card">
             <div class="metric-head">
               <span class="metric-label">Coins Wallet &amp; Max Turns</span>
-              <span class="metric-label" id="metric-pass-duration">60m pass</span>
+              <span class="metric-label" id="metric-pass-duration">Free switching</span>
             </div>
             <div class="metric-value mono" id="metric-max-steps">—</div>
-            <div class="metric-sub" id="metric-wallet-line">Wallet: 0 Coins (no expiry · 1 Coin = 1 Credit)</div>
+            <div class="metric-sub" id="metric-wallet-line">Wallet: 0 Coins (no expiry · 1 Coin = 100k tokens)</div>
           </article>
         </div>
 
