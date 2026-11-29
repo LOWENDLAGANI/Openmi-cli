@@ -1,52 +1,47 @@
 // Openmi Adsterra Responsive Banner Loader
 //
-// Paste your Adsterra banner keys below from your Adsterra Publishers dashboard:
-//   - DESKTOP_KEY: 728x90 Leaderboard banner key
-//   - MOBILE_KEY:  320x50 Mobile banner key
-//   - INVOKE_HOST: the script domain shown in your Adsterra snippet (usually www.highperformanceformat.com)
-//
-// Leave keys empty to keep ad slots hidden until configured.
+// Desktop (>= 768px): 728x90 Leaderboard
+// Mobile  (< 768px):  320x50 Banner
+// Each banner runs inside an isolated srcdoc iframe so `atOptions` never collides
+// with page scripts, and includes `data-cfasync="false"` for Cloudflare compatibility.
 
 (function () {
-  const ADSTERRA_CONFIG = {
-    DESKTOP_KEY: window.OPENMI_ADSTERRA_DESKTOP_KEY || "",
-    MOBILE_KEY: window.OPENMI_ADSTERRA_MOBILE_KEY || "",
-    INVOKE_HOST: window.OPENMI_ADSTERRA_HOST || "www.highperformanceformat.com",
+  const ADSTERRA_BANNERS = {
+    desktop: {
+      key: "8fb24c62ba068f85c4fc3ad80acd1f06",
+      width: 728,
+      height: 90,
+      src: "https://bauval.org/22/8fb24c62ba068f85c4fc3ad80acd1f06",
+    },
+    mobile: {
+      key: "0657afefd34c7fc42e1493b73e14ea57",
+      width: 320,
+      height: 50,
+      src: "https://bauval.org/22/0657afefd34c7fc42e1493b73e14ea57",
+    },
   };
 
   let hiddenForPaid = false;
 
   function pickBannerConfig() {
-    const isDesktop = window.innerWidth >= 768;
-    if (isDesktop && ADSTERRA_CONFIG.DESKTOP_KEY) {
-      return { key: ADSTERRA_CONFIG.DESKTOP_KEY, width: 728, height: 90 };
-    }
-    if (ADSTERRA_CONFIG.MOBILE_KEY) {
-      return { key: ADSTERRA_CONFIG.MOBILE_KEY, width: 320, height: 50 };
-    }
-    if (ADSTERRA_CONFIG.DESKTOP_KEY) {
-      return { key: ADSTERRA_CONFIG.DESKTOP_KEY, width: 728, height: 90 };
-    }
-    return null;
+    return window.innerWidth >= 768 ? ADSTERRA_BANNERS.desktop : ADSTERRA_BANNERS.mobile;
   }
 
-  function buildBannerSrcdoc(key, width, height, host) {
-    const safeKey = String(key).replace(/[^a-zA-Z0-9_-]/g, "");
-    const safeHost = String(host).replace(/[^a-zA-Z0-9.-]/g, "");
+  function buildBannerSrcdoc(cfg) {
     return `<!doctype html>
 <html>
 <head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;display:flex;align-items:center;justify-content:center;}</style></head>
 <body>
-<script type="text/javascript">
+<script>
   atOptions = {
-    'key' : '${safeKey}',
+    'key' : '${cfg.key}',
     'format' : 'iframe',
-    'height' : ${height},
-    'width' : ${width},
+    'height' : ${cfg.height},
+    'width' : ${cfg.width},
     'params' : {}
   };
 </script>
-<script type="text/javascript" src="https://${safeHost}/${safeKey}/invoke.js"></script>
+<script data-cfasync="false" src="${cfg.src}"></script>
 </body>
 </html>`;
   }
@@ -58,7 +53,7 @@
       return;
     }
     const cfg = pickBannerConfig();
-    if (!cfg) {
+    if (!cfg || !cfg.key) {
       slot.style.display = "none";
       return;
     }
@@ -82,7 +77,7 @@
     iframe.style.border = "0";
     iframe.style.maxWidth = "100%";
     iframe.style.display = "block";
-    iframe.srcdoc = buildBannerSrcdoc(cfg.key, cfg.width, cfg.height, ADSTERRA_CONFIG.INVOKE_HOST);
+    iframe.srcdoc = buildBannerSrcdoc(cfg);
 
     slot.innerHTML = "";
     slot.appendChild(iframe);
