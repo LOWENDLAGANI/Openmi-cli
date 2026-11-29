@@ -564,52 +564,9 @@ $$;
 revoke all on function public.convert_coin_to_quota(uuid, bigint) from public;
 grant execute on function public.convert_coin_to_quota(uuid, bigint) to service_role;
 
--- 10. Legacy hourly-pass RPCs become no-ops so older clients cannot be charged twice.
---     Kept with their original signatures so stale deployments do not error.
-create or replace function public.acquire_model_pass(
-    p_user_id uuid,
-    p_model_id text,
-    p_credit_cost bigint,
-    p_paid_only boolean,
-    p_duration_minutes integer default 60
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_synced jsonb;
-begin
-    v_synced := public.sync_user_daily_credits(p_user_id);
-    return v_synced
-        || jsonb_build_object(
-            'status', 'active',
-            'active_model', p_model_id,
-            'session_id', null,
-            'daily_spent', 0,
-            'wallet_spent', 0,
-            'deprecated', true
-        );
-end;
-$$;
-
-revoke all on function public.acquire_model_pass(uuid, text, bigint, boolean, integer) from public;
-grant execute on function public.acquire_model_pass(uuid, text, bigint, boolean, integer) to service_role;
-
-create or replace function public.refund_hour_session(p_user_id uuid, p_session_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-    return jsonb_build_object('ok', true, 'refunded', false, 'deprecated', true);
-end;
-$$;
-
-revoke all on function public.refund_hour_session(uuid, uuid) from public;
-grant execute on function public.refund_hour_session(uuid, uuid) to service_role;
+-- 10. Hard-remove legacy hourly-pass RPCs; clients must update to the token-quota CLI.
+drop function if exists public.acquire_model_pass(uuid, text, bigint, boolean, integer);
+drop function if exists public.refund_hour_session(uuid, uuid);
 
 comment on column public.user_credits.daily_quota_used is
     'Weighted tokens consumed today: ceil((input+output) * model multiplier). Resets 00:00 UTC.';

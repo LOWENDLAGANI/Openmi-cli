@@ -167,16 +167,12 @@ Deno.serve(async (req: Request) => {
     admin.rpc("sync_user_daily_credits", { p_user_id: userId }),
     admin
       .from("app_settings")
-      .select("ai_enabled, pass_duration_minutes, pass_15_coin_cost, pass_30_coin_cost, coin_quota_units")
+      .select("ai_enabled, pass_15_coin_cost, pass_30_coin_cost, coin_quota_units")
       .eq("id", 1)
       .maybeSingle(),
   ]);
 
   const aiEnabled = settingsRow ? settingsRow.ai_enabled !== false : true;
-  const passDurationMinutes =
-    settingsRow && typeof settingsRow.pass_duration_minutes === "number" && settingsRow.pass_duration_minutes > 0
-      ? Math.floor(settingsRow.pass_duration_minutes)
-      : 60;
   const pass15CoinCost =
     settingsRow && typeof settingsRow.pass_15_coin_cost === "number" && settingsRow.pass_15_coin_cost > 0
       ? Math.floor(settingsRow.pass_15_coin_cost)
@@ -210,7 +206,6 @@ Deno.serve(async (req: Request) => {
       coin_quota_units: coinQuotaUnits,
       total_tokens_used: Number(s.total_tokens_used ?? 0),
       max_steps: Number(s.max_steps ?? (isPaid ? 70 : 40)),
-      pass_duration_minutes: passDurationMinutes,
       pass_15_coin_cost: pass15CoinCost,
       pass_30_coin_cost: pass30CoinCost,
       ai_enabled: aiEnabled,

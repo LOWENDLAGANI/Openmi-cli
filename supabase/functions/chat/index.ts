@@ -1252,34 +1252,37 @@ Deno.serve(async (req: Request) => {
 
   let reportedTokens = 0;
   let outputChars = 0;
-  let usageRecorded = false;
+  let commitPromise: Promise<void> | null = null;
 
-  const commitTokenUsage = async () => {
-    if (usageRecorded) return;
-    usageRecorded = true;
-    if (isByok) {
-      await releaseSlot(0);
-      return;
-    }
-    // Fall back to an input+output estimate so a cancelled or usage-less stream
-    // (e.g. Ctrl+C mid-generation, upstream abort) still bills partial output.
-    const tokensToRecord =
-      reportedTokens > 0
-        ? reportedTokens
-        : Math.max(1, Math.ceil((inputChars + outputChars) / 4));
-    await Promise.allSettled([
-      admin.rpc("record_token_usage", {
-        p_user_id: userId,
-        p_tokens: tokensToRecord,
-        p_multiplier: chargeMultiplier,
-      }),
-      releaseSlot(tokensToRecord),
-    ]);
+  const commitTokenUsage = (): Promise<void> => {
+    if (commitPromise) return commitPromise;
+    commitPromise = (async () => {
+      if (isByok) {
+        await releaseSlot(0);
+        return;
+      }
+      // Fall back to an input+output estimate so a cancelled or usage-less stream
+      // (e.g. Ctrl+C mid-generation, upstream abort) still bills partial output.
+      const tokensToRecord =
+        reportedTokens > 0
+          ? reportedTokens
+          : Math.max(1, Math.ceil((inputChars + outputChars) / 4));
+      await Promise.allSettled([
+        admin.rpc("record_token_usage", {
+          p_user_id: userId,
+          p_tokens: tokensToRecord,
+          p_multiplier: chargeMultiplier,
+        }),
+        releaseSlot(tokensToRecord),
+      ]);
+    })();
+    return commitPromise;
   };
 
-  // A client disconnect (Ctrl+C) aborts the request; settle the partial turn here too,
-  // in case the runtime does not drive the stream's cancel() handler.
+  // A client disconnect (Ctrl+C) aborts the request; stop reading upstream and
+  // settle the partial turn here too, in case the runtime does not drive cancel().
   req.signal.addEventListener("abort", () => {
+    upstreamReader.cancel().catch(() => {});
     void commitTokenUsage();
   });
 
@@ -1460,7 +1463,11 @@ Deno.serve(async (req: Request) => {
         );
       } finally {
         await commitTokenUsage();
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Already closed (e.g. early return on upstream error or cancelled stream).
+        }
       }
     },
     cancel() {

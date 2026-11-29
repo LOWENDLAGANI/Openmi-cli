@@ -87,7 +87,7 @@ function renderSettings(s) {
   const prevOpenIds = new Set(state.models.filter((m) => m._fallbacksOpen && m.id).map((m) => m.id));
   state.models = (s.models || []).map((m) => ({
     ...m,
-    credit_cost: typeof m.credit_cost === "number" ? m.credit_cost : 3,
+    token_multiplier: typeof m.token_multiplier === "number" && Number.isFinite(m.token_multiplier) ? m.token_multiplier : 1,
     paid_only: Boolean(m.paid_only),
     fallbacks: (Array.isArray(m.fallbacks) ? m.fallbacks : []).slice(0, 10).map((fb, fbIdx) => ({
       ...fb,
@@ -121,8 +121,6 @@ function renderSettings(s) {
   $("default-token-multiplier").value = s.default_token_multiplier ?? 1.0;
   $("free-max-steps").value = s.free_max_steps ?? 40;
   $("paid-max-steps").value = s.paid_max_steps ?? 70;
-  $("pass-duration-minutes").value = s.pass_duration_minutes ?? 60;
-  $("credit-cost").value = s.credit_cost ?? 3;
   $("free-rpm").value = s.free_rpm ?? 30;
   $("paid-rpm").value = s.paid_rpm ?? 60;
   $("free-burst-10s").value = s.free_burst_10s ?? 10;
@@ -303,7 +301,7 @@ function renderModels() {
         </button>
       </td>
       <td><input type="number" min="1000" step="1000" class="input mono" style="width:105px;" data-field="context_window" value="${Number(m.context_window) || 128000}" /></td>
-      <td><input type="number" min="0" step="1" class="input mono" style="width:72px;" data-field="credit_cost" value="${Number(m.credit_cost ?? 3)}" /></td>
+      <td><input type="number" min="0" step="0.1" class="input mono" style="width:72px;" data-field="token_multiplier" value="${Number(m.token_multiplier ?? 1)}" /></td>
       <td style="text-align:center;"><input type="checkbox" data-field="paid_only" ${m.paid_only ? "checked" : ""} aria-label="Paid only" /></td>
       <td class="col-actions"><button type="button" class="btn btn-sm btn-danger-ghost" data-remove="${idx}">Remove</button></td>
     `;
@@ -314,8 +312,9 @@ function renderModels() {
         const field = inp.dataset.field;
         if (field === "context_window") {
           state.models[idx][field] = Number(inp.value) || 128000;
-        } else if (field === "credit_cost") {
-          state.models[idx][field] = Math.max(0, Math.floor(Number(inp.value) || 0));
+        } else if (field === "token_multiplier") {
+          const v = Number(inp.value);
+          state.models[idx][field] = Number.isFinite(v) && v >= 0 ? v : 1;
         } else if (field === "paid_only") {
           state.models[idx][field] = Boolean(inp.checked);
         } else if (field === "display_name") {
@@ -915,8 +914,6 @@ $("save-provider-btn").addEventListener("click", async () => {
       default_token_multiplier: Math.max(0, Number($("default-token-multiplier").value) || 1),
       free_max_steps: Number($("free-max-steps").value),
       paid_max_steps: Number($("paid-max-steps").value),
-      pass_duration_minutes: Number($("pass-duration-minutes").value),
-      credit_cost: Number($("credit-cost").value),
       free_rpm: Number($("free-rpm").value),
       paid_rpm: Number($("paid-rpm").value),
       free_burst_10s: Number($("free-burst-10s").value),
@@ -1019,7 +1016,7 @@ document.querySelectorAll(".preset-btn").forEach((btn) => {
 });
 
 $("add-model-btn").addEventListener("click", () => {
-  state.models.push({ id: "", label: "", context_window: 128000, credit_cost: 3, paid_only: false, fallbacks: [] });
+  state.models.push({ id: "", label: "", context_window: 128000, token_multiplier: 1, paid_only: false, fallbacks: [] });
   renderModels();
 });
 
