@@ -105,6 +105,7 @@ function setError(msg) {
 function renderServiceStatus(aiEnabled) {
   const chip = $("service-status-chip");
   const label = $("service-status-label");
+  if (!chip || !label) return;
   chip.classList.remove("is-online", "is-paused");
   if (aiEnabled === false) {
     chip.classList.add("is-paused");
@@ -213,17 +214,12 @@ function renderCredits(c) {
   updateConvertCard("30", cost30);
 
   // Backup overage strip
-  const badge = $("pass-status-badge");
   const desc = $("pass-status-desc");
-  if (badge && desc) {
+  if (desc) {
     if (quotaWallet > 0) {
-      badge.textContent = "Available";
-      badge.className = "badge badge-paid";
       desc.textContent =
         "Your backup tank is charged only after your daily quota reaches 0%, and never expires.";
     } else {
-      badge.textContent = "Empty";
-      badge.className = "badge badge-free";
       desc.textContent = "No backup overage. Convert Coins anytime to keep working past your daily quota.";
     }
   }
