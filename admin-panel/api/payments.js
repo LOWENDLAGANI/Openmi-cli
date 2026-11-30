@@ -1,4 +1,5 @@
 import { getSupabaseConfig, readBody, requireAdminAuth, sendJson, supabaseFetch } from "./_supabase.js";
+import { notifyPaymentReview } from "./_email.js";
 
 async function signReceiptUrl(supabaseUrl, receiptPath, expiresIn = 600) {
   if (!receiptPath) return null;
@@ -156,6 +157,19 @@ export default async function handler(req, res) {
           p_override_plan_id: overridePlan,
         }),
       });
+
+      const reqRow = result?.request;
+      if (reqRow?.user_id) {
+        await notifyPaymentReview({
+          userId: reqRow.user_id,
+          decision,
+          planId: reqRow.plan_id,
+          reference: reqRow.reference,
+          paidUntil: result?.paid_until || null,
+          creditGranted: result?.credit_granted || 0,
+          decisionNote: reqRow.decision_note || "",
+        });
+      }
 
       return sendJson(res, 200, { ok: true, result });
     }

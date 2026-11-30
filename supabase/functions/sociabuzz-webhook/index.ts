@@ -174,5 +174,49 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: error.message || "Processing failed" }, 500);
   }
 
+  // Non-fatal confirmation email to the user when their pass is auto-granted.
+  if (data?.status === "auto_approved" && data?.user_id) {
+    const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
+    if (resendKey) {
+      try {
+        const { data: userLookup } = await admin.auth.admin.getUserById(String(data.user_id));
+        const toEmail = (userLookup?.user?.email || supporterEmail || "").trim();
+        if (toEmail) {
+          const fromEmail =
+            (Deno.env.get("RECEIPT_FROM_EMAIL") || "Openmi Billing <billing@openmi.space>").trim();
+          const planLabel = data.plan_id === "pass-30" ? "30-day Paid Pass" : "15-day Paid Pass";
+          const paidUntilStr = data.paid_until
+            ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
+            : "";
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: fromEmail,
+              to: [toEmail],
+              subject: `Your Openmi ${planLabel} is now active!`,
+              text: [
+                "Hi,",
+                "",
+                `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
+                paidUntilStr ? `Active until: ${paidUntilStr}` : "",
+                "",
+                "View your balance anytime at https://www.openmi.space/pay",
+                "— Openmi Team",
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            }),
+          });
+        }
+      } catch (mailErr) {
+        console.warn("Resend auto-approve email failed (non-fatal):", mailErr);
+      }
+    }
+  }
+
   return jsonResponse({ ok: true, result: data }, 200);
 });

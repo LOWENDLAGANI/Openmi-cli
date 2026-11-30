@@ -1,5 +1,6 @@
 import { readBody, requireAdminAuth, sendJson, supabaseFetch } from "./_supabase.js";
 import { clearUserCooldown } from "./_upstash.js";
+import { notifyPlanGranted } from "./_email.js";
 
 function isCurrentlyBanned(user) {
   if (!user?.banned_until) return false;
@@ -169,6 +170,13 @@ export default async function handler(req, res) {
               p_actor: "admin-panel",
             }),
           });
+          if (days > 0) {
+            await notifyPlanGranted({
+              userId,
+              paidUntil: result?.paid_until || null,
+              label: `+${days} days`,
+            });
+          }
           return sendJson(res, 200, { ok: true, user_credits: result });
         }
 
@@ -225,6 +233,11 @@ export default async function handler(req, res) {
             p_note: String(body.note || `Admin granted Paid pass (${label})`).trim(),
             p_actor: "admin-panel",
           }),
+        });
+        await notifyPlanGranted({
+          userId,
+          paidUntil: targetIso,
+          label,
         });
         return sendJson(res, 200, { ok: true, paid_until: targetIso, label, user_credits: result });
       }
