@@ -92,10 +92,6 @@ function renderPlans(plans, paymentLink, paused) {
   lastPaused = paused;
 
   const currState = getCurrencyState();
-  const myrFlow = $("myr-how-it-works");
-  if (myrFlow) {
-    myrFlow.classList.toggle("hidden", (currState?.currency || "MYR").toUpperCase() !== "MYR");
-  }
   const freePrice = formatFromMyr(0, currState.currency);
 
   const paidCards = ordered
