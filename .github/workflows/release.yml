@@ -221,10 +221,6 @@ jobs:
             --artifacts npm-artifacts
 
       - name: Publish platform packages and main @minetallestmc/openmi package
-        env:
-          # npm >= 11.5.1 prefers OIDC Trusted Publishing automatically and only
-          # falls back to NODE_AUTH_TOKEN for packages not yet configured with OIDC.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for dir in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             echo "Publishing @minetallestmc/${dir}..."
