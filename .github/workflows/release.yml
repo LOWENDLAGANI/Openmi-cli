@@ -78,6 +78,23 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Stamp workspace version in Cargo.toml
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ver = process.env.RELEASE_VERSION;
+            const src = fs.readFileSync("Cargo.toml", "utf8");
+            const out = src.replace(/(\[workspace\.package\][\s\S]*?^version\s*=\s*")[^"]+(")/m, `$1${ver}$2`);
+            if (out === src && !src.includes(`version = "${ver}"`)) {
+              throw new Error("Failed to stamp version in Cargo.toml");
+            }
+            fs.writeFileSync("Cargo.toml", out);
+            console.log(`Stamped Cargo.toml workspace version to ${ver}`);
+          '
+
       - name: Build openmi-cli
         run: cargo build --release --package openmi-cli --target ${{ matrix.target }}
 
@@ -129,6 +146,23 @@ jobs:
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$TOOLCHAIN/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Stamp workspace version in Cargo.toml
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ver = process.env.RELEASE_VERSION;
+            const src = fs.readFileSync("Cargo.toml", "utf8");
+            const out = src.replace(/(\[workspace\.package\][\s\S]*?^version\s*=\s*")[^"]+(")/m, `$1${ver}$2`);
+            if (out === src && !src.includes(`version = "${ver}"`)) {
+              throw new Error("Failed to stamp version in Cargo.toml");
+            }
+            fs.writeFileSync("Cargo.toml", out);
+            console.log(`Stamped Cargo.toml workspace version to ${ver}`);
+          '
 
       - name: Build openmi for aarch64-linux-android
         run: cargo build -p openmi-cli --release --target aarch64-linux-android
