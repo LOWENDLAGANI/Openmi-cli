@@ -64,10 +64,9 @@
   <main>
     <section class="download-hero">
       <div class="container-narrow">
-        <div class="hero-eyebrow">CLI Installation</div>
         <h1>Get started with Openmi</h1>
         <p>
-          Install the Openmi CLI in seconds on Windows, Linux, macOS, or Android Termux. No IDE plugin required.
+          Install the Openmi CLI in seconds on Windows, Linux, macOS, or Android Termux.
         </p>
         <div style="margin-top:16px;">
           <a href="/waitlist" class="btn btn-secondary btn-sm">Windows App Waitlist &rarr;</a>
@@ -109,9 +108,6 @@
                 <span class="ide-glyph">IJ</span>
                 <span>IntelliJ / JetBrains</span>
               </button>
-            </div>
-            <div class="ide-tip" id="ide-tip-box">
-              Press <kbd>Ctrl</kbd> + <kbd>`</kbd> (or <kbd>Cmd</kbd> + <kbd>J</kbd> on macOS) to open the integrated terminal in VS Code.
             </div>
           </div>
 
@@ -172,7 +168,6 @@
                   <span data-copy-label>Copy</span>
                 </button>
               </div>
-              <p class="method-note">Requires Node.js &ge; 16. Automatically selects the native binary for your platform.</p>
             </div>
 
             <div class="method-panel" data-method-panel="unix" role="tabpanel">
@@ -263,36 +258,7 @@
                 </button>
               </div>
             </div>
-            <p class="method-note">
-              <code>openmi login</code> uses device-code pairing (works over SSH and headless boxes). Approve the code at <a href="/verify" style="text-decoration:underline;">/verify</a>, then run <code>openmi</code>.
-            </p>
           </div>
-        </div>
-
-        <!-- Secondary Info Cards -->
-        <div class="platform-grid">
-          <article class="info-card">
-            <h2>Automatic updates</h2>
-            <p>
-              On launch, Openmi checks GitHub Releases with a 3-second timeout, verifies the SHA-256 checksum, and updates seamlessly.
-            </p>
-            <ul>
-              <li>Check manually: <code>openmi update --check</code></li>
-              <li>Disable auto-check: <code>OPENMI_NO_AUTO_UPDATE=1</code></li>
-            </ul>
-          </article>
-
-          <article class="info-card">
-            <h2>Handy first commands</h2>
-            <p>
-              Once installed, you can run interactively or script Openmi from your shell.
-            </p>
-            <ul>
-              <li><code>openmi --resume</code> — continue your latest repo session</li>
-              <li><code>openmi run "explain src/main.rs" --permission read-only</code></li>
-              <li><code>openmi credits</code> &middot; <code>openmi models</code> &middot; <code>openmi whoami</code></li>
-            </ul>
-          </article>
         </div>
       </div>
     </section>
