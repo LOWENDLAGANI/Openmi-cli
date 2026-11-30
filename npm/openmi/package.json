@@ -1,5 +1,5 @@
 {
-  "name": "openmi-cli",
+  "name": "@minetallestmc/openmi",
   "version": "0.1.0",
   "description": "Openmi CLI — AI coding assistant in your terminal",
   "keywords": [

@@ -128,4 +128,4 @@ mainPkg.optionalDependencies = Object.fromEntries(
 fs.writeFileSync(mainPkgPath, JSON.stringify(mainPkg, null, 2) + "\n");
 fs.chmodSync(path.join(mainDest, "bin", "openmi.js"), 0o755);
 
-console.log(`Prepared openmi-cli@${version} in ${DIST_ROOT}`);
+console.log(`Prepared @minetallestmc/openmi@${version} in ${DIST_ROOT}`);

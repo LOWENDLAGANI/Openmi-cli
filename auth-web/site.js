@@ -92,7 +92,7 @@
     termux:
       'Open <strong>Termux</strong> on Android (<code>aarch64</code>). Openmi ships a native rustls binary with zero OpenSSL dependency.',
     wt:
-      'Open <strong>Windows Terminal</strong> or PowerShell. Both <code>npm install -g openmi</code> and the PowerShell installer work natively.',
+      'Open <strong>Windows Terminal</strong> or PowerShell. Both <code>npm install -g @minetallestmc/openmi</code> and the PowerShell installer work natively.',
     shell:
       'Open <strong>Terminal</strong>, iTerm2, Ghostty, or your Linux shell. Works locally and over SSH.',
     intellij:

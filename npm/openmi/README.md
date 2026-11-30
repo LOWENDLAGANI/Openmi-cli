@@ -5,7 +5,7 @@ AI coding assistant in your terminal.
 ## Install
 
 ```bash
-npm install -g openmi-cli
+npm install -g @minetallestmc/openmi
 ```
 
 ## Quick Start
