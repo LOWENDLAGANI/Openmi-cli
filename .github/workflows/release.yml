@@ -190,7 +190,7 @@ jobs:
             gh release create "$TAG" release-assets/* \
               --repo "$RELEASE_REPO" \
               --title "Openmi CLI ${TAG}" \
-              --notes "Prebuilt binaries for Openmi CLI ${TAG}. Install via \`npm install -g @minetallestmc/openmi\` or \`install.sh\` / \`install.ps1\`."
+              --notes "Prebuilt binaries for Openmi CLI ${TAG}. Install via \`npm install -g openmi-cli\` or \`install.sh\` / \`install.ps1\`."
           fi
 
   publish-npm:
@@ -220,7 +220,7 @@ jobs:
             --version "${{ needs.meta.outputs.version }}" \
             --artifacts npm-artifacts
 
-      - name: Publish platform packages and main @minetallestmc/openmi package
+      - name: Publish platform packages and main openmi-cli package
         env:
           # npm >= 11.5.1 prefers OIDC Trusted Publishing automatically and only
           # falls back to NODE_AUTH_TOKEN for packages not yet configured with OIDC.
@@ -230,5 +230,5 @@ jobs:
             echo "Publishing @minetallestmc/${dir}..."
             (cd "npm/dist/${dir}" && npm publish --access public)
           done
-          echo "Publishing @minetallestmc/openmi..."
+          echo "Publishing openmi-cli..."
           (cd "npm/dist/openmi" && npm publish --access public)
