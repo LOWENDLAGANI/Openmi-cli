@@ -222,6 +222,7 @@ function renderPlans(plans, paymentLink, paused) {
 let pendingCheckoutUrl = "";
 let payCountdownTimer = null;
 let currentIntentCode = "";
+let awaitingCheckoutReturn = false;
 
 function closePayConfirmModal() {
   if (payCountdownTimer) {
@@ -237,7 +238,25 @@ async function fetchPaymentIntentCode(planId) {
   const box = $("pay-intent-box");
   const codeEl = $("pay-intent-code");
   const copyBtn = $("pay-intent-copy");
+  const bodyEl = $("pay-modal-body");
   if (!box || !codeEl) return;
+
+  const isMyr = (getCurrencyState()?.currency || "MYR").toUpperCase() === "MYR";
+
+  if (!isMyr) {
+    box.classList.add("hidden");
+    currentIntentCode = "";
+    if (bodyEl) {
+      bodyEl.innerHTML =
+        "Please enter the exact amount in your local currency. Once the transaction is complete, submit your receipt or proof of payment on this page for manual verification. This process typically takes between 10 minutes and 24 hours.";
+    }
+    return;
+  }
+
+  if (bodyEl) {
+    bodyEl.innerHTML =
+      "Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your MYR pass activates <strong>automatically</strong> after payment. If you forget the code or your pass doesn't activate within a minute, you can still upload your receipt below for manual review.";
+  }
 
   if (!currentSession?.access_token || (planId !== "pass-15" && planId !== "pass-30")) {
     box.classList.add("hidden");
@@ -337,9 +356,21 @@ document.addEventListener("keydown", (e) => {
 
 $("pay-modal-continue")?.addEventListener("click", () => {
   const url = pendingCheckoutUrl;
+  const codeToCopy = currentIntentCode;
+  if (codeToCopy) {
+    navigator.clipboard?.writeText(codeToCopy).catch(() => {});
+  }
+  awaitingCheckoutReturn = true;
   closePayConfirmModal();
   if (url) {
     window.open(url, "_blank", "noopener,noreferrer");
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && awaitingCheckoutReturn) {
+    awaitingCheckoutReturn = false;
+    loadPayments();
   }
 });
 
