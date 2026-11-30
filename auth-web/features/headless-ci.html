@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#FFB5D8" />
+  <meta name="description" content="Run Openmi CLI headlessly in GitHub Actions, GitLab CI, and shell scripts with openmi run --json, strict PathGuard workspace sandboxing, and deterministic exit codes." />
+  <title>Headless CI/CD Coding Agent &amp; Workspace Sandboxing — Openmi CLI</title>
+  <link rel="canonical" href="https://www.openmi.space/features/headless-ci" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Openmi" />
+  <meta property="og:title" content="Headless CI/CD Coding Agent — Openmi CLI" />
+  <meta property="og:description" content="Automate code reviews, refactors, and test fixes in CI with openmi run --json and strict PathGuard workspace sandboxing." />
+  <meta property="og:url" content="https://www.openmi.space/features/headless-ci" />
+  <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Openmi CLI — Headless CI/CD coding agent" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Headless CI/CD Coding Agent — Openmi CLI" />
+  <meta name="twitter:description" content="Automate code reviews, refactors, and test fixes in CI with openmi run --json and strict PathGuard workspace sandboxing." />
+  <meta name="twitter:image" content="https://www.openmi.space/og-image.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "name": "Headless CI/CD Coding Agent & Workspace Sandboxing — Openmi CLI",
+        "url": "https://www.openmi.space/features/headless-ci",
+        "description": "Run Openmi CLI headlessly in CI/CD pipelines with structured JSON output and PathGuard workspace sandboxing."
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.openmi.space/" },
+          { "@type": "ListItem", "position": 2, "name": "Headless CI", "item": "https://www.openmi.space/features/headless-ci" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I run an AI coding agent in GitHub Actions or CI?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install Openmi CLI in your CI runner and execute openmi run --json with your prompt. Openmi emits structured JSON events and exits cleanly for automated pipelines."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does PathGuard prevent the agent from editing files outside the repository?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Openmi enforces symlink checks and O_NOFOLLOW guards on file operations so all reads and writes stay strictly inside your workspace root."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="/" class="brand-link">
+        <span class="brand-mark" aria-hidden="true">O</span>
+        <span>Openmi</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="/#features" class="nav-link">Features</a>
+        <a href="/download" class="nav-link">Download</a>
+        <a href="/pay" class="nav-link">Passes</a>
+        <a href="/advertise" class="nav-link">Advertise</a>
+        <a href="/dashboard" class="nav-link">Dashboard</a>
+        <a href="/support" class="nav-link">Support</a>
+      </nav>
+      <div class="header-cta">
+        <a href="/login?next=/dashboard" class="btn btn-secondary btn-sm">Sign in</a>
+        <a href="/download" class="btn btn-primary btn-sm">Get Started</a>
+      </div>
+      <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+      </button>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <div class="mobile-drawer-links">
+        <a href="/#features" class="nav-link">Features</a>
+        <a href="/download" class="nav-link">Download CLI</a>
+        <a href="/pay" class="nav-link">Passes &amp; Billing</a>
+        <a href="/advertise" class="nav-link">Advertise</a>
+        <a href="/support" class="nav-link">Support</a>
+      </div>
+      <div class="mobile-drawer-actions">
+        <a href="/login?next=/dashboard" class="btn btn-secondary" style="flex:1;">Sign in</a>
+        <a href="/download" class="btn btn-primary" style="flex:1;">Get Started</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-eyebrow"><a href="/" style="color:inherit;text-decoration:none;">Openmi</a> &middot; Headless CI &amp; PathGuard</div>
+        <h1 class="hero-title">Scriptable headless mode for CI/CD pipelines.</h1>
+        <p class="hero-subtitle">
+          Automate PR checks, changelog generation, and repetitive migrations with <code>openmi run --json</code>—backed by <strong>PathGuard</strong> symlink and <code>O_NOFOLLOW</code> workspace sandboxing.
+        </p>
+        <div class="cmd-box cmd-box-hero">
+          <div class="cmd-text">
+            <span class="cmd-prompt" aria-hidden="true">&gt;_</span>
+            <span>openmi run --json "Audit changed files for unhandled errors"</span>
+          </div>
+          <button type="button" class="copy-btn" data-copy='openmi run --json "Audit changed files for unhandled errors"' aria-label="Copy headless command">
+            <span data-copy-label>Copy</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Automation &amp; Security</div>
+          <h2 class="section-title">Built to run safely unattended.</h2>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <span class="feature-tag is-pink">Structured Output</span>
+            <h3>Machine-readable <code>--json</code></h3>
+            <p>
+              Pipe Openmi directly into <code>jq</code>, GitHub Actions annotations, or custom scripts. Every tool call, diff summary, and final answer is emitted cleanly as JSON.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag">PathGuard</span>
+            <h3>Symlink &amp; <code>O_NOFOLLOW</code> isolation</h3>
+            <p>
+              PathGuard verifies every file path stays inside your repository root, blocking path traversal and symlink escapes before any file handle is opened.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag is-lime">Flexible Billing</span>
+            <h3>Use managed credits or BYOK in CI</h3>
+            <p>
+              Authenticate via managed Openmi credits or bring your own OpenAI-compatible API key via <a href="/features/byok" style="text-decoration:underline;">Providers (BYOK)</a> for predictable CI spend.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="callout-band">
+          <div class="callout-copy">
+            <h2>Add Openmi to your workflow today</h2>
+            <p>
+              See all installation options on <a href="/download" style="text-decoration:underline;">Download</a> or check out <a href="/features/byok" style="text-decoration:underline;">BYOK Providers</a>.
+            </p>
+          </div>
+          <div class="callout-actions">
+            <a href="/download" class="btn btn-hero">Download CLI</a>
+            <a href="/features/byok" class="btn btn-secondary" style="padding:14px 20px;">Next: BYOK &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="/" class="brand-link" style="font-size:14px;">
+        <span class="brand-mark" style="width:28px;height:28px;font-size:13px;" aria-hidden="true">O</span>
+        <span>Openmi CLI</span>
+      </a>
+      <div class="footer-links">
+        <a href="/download">Download</a>
+        <a href="/features/tui">Interactive TUI</a>
+        <a href="/features/undo-checkpoints">Undo Checkpoints</a>
+        <a href="/features/headless-ci">Headless CI</a>
+        <a href="/features/byok">BYOK</a>
+        <a href="/features/termux">Termux</a>
+        <a href="/pay">Passes</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
+    </div>
+  </footer>
+  <script src="/site.js"></script>
+</body>
+</html>

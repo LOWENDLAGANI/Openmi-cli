@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /verify
+Disallow: /login
+Disallow: /settings
+Disallow: /dashboard
+
+Sitemap: https://www.openmi.space/sitemap.xml

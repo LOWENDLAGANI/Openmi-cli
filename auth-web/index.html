@@ -6,6 +6,55 @@
   <meta name="theme-color" content="#FFB5D8" />
   <meta name="description" content="Openmi CLI — a fast, CLI-first coding agent with an interactive ratatui TUI, headless CI mode, exact-byte undo checkpoints, and managed credits or BYOK." />
   <title>Openmi — Coding agent for your terminal</title>
+  <link rel="canonical" href="https://www.openmi.space/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Openmi" />
+  <meta property="og:title" content="Openmi — Coding agent for your terminal" />
+  <meta property="og:description" content="Openmi CLI — a fast, CLI-first coding agent with an interactive ratatui TUI, headless CI mode, exact-byte undo checkpoints, and managed credits or BYOK." />
+  <meta property="og:url" content="https://www.openmi.space/" />
+  <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Openmi CLI — Fast Rust coding agent for your terminal" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Openmi — Coding agent for your terminal" />
+  <meta name="twitter:description" content="Openmi CLI — a fast, CLI-first coding agent with an interactive ratatui TUI, headless CI mode, exact-byte undo checkpoints, and managed credits or BYOK." />
+  <meta name="twitter:image" content="https://www.openmi.space/og-image.jpg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Openmi",
+        "url": "https://www.openmi.space/"
+      },
+      {
+        "@type": "Organization",
+        "name": "Openmi",
+        "url": "https://www.openmi.space/",
+        "logo": "https://www.openmi.space/og-image.jpg",
+        "sameAs": [
+          "https://github.com/LOWENDLAGANI/Openmi-cli"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Openmi CLI",
+        "operatingSystem": "Windows, Linux, macOS, Android (Termux)",
+        "applicationCategory": "DeveloperApplication",
+        "url": "https://www.openmi.space/",
+        "downloadUrl": "https://www.openmi.space/download",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "Fast native Rust coding agent for your terminal with an interactive ratatui TUI, headless CI mode, exact-byte undo checkpoints, and managed credits or BYOK."
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet" />
@@ -209,50 +258,56 @@
         <div class="features-grid">
           <article class="feature-card">
             <span class="feature-tag is-pink">TUI + Headless</span>
-            <h3>Interactive TUI &amp; scriptable CI</h3>
+            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">Interactive TUI &amp; scriptable CI</a></h3>
             <p>
               Work interactively in a crisp <code>ratatui</code> interface with <code>/plan</code>, <code>@path</code> completion, and session resume, or run headlessly with <code>openmi run --json</code>.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/features/tui" style="text-decoration:underline;">Explore Interactive TUI &rarr;</a> &middot; <a href="/features/headless-ci" style="text-decoration:underline;">Headless CI &rarr;</a></p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-lime">Checkpoints</span>
-            <h3>Exact-byte <code>/diff</code> &amp; <code>/undo</code></h3>
+            <h3><a href="/features/undo-checkpoints" style="color:inherit;text-decoration:none;">Exact-byte <code>/diff</code> &amp; <code>/undo</code></a></h3>
             <p>
               Pre-write snapshots preserve exact bytes including UTF-8 BOM and CRLF endings. Inspect changes inline and roll back any file or run instantly.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/features/undo-checkpoints" style="text-decoration:underline;">Learn how exact-byte undo works &rarr;</a></p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag">PathGuard</span>
-            <h3>Workspace sandboxing &amp; modes</h3>
+            <h3><a href="/features/headless-ci" style="color:inherit;text-decoration:none;">Workspace sandboxing &amp; modes</a></h3>
             <p>
               Cycle between <code>read-only</code>, <code>ask</code>, and <code>trusted</code> modes with <code>Shift+Tab</code>. Symlink and <code>O_NOFOLLOW</code> guards keep edits inside your repo.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/features/headless-ci" style="text-decoration:underline;">Read safety &amp; CI guide &rarr;</a></p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag">Cross-Platform</span>
-            <h3>Desktop, SSH &amp; Android Termux</h3>
+            <h3><a href="/features/termux" style="color:inherit;text-decoration:none;">Desktop, SSH &amp; Android Termux</a></h3>
             <p>
               Ships for Windows, Linux, macOS, and Termux (<code>aarch64</code>) with <code>rustls</code>-only TLS (zero OpenSSL) and SHA-256 verified auto-updates.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/features/termux" style="text-decoration:underline;">Run Openmi on Android Termux &rarr;</a></p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-pink">Extensible</span>
-            <h3>MCP servers &amp; project guides</h3>
+            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">MCP servers &amp; project guides</a></h3>
             <p>
               Connect stdio MCP tools globally or per-repo in <code>.openmi/mcp.json</code>, and load instructions automatically from <code>OPENMI.md</code>, <code>CLAUDE.md</code>, or <code>AGENTS.md</code>.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/download" style="text-decoration:underline;">Install Openmi CLI &rarr;</a></p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-lime">Flexible Access</span>
-            <h3>Managed credits or BYOK</h3>
+            <h3><a href="/features/byok" style="color:inherit;text-decoration:none;">Managed credits or BYOK</a></h3>
             <p>
               Start immediately with a free daily token quota, bank extra tokens when shipping hard, or connect your own provider API keys on <a href="/provider" style="text-decoration:underline;">Providers (BYOK)</a>.
             </p>
+            <p style="margin-top:10px;font-size:13px;"><a href="/features/byok" style="text-decoration:underline;">BYOK &amp; OpenAI-compatible guide &rarr;</a></p>
           </article>
         </div>
       </div>

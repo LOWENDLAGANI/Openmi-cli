@@ -12,6 +12,25 @@
     { "source": "/refund-policy", "destination": "/refund-policy.html" },
     { "source": "/support", "destination": "/support.html" },
     { "source": "/waitlist", "destination": "/waitlist.html" },
-    { "source": "/advertise", "destination": "/advertise.html" }
+    { "source": "/advertise", "destination": "/advertise.html" },
+    { "source": "/features/tui", "destination": "/features/tui.html" },
+    { "source": "/features/undo-checkpoints", "destination": "/features/undo-checkpoints.html" },
+    { "source": "/features/headless-ci", "destination": "/features/headless-ci.html" },
+    { "source": "/features/byok", "destination": "/features/byok.html" },
+    { "source": "/features/termux", "destination": "/features/termux.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)\\.(css|js|jpg|jpeg|png|webp|svg|ico)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/(robots\\.txt|sitemap\\.xml)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    }
   ]
 }
