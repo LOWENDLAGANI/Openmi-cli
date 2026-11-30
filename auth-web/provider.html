@@ -224,7 +224,6 @@
       <div class="page-header">
         <div>
           <h1>Providers (BYOK)</h1>
-          <p class="page-desc">Connect your own OpenAI-compatible API keys. Saved models appear immediately in <code>/model</code> inside Openmi CLI with 0 credit cost and no daily token cap.</p>
         </div>
         <div class="header-actions">
           <button type="button" class="btn btn-secondary" id="btn-refresh">Refresh</button>
@@ -272,13 +271,12 @@
           <div class="field">
             <label for="base-url">Base URL (OpenAI-compatible <code>/v1</code>)</label>
             <input id="base-url" class="mono" type="url" placeholder="https://openrouter.ai/api/v1" required />
-            <p class="field-hint">Must be an HTTPS URL supporting <code>/chat/completions</code>.</p>
           </div>
 
           <div class="field">
             <label for="api-key">API Key</label>
             <input id="api-key" class="mono" type="password" placeholder="sk-..." autocomplete="new-password" />
-            <p class="field-hint" id="api-key-hint-text">Encrypted with AES-256-GCM at rest. Never shown again after saving.</p>
+            <p class="field-hint" id="api-key-hint-text">Encrypted with AES-256-GCM at rest.</p>
           </div>
 
           <div class="field">
@@ -287,7 +285,6 @@
               <button type="button" class="btn btn-sm btn-secondary" id="btn-add-model-row">+ Add model</button>
             </div>
             <div id="models-editor" class="models-list-editor"></div>
-            <p class="field-hint">Enter the exact upstream model ID (e.g. <code>anthropic/claude-sonnet-4</code> or <code>gpt-4o</code>) and an optional display name.</p>
           </div>
 
           <div style="display:flex;gap:10px;align-items:center;">

@@ -96,7 +96,7 @@ function resetForm() {
   $("base-url").value = PRESETS.openrouter.base_url;
   $("api-key").value = "";
   $("api-key").required = true;
-  $("api-key-hint-text").textContent = "Encrypted with AES-256-GCM at rest. Never shown again after saving.";
+  $("api-key-hint-text").textContent = "Encrypted with AES-256-GCM at rest.";
   $("models-editor").innerHTML = "";
   addModelRow();
 }
@@ -123,7 +123,7 @@ function renderProviders() {
   $("provider-count").textContent = String(savedProviders.length);
 
   if (savedProviders.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">No BYOK providers saved yet. Add one on the left and its models will appear in <code>/model</code> inside Openmi CLI.</div>`;
+    listEl.innerHTML = `<div class="empty-state">No BYOK providers saved yet.</div>`;
     return;
   }
 
