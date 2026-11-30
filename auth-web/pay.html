@@ -423,25 +423,149 @@
       padding: 0 20px;
     }
 
+    html,
+    body {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    .pay-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+
+    .req-row > div:first-child {
+      min-width: 0;
+      flex: 1 1 200px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .pay-card input,
+    .pay-card select,
+    .pay-card textarea {
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    #user-email {
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+    }
+
     @media (max-width: 920px) {
       .plans-grid {
         grid-template-columns: 1fr;
       }
       .pay-shell {
-        max-width: 520px;
+        max-width: 560px;
+        width: 100%;
       }
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 680px) {
+      .pay-topbar-inner {
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .pay-top-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .pay-nav {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .pay-nav::-webkit-scrollbar {
+        display: none;
+      }
+      .pay-nav .nav-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 13px;
+        padding: 6px 10px;
+      }
+      .balance-card {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 16px;
+        gap: 12px;
+      }
+      .balance-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+      }
+      .balance-divider {
+        display: none;
+      }
+      .balance-val {
+        font-size: 16px;
+        flex-wrap: wrap;
+      }
+      .active-pill {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+      }
       .form-row {
         grid-template-columns: 1fr;
       }
       .pay-shell {
         padding: 16px 14px 48px;
+        gap: 14px;
       }
       .plan-card,
       .pay-card {
-        padding: 20px 18px;
+        padding: 18px 16px;
+        border-radius: 14px;
+      }
+      .plan-price {
+        font-size: 26px;
+      }
+      .signed-out-banner {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .signed-out-banner .btn {
+        width: 100%;
+        text-align: center;
+      }
+      .modal-dialog {
+        padding: 18px 16px;
+        max-height: 90dvh;
+        overflow-y: auto;
+      }
+      .modal-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+      }
+      .modal-actions .btn {
+        width: 100%;
+      }
+      #pay-intent-box {
+        flex-wrap: wrap;
+      }
+      #pay-intent-copy {
+        width: 100%;
       }
     }
 
@@ -508,7 +632,7 @@
       </a>
 
       <div class="pay-top-actions">
-        <nav style="display:flex;align-items:center;gap:4px;" aria-label="Primary navigation">
+        <nav class="pay-nav" aria-label="Primary navigation">
           <a href="/dashboard" class="nav-link">Dashboard</a>
           <a href="/download" class="nav-link">Download</a>
           <a href="/provider" class="nav-link">Providers (BYOK)</a>
