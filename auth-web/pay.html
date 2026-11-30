@@ -621,6 +621,22 @@
       width: auto;
       padding: 0 18px;
     }
+
+    .pay-intent-box {
+      margin: 12px 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2, rgba(255, 255, 255, 0.04));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pay-intent-box.hidden {
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -774,7 +790,7 @@
       <p class="modal-body" id="pay-modal-body">
         Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your pass activates <strong>automatically</strong> after payment. If you forget the code or your pass doesn't activate within a minute, you can still upload your receipt below for manual review.
       </p>
-      <div id="pay-intent-box" class="hidden" style="margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2, rgba(255,255,255,0.04));display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div id="pay-intent-box" class="pay-intent-box hidden">
         <div>
           <div style="font-size:12px;color:var(--ink-secondary);margin-bottom:2px;">Your Instant-Activation Code</div>
           <code id="pay-intent-code" style="font-size:16px;font-weight:700;letter-spacing:0.06em;">Loading…</code>
