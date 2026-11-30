@@ -30,27 +30,32 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function extractToken(req: Request, payload: Record<string, unknown>): string {
-  const headerToken =
-    req.headers.get("x-sociabuzz-webhook-token") ||
-    req.headers.get("x-webhook-token") ||
-    req.headers.get("x-sb-webhook-token") ||
-    "";
-  if (headerToken.trim()) return headerToken.trim();
+function hasValidToken(req: Request, payload: Record<string, unknown>, expectedToken: string): boolean {
+  const candidates: string[] = [];
 
-  const auth = req.headers.get("authorization") || "";
-  if (auth.trim()) {
-    return auth.replace(/^Bearer\s+/i, "").trim();
+  for (const [key, val] of req.headers.entries()) {
+    const k = key.toLowerCase();
+    if (
+      k.includes("token") ||
+      k.includes("sociabuzz") ||
+      k.includes("webhook") ||
+      k === "authorization"
+    ) {
+      const cleaned = val.replace(/^Bearer\s+/i, "").trim();
+      if (cleaned) candidates.push(cleaned);
+    }
   }
 
   const url = new URL(req.url);
-  const queryToken = url.searchParams.get("token") || "";
-  if (queryToken.trim()) return queryToken.trim();
+  const queryToken = (url.searchParams.get("token") || "").trim();
+  if (queryToken) candidates.push(queryToken);
 
-  if (typeof payload.webhook_token === "string" && payload.webhook_token.trim()) {
-    return payload.webhook_token.trim();
+  for (const key of ["webhook_token", "token", "callback_token"]) {
+    const v = payload[key];
+    if (typeof v === "string" && v.trim()) candidates.push(v.trim());
   }
-  return "";
+
+  return candidates.some((c) => timingSafeEqual(c, expectedToken));
 }
 
 function parseNumericAmount(raw: unknown): number | null {
@@ -94,8 +99,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Invalid JSON payload" }, 400);
   }
 
-  const providedToken = extractToken(req, payload);
-  if (!providedToken || !timingSafeEqual(providedToken, expectedToken)) {
+  if (!hasValidToken(req, payload, expectedToken)) {
     return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
