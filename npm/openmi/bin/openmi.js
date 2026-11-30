@@ -29,7 +29,7 @@ try {
   console.error(
     `openmi: could not find prebuilt binary package "${target.pkg}".\n` +
       `This usually happens if optional dependencies were skipped (e.g. --no-optional).\n` +
-      `Try reinstalling with: npm install -g openmi`
+      `Try reinstalling with: npm install -g @minetallestmc/openmi`
   );
   process.exit(1);
 }

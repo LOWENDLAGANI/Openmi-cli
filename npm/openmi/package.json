@@ -1,5 +1,5 @@
 {
-  "name": "openmi",
+  "name": "@minetallestmc/openmi",
   "version": "0.1.0",
   "description": "Openmi CLI — AI coding assistant in your terminal",
   "keywords": [
@@ -12,14 +12,14 @@
   "homepage": "https://github.com/LOWENDLAGANI/Openmi-cli",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LOWENDLAGANI/Openmi-cli.git"
+    "url": "git+https://github.com/LOWENDLAGANI/Openmi-cli.git"
   },
   "bugs": {
     "url": "https://github.com/LOWENDLAGANI/Openmi-cli/issues"
   },
   "license": "MIT",
   "bin": {
-    "openmi": "./bin/openmi.js"
+    "openmi": "bin/openmi.js"
   },
   "files": [
     "bin/",

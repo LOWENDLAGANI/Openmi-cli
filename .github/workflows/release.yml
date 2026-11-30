@@ -190,19 +190,22 @@ jobs:
             gh release create "$TAG" release-assets/* \
               --repo "$RELEASE_REPO" \
               --title "Openmi CLI ${TAG}" \
-              --notes "Prebuilt binaries for Openmi CLI ${TAG}. Install via \`npm install -g openmi\` or \`install.sh\` / \`install.ps1\`."
+              --notes "Prebuilt binaries for Openmi CLI ${TAG}. Install via \`npm install -g @minetallestmc/openmi\` or \`install.sh\` / \`install.ps1\`."
           fi
 
   publish-npm:
     needs: [meta, build, publish-github-release]
     if: needs.meta.outputs.publish_npm == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for npm Trusted Publishing (OIDC)
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "24" # Ships with npm >= 11.5.1 (required for OIDC Trusted Publishing)
           registry-url: "https://registry.npmjs.org"
 
       - name: Download raw binaries
@@ -217,13 +220,15 @@ jobs:
             --version "${{ needs.meta.outputs.version }}" \
             --artifacts npm-artifacts
 
-      - name: Publish platform packages and main openmi package
+      - name: Publish platform packages and main @minetallestmc/openmi package
         env:
+          # npm >= 11.5.1 prefers OIDC Trusted Publishing automatically and only
+          # falls back to NODE_AUTH_TOKEN for packages not yet configured with OIDC.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for dir in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             echo "Publishing @minetallestmc/${dir}..."
             (cd "npm/dist/${dir}" && npm publish --access public)
           done
-          echo "Publishing openmi..."
+          echo "Publishing @minetallestmc/openmi..."
           (cd "npm/dist/openmi" && npm publish --access public)
