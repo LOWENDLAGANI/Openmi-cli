@@ -168,6 +168,39 @@
           </tbody>
         </table>
       </div>
+
+      <details style="margin-top:16px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2, rgba(255,255,255,0.02));">
+        <summary style="cursor:pointer;font-weight:600;user-select:none;">Simulate SociaBuzz Webhook (Test Without Paying)</summary>
+        <p class="hint" style="margin:8px 0 12px;">
+          Fires the exact <code>process_sociabuzz_webhook</code> flow against your test account. Paste an <code>OM-XXXXXX</code> code from <code>/pay</code> or leave message blank to test email fallback.
+        </p>
+        <form id="sim-webhook-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;">
+          <div>
+            <label for="sim-email" style="display:block;font-size:12px;margin-bottom:4px;">Test Account Email</label>
+            <input id="sim-email" type="email" class="input" placeholder="test@example.com" />
+          </div>
+          <div>
+            <label for="sim-amount" style="display:block;font-size:12px;margin-bottom:4px;">Amount</label>
+            <input id="sim-amount" type="number" step="0.01" min="0" class="input mono" value="14.99" required />
+          </div>
+          <div>
+            <label for="sim-currency" style="display:block;font-size:12px;margin-bottom:4px;">Currency</label>
+            <input id="sim-currency" type="text" class="input mono" value="MYR" maxlength="6" required />
+          </div>
+          <div>
+            <label for="sim-message" style="display:block;font-size:12px;margin-bottom:4px;">Message / OM-XXXXXX Code</label>
+            <input id="sim-message" type="text" class="input mono" placeholder="OM-7K3P9A (optional)" />
+          </div>
+          <div>
+            <label for="sim-tx-id" style="display:block;font-size:12px;margin-bottom:4px;">Tx ID (optional, for dedup test)</label>
+            <input id="sim-tx-id" type="text" class="input mono" placeholder="Auto-generated SIM-..." />
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary" id="sim-submit-btn" style="width:100%;">Run Webhook Test</button>
+          </div>
+        </form>
+        <pre id="sim-result" class="mono hidden" style="margin:10px 0 0;padding:10px;border-radius:8px;background:rgba(0,0,0,0.25);font-size:12px;overflow:auto;max-height:180px;"></pre>
+      </details>
     </section>
 
     <section class="panel" aria-labelledby="sponsors-heading">

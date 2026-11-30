@@ -213,7 +213,7 @@ function renderPlans(plans, paymentLink, paused) {
       }
       const href = el.getAttribute("href");
       if (href) {
-        openPayConfirmModal(href);
+        openPayConfirmModal(href, planId);
       }
     });
   });
@@ -221,6 +221,7 @@ function renderPlans(plans, paymentLink, paused) {
 
 let pendingCheckoutUrl = "";
 let payCountdownTimer = null;
+let currentIntentCode = "";
 
 function closePayConfirmModal() {
   if (payCountdownTimer) {
@@ -228,10 +229,66 @@ function closePayConfirmModal() {
     payCountdownTimer = null;
   }
   pendingCheckoutUrl = "";
+  currentIntentCode = "";
   $("pay-confirm-modal")?.classList.add("hidden");
 }
 
-function openPayConfirmModal(url) {
+async function fetchPaymentIntentCode(planId) {
+  const box = $("pay-intent-box");
+  const codeEl = $("pay-intent-code");
+  const copyBtn = $("pay-intent-copy");
+  if (!box || !codeEl) return;
+
+  if (!currentSession?.access_token || (planId !== "pass-15" && planId !== "pass-30")) {
+    box.classList.add("hidden");
+    currentIntentCode = "";
+    return;
+  }
+
+  box.classList.remove("hidden");
+  codeEl.textContent = "Generating…";
+  if (copyBtn) copyBtn.textContent = "Copy Code";
+  currentIntentCode = "";
+
+  try {
+    const res = await fetch(PAYMENTS_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${currentSession.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "create_intent", plan_id: planId }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.intent?.code) {
+      currentIntentCode = data.intent.code;
+      codeEl.textContent = currentIntentCode;
+    } else {
+      box.classList.add("hidden");
+    }
+  } catch {
+    box.classList.add("hidden");
+  }
+}
+
+$("pay-intent-copy")?.addEventListener("click", async () => {
+  if (!currentIntentCode) return;
+  const copyBtn = $("pay-intent-copy");
+  try {
+    await navigator.clipboard.writeText(currentIntentCode);
+    if (copyBtn) {
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => {
+        if (copyBtn) copyBtn.textContent = "Copy Code";
+      }, 2000);
+    }
+  } catch {
+    // Fallback if clipboard API is blocked
+    if (copyBtn) copyBtn.textContent = currentIntentCode;
+  }
+});
+
+function openPayConfirmModal(url, planId = "") {
   const modal = $("pay-confirm-modal");
   const continueBtn = $("pay-modal-continue");
   if (!modal || !continueBtn) {
@@ -249,6 +306,7 @@ function openPayConfirmModal(url) {
   continueBtn.disabled = true;
   continueBtn.textContent = `Continue (${remaining}s)`;
   modal.classList.remove("hidden");
+  fetchPaymentIntentCode(planId);
 
   payCountdownTimer = setInterval(() => {
     remaining -= 1;
@@ -285,7 +343,44 @@ $("pay-modal-continue")?.addEventListener("click", () => {
   }
 });
 
+function renderReviewBanner(requests) {
+  const banner = $("review-notice-banner");
+  const titleEl = $("review-notice-title");
+  const bodyEl = $("review-notice-body");
+  if (!banner || !titleEl || !bodyEl) return;
+
+  const flagged = (Array.isArray(requests) ? requests : []).filter(
+    (r) => r.status === "pending" && r.source === "sociabuzz_webhook",
+  );
+  const manualPending = (Array.isArray(requests) ? requests : []).filter(
+    (r) => r.status === "pending" && r.source !== "sociabuzz_webhook",
+  );
+
+  if (flagged.length > 0) {
+    const latest = flagged[0];
+    const cleanReason = (latest.note || "Requires manual verification by an operator.")
+      .replace(/\s*—\s*approve as pass-15 or reject/i, "");
+    titleEl.textContent = "SociaBuzz payment received — operator review required";
+    bodyEl.innerHTML =
+      `We received your payment (ref <code class="mono">${escapeHtml(latest.reference)}</code>), ` +
+      `but it could not be auto-activated yet.<br><strong>Reason:</strong> ${escapeHtml(cleanReason)}<br>` +
+      `<span class="muted">An operator will review and activate or adjust your pass shortly — no need to re-upload a receipt.</span>`;
+    banner.classList.remove("hidden");
+  } else if (manualPending.length > 0) {
+    const latest = manualPending[0];
+    titleEl.textContent = "Payment receipt pending operator review";
+    bodyEl.innerHTML =
+      `Your manual receipt for <strong>${escapeHtml(latest.plan_id)}</strong> ` +
+      `(ref <code class="mono">${escapeHtml(latest.reference)}</code>) is in the review queue. ` +
+      `Activation typically takes 10 minutes to 24 hours.`;
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+}
+
 function renderRequests(requests) {
+  renderReviewBanner(requests);
   const list = $("requests-list");
   if (!Array.isArray(requests) || requests.length === 0) {
     list.innerHTML = `<p class="muted" style="margin:0;">No receipt submissions yet.</p>`;
@@ -308,7 +403,9 @@ function renderRequests(requests) {
         : "";
       const noteLine = r.decision_note
         ? `<div class="muted">Operator note: ${escapeHtml(r.decision_note)}</div>`
-        : "";
+        : r.status === "pending" && r.source === "sociabuzz_webhook" && r.note
+          ? `<div class="muted">Review reason: ${escapeHtml(r.note.replace(/\s*—\s*approve as pass-15 or reject/i, ""))}</div>`
+          : "";
       const currState = getCurrencyState();
       const amountLabel = formatFromMyr(r.amount_myr, currState.currency).text;
       return `

@@ -243,7 +243,7 @@ Deno.serve(async (req: Request) => {
       admin.rpc("sync_user_daily_credits", { p_user_id: userId }),
       admin
         .from("payment_requests")
-        .select("id, plan_id, amount_myr, reference, note, receipt_path, status, credit_granted, decision_note, created_at, decided_at")
+        .select("id, plan_id, amount_myr, reference, note, receipt_path, status, credit_granted, decision_note, source, intent_code, created_at, decided_at")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(20),
@@ -292,6 +292,34 @@ Deno.serve(async (req: Request) => {
         { error: "checkout_paused", message: "Checkout and receipt uploads are temporarily paused." },
         503,
       );
+    }
+
+    const contentType = (req.headers.get("content-type") || "").toLowerCase();
+    if (contentType.includes("application/json")) {
+      let body: Record<string, unknown> = {};
+      try {
+        body = await req.json();
+      } catch {
+        return jsonResponse({ error: "invalid_json", message: "Invalid JSON body." }, 400);
+      }
+      if (body.action === "create_intent") {
+        const planId = String(body.plan_id || "").trim();
+        if (planId !== "pass-15" && planId !== "pass-30") {
+          return jsonResponse(
+            { error: "invalid_plan", message: "plan_id must be pass-15 or pass-30." },
+            400,
+          );
+        }
+        const { data: intent, error: intentErr } = await admin.rpc("create_or_get_payment_intent", {
+          p_user_id: userId,
+          p_plan_id: planId,
+        });
+        if (intentErr) {
+          return jsonResponse({ error: "db_error", message: intentErr.message }, 500);
+        }
+        return jsonResponse({ ok: true, intent }, 200);
+      }
+      return jsonResponse({ error: "unknown_action", message: "Unknown JSON action." }, 400);
     }
 
     // Rate limit: max 5 receipt submissions per minute per account.

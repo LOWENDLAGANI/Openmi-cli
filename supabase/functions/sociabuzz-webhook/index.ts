@@ -1,0 +1,174 @@
+// Supabase Edge Function: sociabuzz-webhook
+// Receives SociaBuzz TRIBE / SHOP webhook POST notifications, verifies the
+// shared webhook token, extracts any OM-XXXXXX payment intent code from the
+// supporter message (with email fallback), and calls `process_sociabuzz_webhook`
+// to atomically auto-grant passes or flag underpaid/non-MYR payments for review.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const INTENT_CODE_RE = /\b(OM-[A-Z0-9]{6})\b/i;
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) {
+    diff |= ab[i] ^ bb[i];
+  }
+  return diff === 0;
+}
+
+function extractToken(req: Request, payload: Record<string, unknown>): string {
+  const headerToken =
+    req.headers.get("x-sociabuzz-webhook-token") ||
+    req.headers.get("x-webhook-token") ||
+    req.headers.get("x-sb-webhook-token") ||
+    "";
+  if (headerToken.trim()) return headerToken.trim();
+
+  const auth = req.headers.get("authorization") || "";
+  if (auth.trim()) {
+    return auth.replace(/^Bearer\s+/i, "").trim();
+  }
+
+  const url = new URL(req.url);
+  const queryToken = url.searchParams.get("token") || "";
+  if (queryToken.trim()) return queryToken.trim();
+
+  if (typeof payload.webhook_token === "string" && payload.webhook_token.trim()) {
+    return payload.webhook_token.trim();
+  }
+  return "";
+}
+
+function parseNumericAmount(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const cleaned = raw.replace(/[^0-9.,-]/g, "").replace(/,/g, "");
+    const n = Number(cleaned);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function pickString(obj: Record<string, unknown>, keys: string[]): string {
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return "";
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "GET") {
+    return jsonResponse({ ok: true, service: "sociabuzz-webhook" }, 200);
+  }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  const expectedToken = (Deno.env.get("SOCIABUZZ_WEBHOOK_TOKEN") || "").trim();
+  if (!expectedToken) {
+    console.error("SOCIABUZZ_WEBHOOK_TOKEN is not configured");
+    return jsonResponse({ error: "Webhook not configured" }, 500);
+  }
+
+  let payload: Record<string, unknown> = {};
+  try {
+    const text = await req.text();
+    payload = text.trim() ? JSON.parse(text) : {};
+  } catch {
+    return jsonResponse({ error: "Invalid JSON payload" }, 400);
+  }
+
+  const providedToken = extractToken(req, payload);
+  if (!providedToken || !timingSafeEqual(providedToken, expectedToken)) {
+    return jsonResponse({ error: "Unauthorized" }, 401);
+  }
+
+  // Handle SociaBuzz "Test Notification" pings cleanly.
+  const isTest =
+    payload.is_test === true ||
+    payload.test === true ||
+    String(payload.id || "").toLowerCase().startsWith("test") ||
+    String(payload.supporter || "").toLowerCase() === "test";
+
+  const externalId = pickString(payload, [
+    "id",
+    "transaction_id",
+    "order_id",
+    "inv_id",
+    "reference",
+  ]);
+
+  if (isTest || !externalId) {
+    return jsonResponse({ ok: true, status: "test_ping" }, 200);
+  }
+
+  const amount =
+    parseNumericAmount(payload.amount_raw) ??
+    parseNumericAmount(payload.amount_settled) ??
+    parseNumericAmount(payload.amount) ??
+    parseNumericAmount(payload.price) ??
+    null;
+
+  const currency =
+    pickString(payload, ["currency", "currency_code", "settled_currency"]) || "MYR";
+  const supporterName = pickString(payload, [
+    "supporter",
+    "supporter_name",
+    "buyer_name",
+    "name",
+  ]);
+  const supporterEmail = pickString(payload, [
+    "email_supporter",
+    "supporter_email",
+    "buyer_email",
+    "email",
+  ]);
+  const message = pickString(payload, ["message", "note", "comment", "description"]);
+
+  const codeMatch = message.match(INTENT_CODE_RE);
+  const intentCode = codeMatch ? codeMatch[1].toUpperCase() : null;
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ error: "Supabase credentials missing" }, 500);
+  }
+
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data, error } = await admin.rpc("process_sociabuzz_webhook", {
+    p_external_id: externalId,
+    p_amount: amount,
+    p_currency: currency,
+    p_supporter_name: supporterName,
+    p_supporter_email: supporterEmail,
+    p_message: message,
+    p_intent_code: intentCode,
+    p_raw_payload: payload,
+  });
+
+  if (error) {
+    console.error("process_sociabuzz_webhook failed:", error);
+    return jsonResponse({ error: error.message || "Processing failed" }, 500);
+  }
+
+  return jsonResponse({ ok: true, result: data }, 200);
+});

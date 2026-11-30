@@ -88,6 +88,44 @@ export default async function handler(req, res) {
 
     if (req.method === "POST") {
       const body = await readBody(req);
+      if (body.action === "simulate_webhook") {
+        const amountNum = Number(body.amount);
+        if (!Number.isFinite(amountNum) || amountNum < 0) {
+          return sendJson(res, 400, { error: "Valid non-negative amount is required" });
+        }
+        const currency = String(body.currency || "MYR").trim().toUpperCase() || "MYR";
+        const supporterEmail = String(body.supporter_email || "").trim();
+        const message = String(body.message || "").trim();
+        const externalId =
+          String(body.external_id || "").trim() ||
+          `SIM-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const codeMatch = message.match(/\b(OM-[A-Z0-9]{6})\b/i);
+        const intentCode = codeMatch ? codeMatch[1].toUpperCase() : null;
+
+        const result = await supabaseFetch("/rest/v1/rpc/process_sociabuzz_webhook", {
+          method: "POST",
+          body: JSON.stringify({
+            p_external_id: externalId,
+            p_amount: amountNum,
+            p_currency: currency,
+            p_supporter_name: "Admin Simulator",
+            p_supporter_email: supporterEmail,
+            p_message: message,
+            p_intent_code: intentCode,
+            p_raw_payload: {
+              simulated: true,
+              id: externalId,
+              amount_raw: amountNum,
+              currency,
+              email_supporter: supporterEmail,
+              message,
+            },
+          }),
+        });
+
+        return sendJson(res, 200, { ok: true, external_id: externalId, result });
+      }
+
       if (body.action !== "review") {
         return sendJson(res, 400, { error: "Unknown action" });
       }
@@ -103,6 +141,10 @@ export default async function handler(req, res) {
           ? Math.min(100000, Math.max(0, Math.floor(Number(creditRaw) || 0)))
           : null;
 
+      const overridePlanRaw = String(body.override_plan_id || "").trim();
+      const overridePlan =
+        overridePlanRaw === "pass-15" || overridePlanRaw === "pass-30" ? overridePlanRaw : null;
+
       const result = await supabaseFetch("/rest/v1/rpc/review_payment_request", {
         method: "POST",
         body: JSON.stringify({
@@ -111,6 +153,7 @@ export default async function handler(req, res) {
           p_note: String(body.decision_note || "").trim().slice(0, 500),
           p_credit: credit,
           p_decided_by: "admin-panel",
+          p_override_plan_id: overridePlan,
         }),
       });
 

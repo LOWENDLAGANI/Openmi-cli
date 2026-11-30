@@ -182,7 +182,9 @@ function renderPayments(requests, pendingCount) {
         : r.status;
     const receiptLink = r.receipt_url
       ? `<a href="${escapeAttr(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">Open Receipt ↗</a>`
-      : `<span class="hint">Expired link</span>`;
+      : r.source === "sociabuzz_webhook"
+        ? `<span class="badge badge-active">SociaBuzz Webhook</span>`
+        : `<span class="hint">Expired link</span>`;
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
@@ -192,7 +194,7 @@ function renderPayments(requests, pendingCount) {
       </td>
       <td>
         <div><strong>${escapeHtml(r.plan_id)}</strong> · <span class="mono">RM ${Number(r.amount_myr).toFixed(2)}</span></div>
-        <div class="hint">${fmtShortDate(r.created_at)}</div>
+        <div class="hint">${fmtShortDate(r.created_at)}${r.intent_code ? ` · <span class="mono">${escapeHtml(r.intent_code)}</span>` : ""}</div>
       </td>
       <td>
         <div class="mono">${escapeHtml(r.reference)}</div>
@@ -213,6 +215,7 @@ function renderPayments(requests, pendingCount) {
                  </div>
                  <div class="row-actions" style="flex-wrap:wrap;">
                    ${isWalletTopup ? "" : `<button type="button" class="btn btn-sm btn-primary" data-approve>Approve</button>`}
+                   ${r.plan_id === "pass-30" ? `<button type="button" class="btn btn-sm btn-ghost" data-approve-15 title="Downgrade underpaid pass-30 and grant 15-day pass (+2 coins)">Approve as 15d</button>` : ""}
                    <button type="button" class="btn btn-sm btn-ghost" data-convert title="Credit exact coins into user's wallet without activating a pass">${isWalletTopup ? "Credit Coins" : "Convert to Coins"}</button>
                    <button type="button" class="btn btn-sm btn-danger-ghost" data-reject>Reject</button>
                  </div>
@@ -226,11 +229,12 @@ function renderPayments(requests, pendingCount) {
       const creditInput = tr.querySelector("[data-credit]");
       const noteInput = tr.querySelector("[data-note]");
       const approveBtn = tr.querySelector("[data-approve]");
+      const approve15Btn = tr.querySelector("[data-approve-15]");
       const convertBtn = tr.querySelector("[data-convert]");
       const rejectBtn = tr.querySelector("[data-reject]");
 
-      const handleDecision = async (decision, btn) => {
-        const coins = Math.floor(Number(creditInput.value) || 0);
+      const handleDecision = async (decision, btn, overridePlanId = null) => {
+        const coins = overridePlanId === "pass-15" ? 2 : Math.floor(Number(creditInput.value) || 0);
         if (decision === "converted" && coins <= 0) {
           showToast("Enter a positive number of coins to credit.", true);
           creditInput.focus();
@@ -246,11 +250,13 @@ function renderPayments(requests, pendingCount) {
               decision,
               credit_granted: coins,
               decision_note: noteInput.value.trim(),
+              override_plan_id: overridePlanId,
             }),
           });
+          const effectivePlan = overridePlanId || r.plan_id;
           const msg =
             decision === "approved"
-              ? `Approved ${r.plan_id} for ${r.user_email}`
+              ? `Approved ${effectivePlan} for ${r.user_email}`
               : decision === "converted"
                 ? `Converted receipt to +${coins} wallet coins for ${r.user_email}`
                 : `Rejected receipt ${r.reference}`;
@@ -263,6 +269,7 @@ function renderPayments(requests, pendingCount) {
       };
 
       if (approveBtn) approveBtn.addEventListener("click", () => handleDecision("approved", approveBtn));
+      if (approve15Btn) approve15Btn.addEventListener("click", () => handleDecision("approved", approve15Btn, "pass-15"));
       if (convertBtn) convertBtn.addEventListener("click", () => handleDecision("converted", convertBtn));
       rejectBtn.addEventListener("click", () => handleDecision("rejected", rejectBtn));
     }
@@ -270,6 +277,47 @@ function renderPayments(requests, pendingCount) {
     tbody.appendChild(tr);
   }
 }
+
+document.getElementById("sim-webhook-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("sim-submit-btn");
+  const resultEl = document.getElementById("sim-result");
+  const email = (document.getElementById("sim-email")?.value || "").trim();
+  const amount = Number(document.getElementById("sim-amount")?.value);
+  const currency = (document.getElementById("sim-currency")?.value || "MYR").trim().toUpperCase();
+  const message = (document.getElementById("sim-message")?.value || "").trim();
+  const external_id = (document.getElementById("sim-tx-id")?.value || "").trim();
+
+  if (btn) btn.disabled = true;
+  try {
+    const resp = await api("/api/payments", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "simulate_webhook",
+        supporter_email: email,
+        amount,
+        currency,
+        message,
+        external_id: external_id || undefined,
+      }),
+    });
+    const status = resp?.result?.status || "done";
+    showToast(`Webhook test: ${status}`);
+    if (resultEl) {
+      resultEl.textContent = JSON.stringify(resp, null, 2);
+      resultEl.classList.remove("hidden");
+    }
+    await loadAll();
+  } catch (err) {
+    showToast(err.message || "Simulation failed", true);
+    if (resultEl) {
+      resultEl.textContent = JSON.stringify({ error: err.message }, null, 2);
+      resultEl.classList.remove("hidden");
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
 
 const MAX_MODEL_FALLBACKS = 10;
 

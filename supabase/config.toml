@@ -37,3 +37,7 @@ verify_jwt = false
 [functions.sponsors]
 verify_jwt = false
 
+[functions.sociabuzz-webhook]
+verify_jwt = false
+
+
