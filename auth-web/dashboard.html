@@ -166,7 +166,6 @@
           <div class="panel-head">
             <div>
               <h2 id="coin-convert-heading">Convert Wallet Coins to Paid Plan</h2>
-              <p class="panel-desc">Use your Wallet Coins to activate or extend a Paid Pass anytime. If you're short, top up the remaining coins on the Pay page.</p>
             </div>
             <span class="badge badge-paid" id="convert-wallet-badge">0 Coins</span>
           </div>
@@ -177,7 +176,6 @@
                 <span class="badge badge-free mono" id="convert-cost-15">15 Coins</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-15" style="width:0%"></div></div>
-              <div class="metric-sub" id="convert-sub-15">Checking wallet balance…</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-convert-15" data-convert-plan="pass-15" disabled>Convert to 15-Day Pass</button>
                 <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-15">Top Up Coins</a>
@@ -189,7 +187,6 @@
                 <span class="badge badge-free mono" id="convert-cost-30">29 Coins</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-30" style="width:0%"></div></div>
-              <div class="metric-sub" id="convert-sub-30">Checking wallet balance…</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-convert-30" data-convert-plan="pass-30" disabled>Convert to 30-Day Pass</button>
                 <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-30">Top Up Coins</a>
@@ -251,7 +248,6 @@
         <div class="panel-head">
           <div>
             <h2 id="models-heading">Model Availability</h2>
-            <p class="panel-desc">Live catalog from Openmi. Paid passes unlock Paid-only models, higher daily quota, and 70 turns/prompt.</p>
           </div>
           <input type="search" id="model-search" class="search-input" placeholder="Filter models…" aria-label="Filter models" />
         </div>
@@ -277,7 +273,6 @@
         <div class="panel-head">
           <div>
             <h2 id="activity-heading">Recent Activity &amp; Credit Ledger</h2>
-            <p class="panel-desc">Latest token charges, quota top-ups, coin conversions, and credit grants.</p>
           </div>
           <a href="/pay" class="btn btn-secondary btn-sm">View Receipts</a>
         </div>
@@ -296,46 +291,6 @@
               <tr><td colspan="5" class="empty-cell">Loading activity…</td></tr>
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <!-- CLI Quick Reference -->
-      <section class="panel" aria-labelledby="cli-heading">
-        <div class="panel-head">
-          <div>
-            <h2 id="cli-heading">CLI Quick Commands</h2>
-            <p class="panel-desc">Run these from your terminal to sign in, check quotas, or open billing directly.</p>
-          </div>
-        </div>
-        <div class="cli-grid">
-          <div class="cli-item">
-            <div class="cli-cmd-row">
-              <span class="cli-code">openmi login</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-copy="openmi login">Copy</button>
-            </div>
-            <div class="cli-note">Opens browser automatically to sign in</div>
-          </div>
-          <div class="cli-item">
-            <div class="cli-cmd-row">
-              <span class="cli-code">openmi</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-copy="openmi">Copy</button>
-            </div>
-            <div class="cli-note">Launch interactive AI coding TUI</div>
-          </div>
-          <div class="cli-item">
-            <div class="cli-cmd-row">
-              <span class="cli-code">openmi credits</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-copy="openmi credits">Copy</button>
-            </div>
-            <div class="cli-note">Check daily credits, tokens &amp; turns</div>
-          </div>
-          <div class="cli-item">
-            <div class="cli-cmd-row">
-              <span class="cli-code">openmi upgrade</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-copy="openmi upgrade">Copy</button>
-            </div>
-            <div class="cli-note">Jump straight to /pay in your browser</div>
-          </div>
         </div>
       </section>
       <div data-adsterra-banner data-adsterra-defer="true"></div>

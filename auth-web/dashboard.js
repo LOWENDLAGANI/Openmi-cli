@@ -195,7 +195,6 @@ function renderCredits(c) {
   const updateConvertCard = (suffix, cost) => {
     const costEl = $(`convert-cost-${suffix}`);
     const barEl = $(`convert-bar-${suffix}`);
-    const subEl = $(`convert-sub-${suffix}`);
     const btnEl = $(`btn-convert-${suffix}`);
     const topupEl = $(`link-topup-${suffix}`);
     if (costEl) costEl.textContent = `${cost} Coins`;
@@ -203,11 +202,9 @@ function renderCredits(c) {
     if (barEl) barEl.style.width = `${pct}%`;
     const shortBy = Math.max(0, cost - wallet);
     if (shortBy === 0) {
-      if (subEl) subEl.textContent = `Ready! You have ${wallet} / ${cost} coins. Converting extends your Paid Pass by +${suffix} days.`;
       if (btnEl) btnEl.disabled = false;
       if (topupEl) topupEl.style.display = "none";
     } else {
-      if (subEl) subEl.textContent = `You have ${wallet} / ${cost} coins — need ${shortBy} more ${shortBy === 1 ? "coin" : "coins"}.`;
       if (btnEl) btnEl.disabled = true;
       if (topupEl) topupEl.style.display = "";
     }
