@@ -47,11 +47,10 @@
     <h1 style="margin:0 0 10px;">Advertise inside Openmi CLI</h1>
     <p class="muted" style="margin:0 0 20px;max-width:680px;">
       Put your developer tool, SaaS, or API directly in front of engineers coding in their terminal.
-      Every sponsor ad is reviewed by our operator before going live and rotates cleanly in the CLI welcome screen and thinking strip.
     </p>
 
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:24px 0 8px;">
-      <h2 style="font-size:16px;margin:0;">Live Terminal Preview (updates in real time)</h2>
+      <h2 style="font-size:16px;margin:0;">Live Terminal Preview</h2>
       <div style="display:flex;gap:6px;">
         <button type="button" class="btn btn-sm btn-primary" id="tab-welcome">Welcome Screen</button>
         <button type="button" class="btn btn-sm btn-secondary" id="tab-thinking">Thinking Bar</button>
@@ -202,7 +201,7 @@
         <div class="pkg-card ${p.id === current ? "is-selected" : ""}" data-pkg="${p.id}" style="cursor:pointer;">
           <strong>${p.name}</strong>
           <div class="pkg-price">RM ${Number(p.price_myr).toFixed(2)}</div>
-          <div class="muted" style="font-size:13px;">${p.days} days · Rotates in CLI welcome &amp; thinking bar</div>
+          <div class="muted" style="font-size:13px;">${p.days} days</div>
         </div>`,
         )
         .join("");
