@@ -248,13 +248,22 @@ export default async function handler(req, res) {
         if (!Number.isFinite(balance) || balance < 0) {
           return sendJson(res, 400, { error: "balance must be a non-negative number" });
         }
+        const existingRows = await supabaseFetch(
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(userId)}&select=balance,wallet_credit`,
+        );
+        const existing = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
+        const nextBalance = Math.floor(balance);
+        const nextWallet =
+          wallet !== undefined && Number.isFinite(wallet) && wallet >= 0
+            ? Math.floor(wallet)
+            : undefined;
         const payload = {
           user_id: userId,
-          balance: Math.floor(balance),
+          balance: nextBalance,
           updated_at: new Date().toISOString(),
         };
-        if (wallet !== undefined && Number.isFinite(wallet) && wallet >= 0) {
-          payload.wallet_credit = Math.floor(wallet);
+        if (nextWallet !== undefined) {
+          payload.wallet_credit = nextWallet;
         }
         const row = await supabaseFetch("/rest/v1/user_credits?on_conflict=user_id", {
           method: "POST",
@@ -262,6 +271,22 @@ export default async function handler(req, res) {
           body: JSON.stringify(payload),
         });
         const saved = Array.isArray(row) ? row[0] : row;
+        const dailyDelta = nextBalance - Number(existing?.balance ?? 0);
+        const walletDelta =
+          nextWallet !== undefined ? nextWallet - Number(existing?.wallet_credit ?? 0) : 0;
+        if (dailyDelta !== 0 || walletDelta !== 0) {
+          await supabaseFetch("/rest/v1/credit_ledger", {
+            method: "POST",
+            body: JSON.stringify({
+              user_id: userId,
+              kind: "admin_grant",
+              daily_delta: dailyDelta,
+              wallet_delta: walletDelta,
+              reference: "admin-panel:update_credits",
+              note: String(body.note || "Admin direct credit edit").trim(),
+            }),
+          });
+        }
         return sendJson(res, 200, { ok: true, user_credits: saved });
       }
 

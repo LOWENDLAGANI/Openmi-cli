@@ -1,6 +1,6 @@
 {
   "name": "@minetallestmc/openmi",
-  "version": "0.1.0",
+  "version": "0.3.7",
   "description": "Openmi CLI — AI coding assistant in your terminal",
   "keywords": [
     "openmi",
@@ -32,9 +32,9 @@
     "access": "public"
   },
   "optionalDependencies": {
-    "@minetallestmc/linux-x64": "0.1.0",
-    "@minetallestmc/linux-arm64": "0.1.0",
-    "@minetallestmc/darwin-arm64": "0.1.0",
-    "@minetallestmc/win32-x64": "0.1.0"
+    "@minetallestmc/linux-x64": "0.3.7",
+    "@minetallestmc/linux-arm64": "0.3.7",
+    "@minetallestmc/darwin-arm64": "0.3.7",
+    "@minetallestmc/win32-x64": "0.3.7"
   }
 }

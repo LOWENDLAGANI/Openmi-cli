@@ -494,7 +494,7 @@ document.querySelectorAll("[data-convert-plan]").forEach((btn) => {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${currentSession.access_token}`,
-          apikey: SUPABASE_ANON_KEY,
+          apikey: SUPABASE_PUBLISHABLE_KEY,
         },
         body: JSON.stringify({ plan_id: planId }),
       });
@@ -506,7 +506,7 @@ document.querySelectorAll("[data-convert-plan]").forEach((btn) => {
         statusEl.style.color = "var(--ok)";
         statusEl.textContent = `Success! Converted ${data.coins_spent} coins into +${data.days_added} paid days.`;
       }
-      await loadDashboardData(true);
+      await loadDashboard();
     } catch (err) {
       if (statusEl) {
         statusEl.style.color = "var(--danger)";

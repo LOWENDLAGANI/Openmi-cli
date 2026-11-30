@@ -200,13 +200,15 @@ jobs:
       # TODO: Configure MINISIGN_SECRET_KEY and MINISIGN_PASSWORD repository secrets
       # to automatically publish SHA256SUMS.txt.minisig with every release.
       - name: Sign SHA256SUMS.txt (Minisign)
-        if: ${{ env.HAS_MINISIGN_KEY == 'true' }}
         working-directory: release-assets
         env:
-          HAS_MINISIGN_KEY: ${{ secrets.MINISIGN_SECRET_KEY != '' }}
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            echo "MINISIGN_SECRET_KEY is not set; skipping Minisign signing."
+            exit 0
+          fi
           sudo apt-get update && sudo apt-get install -y minisign
           printf '%s\n' "$MINISIGN_SECRET_KEY" > /tmp/minisign.key
           chmod 600 /tmp/minisign.key

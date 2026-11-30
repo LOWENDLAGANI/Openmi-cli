@@ -24,6 +24,8 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 16. `20261128000004_wallet_coin_plan_conversion.sql` — wallet Coins → pass conversion and manual payment coin conversion
 17. `20261128000005_cli_sponsors.sql` — CLI sponsor slots
 18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one weighted token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
+19. `20261130000001_sociabuzz_webhook_auto_grant.sql` — SociaBuzz webhook auto-grant, `payment_intents` (`OM-XXXXXX`), `sociabuzz_webhook_events` audit log, and admin plan-override support
+20. `20261130000002_audit_fixes.sql` — adds `p_allow_wallet` consent guard and non-zero `wallet_delta` logging to `record_token_usage`, allows `wallet-topup` intents, and requires an active intent before auto-granting on email fallback
 
 ## 2. Configure Edge Function secrets
 
@@ -42,10 +44,14 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `OPENMI_PROVIDER_URL` | `credits` | `https://www.openmi.space/provider` | Web console BYOK `/provider` URL opened from `/model` |
 | `BYOK_ENCRYPTION_KEY` | `providers`, `chat` | — | High-entropy secret used to AES-256-GCM encrypt user BYOK API keys at rest (required for BYOK) |
 | `OPENMI_CLI_VERIFY_URL` | `cli-auth` | `https://www.openmi.space/verify` | Custom web approval URL shown during `openmi login` |
-| `PAYMENT_LINK` | `payments` | built-in link | Payment page link |
+| `PAYMENT_LINK` | `payments`, `sponsors` | built-in link | Payment page link |
 | `TOPUP_PAUSED` | `payments` | off | Pause new top-up submissions |
-| `RESEND_API_KEY` | `payments`, `waitlist` | — | Send receipt and waitlist confirmation emails via Resend (optional) |
-| `RECEIPT_FROM_EMAIL` | `payments`, `waitlist` | `Openmi Billing <billing@openmi.space>` | Sender address for receipt emails (and fallback for waitlist) |
+| `SOCIABUZZ_WEBHOOK_TOKEN` | `sociabuzz-webhook` | — | Shared webhook token for SociaBuzz TRIBE/SHOP (required; webhook returns HTTP 500 if unset) |
+| `TURNSTILE_SECRET_KEY` | `payments`, `redeem`, `referrals`, `waitlist` | — | Cloudflare Turnstile secret key (fails **open** if unset) |
+| `UPSTASH_REDIS_REST_URL` | `chat` | — | Upstash Redis REST URL for rate limiting / concurrency slots (fails **open** if unset) |
+| `UPSTASH_REDIS_REST_TOKEN` | `chat` | — | Upstash Redis REST token paired with `UPSTASH_REDIS_REST_URL` (fails **open** if unset) |
+| `RESEND_API_KEY` | `payments`, `sociabuzz-webhook`, `waitlist` | — | Send receipt, auto-approval, and waitlist confirmation emails via Resend (optional) |
+| `RECEIPT_FROM_EMAIL` | `payments`, `sociabuzz-webhook`, `waitlist` | `Openmi Billing <billing@openmi.space>` | Sender address for receipt emails (and fallback for waitlist) |
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
@@ -55,18 +61,20 @@ Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / 
 
 ## 3. Deploy Edge Functions
 
-Deploy all nine functions with `verify_jwt = false` (matching `supabase/config.toml`; protected endpoints validate the user's bearer token via `admin.auth.getUser`):
+Deploy all eleven functions with `verify_jwt = false` (matching `supabase/config.toml`; protected endpoints validate the user's bearer token via `admin.auth.getUser`):
 
 ```sh
-supabase functions deploy cli-auth  --no-verify-jwt
-supabase functions deploy models    --no-verify-jwt
-supabase functions deploy credits   --no-verify-jwt
-supabase functions deploy chat      --no-verify-jwt
-supabase functions deploy payments  --no-verify-jwt
-supabase functions deploy providers --no-verify-jwt
-supabase functions deploy redeem    --no-verify-jwt
-supabase functions deploy referrals --no-verify-jwt
-supabase functions deploy waitlist  --no-verify-jwt
+supabase functions deploy cli-auth          --no-verify-jwt
+supabase functions deploy models            --no-verify-jwt
+supabase functions deploy credits           --no-verify-jwt
+supabase functions deploy chat              --no-verify-jwt
+supabase functions deploy payments          --no-verify-jwt
+supabase functions deploy providers         --no-verify-jwt
+supabase functions deploy redeem            --no-verify-jwt
+supabase functions deploy referrals         --no-verify-jwt
+supabase functions deploy sociabuzz-webhook --no-verify-jwt
+supabase functions deploy sponsors          --no-verify-jwt
+supabase functions deploy waitlist          --no-verify-jwt
 ```
 
 ## 4. Smoke test

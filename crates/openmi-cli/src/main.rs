@@ -224,9 +224,9 @@ enum Commands {
         /// Prompt to send to the agent.
         prompt: String,
 
-        /// Model identifier override.
-        #[arg(long, default_value = "openmi-default")]
-        model: String,
+        /// Model identifier override (defaults to remembered `/model` choice, or `openmi-default`).
+        #[arg(long)]
+        model: Option<String>,
 
         /// Permission mode override: read-only, ask, trusted, full-access.
         #[arg(long)]
@@ -395,9 +395,12 @@ async fn main() -> ExitCode {
             max_steps,
         }) => match parse_output_format(output_format.as_deref(), json) {
             Ok(fmt) => {
+                let resolved_model = model
+                    .or_else(|| settings::UserSettings::load_default().last_model)
+                    .unwrap_or_else(|| "openmi-default".to_string());
                 cmd::run::execute(RunOptions {
                     prompt,
-                    model,
+                    model: resolved_model,
                     permission,
                     cwd,
                     output_format: fmt,

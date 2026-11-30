@@ -1269,6 +1269,7 @@ Deno.serve(async (req: Request) => {
           p_user_id: userId,
           p_tokens: tokensToRecord,
           p_multiplier: chargeMultiplier,
+          p_allow_wallet: allowWallet,
         }),
         releaseSlot(tokensToRecord),
       ]);

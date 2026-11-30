@@ -893,8 +893,8 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
 
     let inner_width = area.width.saturating_sub(4).max(1);
     let visible_rows = area.height.saturating_sub(2).max(1);
-    let (vis_row, vis_col) =
-        wrapped_cursor_pos(app.input.text(), app.input.cursor_byte(), inner_width);
+    let (wrapped_lines, vis_row, vis_col) =
+        wrap_input_lines(app.input.text(), app.input.cursor_byte(), inner_width);
     let input_scroll_y = vis_row.saturating_sub(visible_rows.saturating_sub(1));
 
     let content = if is_empty && !app.is_busy() {
@@ -903,7 +903,7 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             Style::default().fg(MUTED),
         ))
     } else {
-        Paragraph::new(app.input.text())
+        Paragraph::new(wrapped_lines)
     };
 
     let image_mentions = crate::tui::mention::detect_image_mentions(app.input.text(), &app.cwd);
@@ -927,7 +927,6 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                 .padding(Padding::horizontal(1))
                 .title(Line::from(title_spans)),
         )
-        .wrap(Wrap { trim: false })
         .scroll((input_scroll_y, 0));
     frame.render_widget(widget, area);
 
@@ -948,26 +947,40 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     }
 }
 
-/// Compute the wrapped visual `(row, col)` of `cursor_byte` inside a box of width `inner_width`.
-fn wrapped_cursor_pos(text: &str, cursor_byte: usize, inner_width: u16) -> (u16, u16) {
+/// Pre-wrap `text` into visual lines of width `inner_width` and compute the exact `(row, col)`
+/// of `cursor_byte` in the same pass so rendered text and terminal cursor never diverge.
+fn wrap_input_lines(
+    text: &str,
+    cursor_byte: usize,
+    inner_width: u16,
+) -> (Vec<Line<'static>>, u16, u16) {
     let w = inner_width.max(1) as usize;
     let clamped = cursor_byte.min(text.len());
-    let prefix = &text[..clamped];
-    let mut row: usize = 0;
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    let mut current = String::new();
     let mut col: usize = 0;
-    for ch in prefix.chars() {
+    let mut cursor_pos: Option<(usize, usize)> = None;
+
+    for (byte_idx, ch) in text.char_indices() {
+        if byte_idx == clamped && cursor_pos.is_none() {
+            cursor_pos = Some((lines.len(), col));
+        }
         if ch == '\n' {
-            row += 1;
+            lines.push(Line::from(std::mem::take(&mut current)));
             col = 0;
         } else {
+            current.push(ch);
             col += 1;
             if col >= w {
-                row += 1;
+                lines.push(Line::from(std::mem::take(&mut current)));
                 col = 0;
             }
         }
     }
-    (row as u16, col as u16)
+
+    let (vis_row, vis_col) = cursor_pos.unwrap_or((lines.len(), col));
+    lines.push(Line::from(current));
+    (lines, vis_row as u16, vis_col as u16)
 }
 
 fn render_footer(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {

@@ -71,7 +71,7 @@ jobs:
           node-version: 22
       - name: Syntax check admin-panel & auth-web
         run: |
-          for f in admin-panel/api/*.js auth-web/app.js; do
+          for f in admin-panel/api/*.js admin-panel/public/*.js auth-web/*.js; do
             node --check "$f"
           done
       - uses: denoland/setup-deno@v2
