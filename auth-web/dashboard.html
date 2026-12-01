@@ -25,22 +25,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/dashboard.css" />
   <link rel="stylesheet" href="/currency.css" />
+  <link rel="stylesheet" href="/nav.css" />
 </head>
-<body>
-  <header class="mobile-bar">
-    <a href="/" class="brand-link" style="padding:0;">
-      <span class="brand-mark" aria-hidden="true">O</span>
-      <span class="brand-title">Openmi</span>
-    </a>
-    <nav class="mobile-nav" aria-label="Mobile navigation">
-      <a href="/dashboard" class="btn btn-sm btn-primary">Dashboard</a>
-      <a href="/download" class="btn btn-sm btn-secondary">Download</a>
-      <a href="/provider" class="btn btn-sm btn-secondary">BYOK</a>
-      <a href="/pay" class="btn btn-sm btn-secondary">Passes</a>
-      <a href="/settings" class="btn btn-sm btn-secondary">Settings</a>
-      <a href="/support" class="btn btn-sm btn-secondary">Support</a>
-    </nav>
-  </header>
+<body class="has-sidebar">
+  <div id="openmi-nav"></div>
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="Console navigation">
@@ -307,5 +295,6 @@
   </div>
 
   <script type="module" src="/dashboard.js"></script>
+  <script src="/nav.js"></script>
 </body>
 </html>

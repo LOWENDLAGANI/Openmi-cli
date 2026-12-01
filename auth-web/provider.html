@@ -182,21 +182,10 @@
       border-radius: 10px;
     }
   </style>
+  <link rel="stylesheet" href="/nav.css" />
 </head>
-<body>
-  <header class="mobile-bar">
-    <a href="/" class="brand-link" style="padding:0;">
-      <span class="brand-mark" aria-hidden="true">O</span>
-      <span class="brand-title">Openmi</span>
-    </a>
-    <nav class="mobile-nav" aria-label="Mobile navigation">
-      <a href="/dashboard" class="btn btn-sm btn-secondary">Dashboard</a>
-      <a href="/download" class="btn btn-sm btn-secondary">Download</a>
-      <a href="/provider" class="btn btn-sm btn-primary">BYOK</a>
-      <a href="/pay" class="btn btn-sm btn-secondary">Passes</a>
-      <a href="/settings" class="btn btn-sm btn-secondary">Settings</a>
-    </nav>
-  </header>
+<body class="has-sidebar">
+  <div id="openmi-nav"></div>
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="Console navigation">
@@ -326,5 +315,6 @@
   </div>
 
   <script type="module" src="/provider.js"></script>
+  <script src="/nav.js"></script>
 </body>
 </html>

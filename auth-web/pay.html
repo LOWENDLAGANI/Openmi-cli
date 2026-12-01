@@ -33,6 +33,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/currency.css" />
+  <link rel="stylesheet" href="/nav.css" />
   <style>
     body {
       display: block;
@@ -640,32 +641,16 @@
   </style>
 </head>
 <body>
-  <header class="pay-topbar">
-    <div class="pay-topbar-inner">
-      <a href="/" class="pay-brand">
-        <span class="brand-mark" aria-hidden="true">O</span>
-        <span>Openmi</span>
-      </a>
-
-      <div class="pay-top-actions">
-        <nav class="pay-nav" aria-label="Primary navigation">
-          <a href="/dashboard" class="nav-link">Dashboard</a>
-          <a href="/download" class="nav-link">Download</a>
-          <a href="/provider" class="nav-link">Providers (BYOK)</a>
-          <a href="/pay" class="nav-link is-active">Plans &amp; Billing</a>
-          <a href="/settings" class="nav-link">Settings</a>
-        </nav>
-        <div id="country-selector-slot"></div>
-        <div id="account-bar" class="hidden" style="display:inline-flex;align-items:center;gap:8px;margin-left:4px;">
-          <span class="muted" id="user-email"></span>
-          <button type="button" class="link-btn" id="btn-signout" style="margin-left:0;">Sign out</button>
-        </div>
-        <a href="/dashboard" class="pay-close-btn" aria-label="Back to Dashboard" title="Back to Dashboard">×</a>
-      </div>
-    </div>
-  </header>
+  <div id="openmi-nav"></div>
 
   <main class="pay-shell">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+      <div id="country-selector-slot"></div>
+      <div id="account-bar" class="hidden" style="display:inline-flex;align-items:center;gap:8px;">
+        <span class="muted" id="user-email"></span>
+        <button type="button" class="link-btn" id="btn-signout" style="margin-left:0;">Sign out</button>
+      </div>
+    </div>
     <div id="status-msg" class="status-msg hidden" role="alert"></div>
 
     <div id="paused-banner" class="status-msg hidden">
@@ -805,5 +790,6 @@
   </div>
 
   <script type="module" src="/pay.js?v=20261130"></script>
+  <script src="/nav.js"></script>
 </body>
 </html>

@@ -59,59 +59,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/site.css" />
+  <link rel="stylesheet" href="/nav.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container site-header-inner">
-      <a href="/" class="brand-link">
-        <span class="brand-mark" aria-hidden="true">O</span>
-        <span>Openmi</span>
-      </a>
-
-      <nav class="site-nav" aria-label="Primary navigation">
-        <a href="#features" class="nav-link">Features</a>
-        <a href="/download" class="nav-link">Download</a>
-        <a href="/pay" class="nav-link">Passes</a>
-        <a href="/advertise" class="nav-link">Advertise</a>
-        <a href="/dashboard" class="nav-link">Dashboard</a>
-        <a href="/support" class="nav-link">Support</a>
-      </nav>
-
-      <div class="header-cta">
-        <a href="/login?next=/dashboard" class="btn btn-secondary btn-sm">Sign in</a>
-        <a href="/download" class="btn btn-primary btn-sm">Get Started</a>
-      </div>
-
-      <button
-        type="button"
-        class="menu-toggle"
-        id="menu-toggle"
-        aria-label="Toggle navigation menu"
-        aria-expanded="false"
-        aria-controls="mobile-drawer"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <line x1="4" y1="7" x2="20" y2="7" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="17" x2="20" y2="17" />
-        </svg>
-      </button>
-    </div>
-
-    <div class="mobile-drawer" id="mobile-drawer">
-      <div class="mobile-drawer-links">
-        <a href="#features" class="nav-link">Features</a>
-        <a href="/download" class="nav-link">Download CLI</a>
-        <a href="/pay" class="nav-link">Passes &amp; Billing</a>
-        <a href="/advertise" class="nav-link">Advertise</a>
-        <a href="/support" class="nav-link">Support</a>
-      </div>
-      <div class="mobile-drawer-actions">
-        <a href="/login?next=/dashboard" class="btn btn-secondary" style="flex:1;">Sign in</a>
-        <a href="/download" class="btn btn-primary" style="flex:1;">Get Started</a>
-      </div>
-    </div>
-  </header>
+  <div id="openmi-nav"></div>
 
   <main>
     <!-- Hero -->
@@ -420,5 +371,6 @@
   </footer>
 
   <script src="/site.js"></script>
+  <script src="/nav.js"></script>
 </body>
 </html>
