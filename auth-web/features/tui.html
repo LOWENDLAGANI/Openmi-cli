@@ -74,9 +74,9 @@
     <section class="hero">
       <div class="container">
         <div class="hero-eyebrow"><a href="/" style="color:inherit;text-decoration:none;">Openmi</a> &middot; Interactive TUI</div>
-        <h1 class="hero-title">A native Rust TUI built for real terminal workflows.</h1>
+        <h1 class="hero-title">A native Rust TUI for your shell.</h1>
         <p class="hero-subtitle">
-          Skip heavy Electron editors. Openmi runs directly in your shell with a responsive <code>ratatui</code> interface, <code>/plan</code> mode, <code>@path</code> completion, and full SSH &amp; tmux compatibility.
+          Openmi runs in your shell with a <code>ratatui</code> interface, <code>/plan</code> mode, <code>@path</code> completion, and SSH and tmux support.
         </p>
         <div class="hero-actions">
           <a href="/download" class="btn btn-hero">Install Openmi CLI</a>
@@ -89,7 +89,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">Workflow</div>
-          <h2 class="section-title">Keyboard-first speed from prompt to commit.</h2>
+          <h2 class="section-title">Built for the keyboard.</h2>
         </div>
 
         <div class="features-grid">
@@ -97,15 +97,15 @@
             <span class="feature-tag is-pink">Planning</span>
             <h3><code>/plan</code> before touching files</h3>
             <p>
-              Ask Openmi to inspect your codebase and draft a step-by-step plan in read-only mode before a single byte is modified. Approve the plan when you are ready to execute.
+              Ask Openmi to inspect your codebase and draft a step-by-step plan in read-only mode before modifying any file. Approve the plan when you are ready to run it.
             </p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-lime">Context</span>
-            <h3>Instant <code>@path</code> file completion</h3>
+            <h3><code>@path</code> file completion</h3>
             <p>
-              Reference exact files and directories inline with fuzzy <code>@path</code> autocomplete. Openmi also loads repo conventions automatically from <code>OPENMI.md</code>, <code>CLAUDE.md</code>, or <code>AGENTS.md</code>.
+              Reference exact files and directories inline with fuzzy <code>@path</code> autocomplete. Openmi also loads repo conventions from <code>OPENMI.md</code>, <code>CLAUDE.md</code>, or <code>AGENTS.md</code>.
             </p>
           </article>
 
@@ -113,7 +113,7 @@
             <span class="feature-tag">Safety</span>
             <h3><code>Shift+Tab</code> permission modes</h3>
             <p>
-              Cycle seamlessly between <code>read-only</code>, <code>ask</code> (confirm every write/command), and <code>trusted</code> modes without restarting your session.
+              Switch between <code>read-only</code>, <code>ask</code> (confirm every write and command), and <code>trusted</code> modes without restarting your session.
             </p>
           </article>
 
@@ -129,15 +129,15 @@
             <span class="feature-tag is-lime">Continuity</span>
             <h3>Resume any session with <code>--resume</code></h3>
             <p>
-              Closed your laptop or dropped an SSH connection? Pick up right where you left off with <code>openmi --resume</code> and full conversation &amp; checkpoint history intact.
+              Run <code>openmi --resume</code> after closing your laptop or dropping SSH to restore your conversation and checkpoint history.
             </p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag">Performance</span>
-            <h3>Zero runtime overhead</h3>
+            <h3>Single Rust binary</h3>
             <p>
-              Compiled to a single native Rust binary with <code>rustls</code> TLS (no OpenSSL dependency), launching in milliseconds on Windows, Linux, macOS, and <a href="/features/termux" style="text-decoration:underline;">Android Termux</a>.
+              Compiled to one native Rust binary with <code>rustls</code> TLS (no OpenSSL dependency) for Windows, Linux, macOS, and <a href="/features/termux" style="text-decoration:underline;">Android Termux</a>.
             </p>
           </article>
         </div>
@@ -148,7 +148,7 @@
       <div class="container">
         <div class="callout-band">
           <div class="callout-copy">
-            <h2>Explore more Openmi capabilities</h2>
+            <h2>More Openmi features</h2>
             <p>
               Pair the interactive TUI with <a href="/features/undo-checkpoints" style="text-decoration:underline;">exact-byte undo checkpoints</a>, <a href="/features/headless-ci" style="text-decoration:underline;">headless CI mode</a>, or <a href="/features/byok" style="text-decoration:underline;">BYOK providers</a>.
             </p>

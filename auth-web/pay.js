@@ -164,7 +164,7 @@ function renderPlans(plans, paymentLink, paused) {
         <h2 class="plan-title">Ultra</h2>
         <span class="plan-tag">10× everything</span>
       </div>
-      <p class="plan-subtitle">Maximum power for heavy autonomous coding</p>
+      <p class="plan-subtitle">10× quota and turns for heavy autonomous sessions</p>
       <div class="plan-price-row">
         <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
         <span class="plan-period">/ ${ultra30.days} days</span>

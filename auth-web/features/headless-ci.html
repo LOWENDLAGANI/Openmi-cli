@@ -76,7 +76,7 @@
         <div class="hero-eyebrow"><a href="/" style="color:inherit;text-decoration:none;">Openmi</a> &middot; Headless CI &amp; PathGuard</div>
         <h1 class="hero-title">Scriptable headless mode for CI/CD pipelines.</h1>
         <p class="hero-subtitle">
-          Automate PR checks, changelog generation, and repetitive migrations with <code>openmi run --json</code>—backed by <strong>PathGuard</strong> symlink and <code>O_NOFOLLOW</code> workspace sandboxing.
+          Run PR checks, changelog updates, and code migrations with <code>openmi run --json</code>. PathGuard blocks symlink escapes with <code>O_NOFOLLOW</code> sandboxing.
         </p>
         <div class="cmd-box cmd-box-hero">
           <div class="cmd-text">
@@ -94,7 +94,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">Automation &amp; Security</div>
-          <h2 class="section-title">Built to run safely unattended.</h2>
+          <h2 class="section-title">Safe for unattended CI runs.</h2>
         </div>
 
         <div class="features-grid">
@@ -102,7 +102,7 @@
             <span class="feature-tag is-pink">Structured Output</span>
             <h3>Machine-readable <code>--json</code></h3>
             <p>
-              Pipe Openmi directly into <code>jq</code>, GitHub Actions annotations, or custom scripts. Every tool call, diff summary, and final answer is emitted cleanly as JSON.
+              Pipe Openmi into <code>jq</code>, GitHub Actions annotations, or custom scripts. Every tool call, diff summary, and final answer prints as JSON.
             </p>
           </article>
 
@@ -110,7 +110,7 @@
             <span class="feature-tag">PathGuard</span>
             <h3>Symlink &amp; <code>O_NOFOLLOW</code> isolation</h3>
             <p>
-              PathGuard verifies every file path stays inside your repository root, blocking path traversal and symlink escapes before any file handle is opened.
+              PathGuard verifies every file path stays inside your repository root, blocking path traversal and symlink escapes before opening any file handle.
             </p>
           </article>
 
@@ -118,7 +118,7 @@
             <span class="feature-tag is-lime">Flexible Billing</span>
             <h3>Use managed credits or BYOK in CI</h3>
             <p>
-              Authenticate via managed Openmi credits or bring your own OpenAI-compatible API key via <a href="/features/byok" style="text-decoration:underline;">Providers (BYOK)</a> for predictable CI spend.
+              Use managed Openmi credits or bring your own OpenAI-compatible API key via <a href="/features/byok" style="text-decoration:underline;">Providers (BYOK)</a> for predictable CI spend.
             </p>
           </article>
         </div>
@@ -129,9 +129,9 @@
       <div class="container">
         <div class="callout-band">
           <div class="callout-copy">
-            <h2>Add Openmi to your workflow today</h2>
+            <h2>Run Openmi in CI</h2>
             <p>
-              See all installation options on <a href="/download" style="text-decoration:underline;">Download</a> or check out <a href="/features/byok" style="text-decoration:underline;">BYOK Providers</a>.
+              See all installation options on <a href="/download" style="text-decoration:underline;">Download</a> or check <a href="/features/byok" style="text-decoration:underline;">BYOK Providers</a>.
             </p>
           </div>
           <div class="callout-actions">
