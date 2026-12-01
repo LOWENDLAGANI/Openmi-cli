@@ -122,24 +122,54 @@ pub struct CreditStatus {
 }
 
 impl CreditStatus {
-    /// Effective per-prompt agent loop step/turn limit (defaults: 40 Free, 70 Paid).
+    /// True when the user is on the Ultra tier.
+    pub fn is_ultra(&self) -> bool {
+        self.plan.eq_ignore_ascii_case("ultra")
+    }
+
+    /// Uppercase plan tier label (`ULTRA`, `PAID`, or `FREE`).
+    pub fn plan_label(&self) -> &'static str {
+        if self.is_ultra() {
+            "ULTRA"
+        } else if self.is_paid {
+            "PAID"
+        } else {
+            "FREE"
+        }
+    }
+
+    /// Effective per-prompt agent loop step/turn limit (defaults: 40 Free, 70 Paid, 700 Ultra).
     pub fn effective_max_steps(&self) -> u32 {
-        self.max_steps
-            .filter(|&v| v >= 1)
-            .unwrap_or(if self.is_paid { 70 } else { 40 })
+        self.max_steps.filter(|&v| v >= 1).unwrap_or(if self.is_ultra() {
+            700
+        } else if self.is_paid {
+            70
+        } else {
+            40
+        })
     }
 
-    /// Effective daily input+output token hard cap (defaults: 2,000,000 Free, 7,000,000 Paid).
+    /// Effective daily input+output token hard cap (defaults: 2M Free, 7M Paid, 70M Ultra).
     pub fn effective_daily_token_limit(&self) -> i64 {
-        self.daily_token_limit
-            .unwrap_or(if self.is_paid { 7_000_000 } else { 2_000_000 })
+        self.daily_token_limit.unwrap_or(if self.is_ultra() {
+            70_000_000
+        } else if self.is_paid {
+            7_000_000
+        } else {
+            2_000_000
+        })
     }
 
-    /// Effective daily weighted-token quota (defaults: 150,000 Free, 500,000 Paid).
+    /// Effective daily weighted-token quota (defaults: 150k Free, 500k Paid, 5M Ultra).
     /// A value of `0` disables the quota gate.
     pub fn effective_daily_quota_limit(&self) -> i64 {
-        self.daily_quota_limit
-            .unwrap_or(if self.is_paid { 500_000 } else { 150_000 })
+        self.daily_quota_limit.unwrap_or(if self.is_ultra() {
+            5_000_000
+        } else if self.is_paid {
+            500_000
+        } else {
+            150_000
+        })
     }
 
     /// Billable weighted units still available today, including overage wallet units.

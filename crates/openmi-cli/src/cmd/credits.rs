@@ -75,7 +75,6 @@ pub async fn execute(
                 println!("Paid Until:    {}", until.get(..10).unwrap_or(until));
             }
             println!("Wallet Coins:  {} remaining", res.wallet_credit);
-            println!("Daily Credits: {}", res.balance);
         }
         return Ok(());
     }
@@ -92,17 +91,15 @@ pub async fn execute(
             serde_json::to_string_pretty(&status).map_err(anyhow::Error::from)?
         );
     } else {
+        let tier = status.plan_label();
         if status.is_paid {
             if let Some(ref until) = status.paid_until {
-                println!(
-                    "Plan:          PAID (until {})",
-                    until.get(..10).unwrap_or(until)
-                );
+                println!("Plan:          {tier} (until {})", until.get(..10).unwrap_or(until));
             } else {
-                println!("Plan:          PAID");
+                println!("Plan:          {tier}");
             }
         } else {
-            println!("Plan:          FREE");
+            println!("Plan:          {tier}");
         }
         let quota_cap = status.effective_daily_quota_limit();
         if quota_cap > 0 {

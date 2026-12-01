@@ -31,7 +31,7 @@ EXIT CODES:
   1    General error
   2    CLI usage / invalid arguments
   3    Authentication required, expired, or revoked
-  4    Out of credits (HTTP 402)
+  4    Out of token quota (HTTP 402)
   5    Agent loop-cap exceeded
   130  Cancelled (Ctrl-C / SIGINT)
 
@@ -167,8 +167,8 @@ enum Commands {
         api_url: Option<String>,
     },
 
-    /// Show current Openmi credit balance, Wallet Coins, and plan.
-    #[command(alias = "balance")]
+    /// Show current Openmi daily token quota, overage tank, Wallet Coins, and plan.
+    #[command(aliases = ["quota", "balance"])]
     Credits {
         /// Emit raw JSON instead of human-readable text.
         #[arg(long)]

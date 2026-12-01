@@ -255,50 +255,34 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let mut right_len: usize = 0;
     if let Some(cs) = &app.credit_status {
         if cs.effective_daily_quota_limit() > 0 {
+            let rem = cs.quota_remaining();
             let s = if narrow {
-                format!("{} q · ", openmi_core::format_token_count(cs.quota_remaining()))
+                format!("{} q ", openmi_core::format_token_count(rem))
             } else {
-                format!(
-                    "{} tokens · ",
-                    openmi_core::format_token_count(cs.quota_remaining())
-                )
+                format!("{} tokens ", openmi_core::format_token_count(rem))
             };
             right_len += s.chars().count();
             right_spans.push(Span::styled(
                 s,
-                Style::default().fg(if cs.quota_remaining() > 0 {
-                    SUCCESS
-                } else {
-                    WARNING
-                }),
+                Style::default()
+                    .fg(if rem > 0 { SUCCESS } else { DANGER })
+                    .add_modifier(Modifier::BOLD),
             ));
         }
-        let total = cs.balance + cs.wallet_credit;
-        let s = if narrow {
-            format!("{total} cr ")
-        } else {
-            let label = if total == 1 { "credit" } else { "credits" };
-            format!("{total} {label} ")
-        };
-        let credit_color = if total == 0 { DANGER } else { WARNING };
-        right_len += s.chars().count();
-        right_spans.push(Span::styled(
-            s,
-            Style::default().fg(credit_color).add_modifier(Modifier::BOLD),
-        ));
-    } else if let Some(c) = app.credits {
-        let s = if narrow {
-            format!("{c} cr ")
-        } else {
-            let label = if c == 1 { "credit" } else { "credits" };
-            format!("{c} {label} ")
-        };
-        let credit_color = if c == 0 { DANGER } else { WARNING };
-        right_len += s.chars().count();
-        right_spans.push(Span::styled(
-            s,
-            Style::default().fg(credit_color).add_modifier(Modifier::BOLD),
-        ));
+        if cs.wallet_credit > 0 {
+            let s = if narrow {
+                format!("· {}c ", cs.wallet_credit)
+            } else {
+                let label = if cs.wallet_credit == 1 {
+                    "coin"
+                } else {
+                    "coins"
+                };
+                format!("· {} {label} ", cs.wallet_credit)
+            };
+            right_len += s.chars().count();
+            right_spans.push(Span::styled(s, Style::default().fg(WARNING)));
+        }
     }
 
     let right_width = (right_len as u16).min(area.width / 2);
@@ -666,6 +650,7 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let muted = Style::default().fg(MUTED);
 
     let plan_label = match app.credit_status.as_ref() {
+        Some(cs) if cs.is_ultra() => "Openmi Ultra",
         Some(cs) if cs.is_paid => "Openmi Paid",
         Some(_) => "Openmi Free",
         None => "Openmi CLI",
@@ -1680,7 +1665,6 @@ mod tests {
         app.push_diff("--- a/foo.rs\n+++ b/foo.rs\n@@ -1 +1 @@\n-old\n+new\n");
         app.control_state = ControlState::Running;
         app.mention_suggestions = vec!["src/main.rs".into()];
-        app.credits = Some(6);
         let (tx, _rx) = oneshot::channel();
         app.pending_approval = Some(PendingApproval {
             request: ApprovalRequest {

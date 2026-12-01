@@ -51,11 +51,11 @@ pub enum CoreError {
     )]
     Unauthorized,
 
-    #[error("You've run out of credits. Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) or top up your balance to continue.")]
+    #[error("You've reached your daily token quota. Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) or convert Wallet Coins to overage quota to continue.")]
     OutOfCredits,
 
     #[error(
-        "{0} Run `/upgrade` (or `openmi upgrade`) for more daily credits, or pass `--use-coins`."
+        "{0} Run `/upgrade` (or `openmi upgrade`) for more daily quota, or pass `--use-wallet`."
     )]
     CoinsConfirmationRequired(String),
 

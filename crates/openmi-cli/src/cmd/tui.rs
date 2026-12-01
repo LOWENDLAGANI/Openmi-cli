@@ -906,13 +906,14 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 }
 
 fn format_credit_summary(status: &CreditStatus) -> String {
+    let tier = status.plan_label();
     let plan_line = if status.is_paid {
         match status.paid_until.as_deref() {
-            Some(u) => format!("PAID (until {})", u.get(..10).unwrap_or(u)),
-            None => "PAID".to_string(),
+            Some(u) => format!("{tier} (until {})", u.get(..10).unwrap_or(u)),
+            None => tier.to_string(),
         }
     } else {
-        "FREE".to_string()
+        tier.to_string()
     };
     let quota_line = if status.effective_daily_quota_limit() > 0 {
         format!(
@@ -927,14 +928,14 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         )
     };
     let mut out = format!(
-        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Quota wallet: {} | Max turns: {} | Coins: {}",
+        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Overage tank: {} | Max turns: {} | Coins: {}",
         openmi_core::format_token_count(status.quota_wallet),
         status.effective_max_steps(),
         status.wallet_credit
     );
     if !status.is_paid {
         out.push_str(&format!(
-            "\nUpgrade to Paid (500k weighted tokens/day, 70 turns + Paid models): {}",
+            "\nUpgrade to Paid (500k/day, 70 turns) or Ultra (5M/day, 700 turns): {}",
             status.effective_upgrade_url()
         ));
     }

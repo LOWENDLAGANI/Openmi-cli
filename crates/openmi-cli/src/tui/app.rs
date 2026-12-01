@@ -335,7 +335,6 @@ pub struct TuiApp {
     pub mode: PermissionMode,
     pub plan_mode: bool,
     pub settings: UserSettings,
-    pub credits: Option<i64>,
     pub credit_status: Option<CreditStatus>,
     pub sponsors: Vec<SponsorAd>,
     pub sponsor_index: usize,
@@ -446,7 +445,6 @@ impl TuiApp {
             mode,
             plan_mode: false,
             settings: UserSettings::default(),
-            credits: None,
             credit_status: None,
             sponsors: Vec::new(),
             sponsor_index: 0,
@@ -674,7 +672,6 @@ impl TuiApp {
     }
 
     pub fn apply_credit_status(&mut self, status: CreditStatus) {
-        self.credits = Some(status.balance);
         self.credit_status = Some(status);
     }
 
