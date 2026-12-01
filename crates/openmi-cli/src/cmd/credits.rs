@@ -41,7 +41,10 @@ pub async fn execute(
                 res.coins_spent,
                 openmi_core::format_token_count(res.units_granted)
             );
-            println!("Quota Wallet:  {}", openmi_core::format_token_count(res.quota_wallet));
+            println!(
+                "Quota Wallet:  {}",
+                openmi_core::format_token_count(res.quota_wallet)
+            );
             println!("Wallet Coins:  {} remaining", res.wallet_credit);
         }
         return Ok(());
@@ -94,7 +97,10 @@ pub async fn execute(
         let tier = status.plan_label();
         if status.is_paid {
             if let Some(ref until) = status.paid_until {
-                println!("Plan:          {tier} (until {})", until.get(..10).unwrap_or(until));
+                println!(
+                    "Plan:          {tier} (until {})",
+                    until.get(..10).unwrap_or(until)
+                );
             } else {
                 println!("Plan:          {tier}");
             }

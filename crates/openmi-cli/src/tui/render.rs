@@ -59,7 +59,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
     let wrapped_input_lines = if app.input.text().is_empty() {
         1
     } else {
-        wrapped_text_rows(app.input.text(), input_inner_width).clamp(1, 5) as u16
+        wrap_input_lines(app.input.text(), app.input.cursor_byte(), input_inner_width)
+            .0
+            .len()
+            .clamp(1, 5) as u16
     };
     let max_input_height = area
         .height
@@ -257,31 +260,34 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         if cs.effective_daily_quota_limit() > 0 {
             let rem = cs.quota_remaining();
             let s = if narrow {
-                format!("{} q ", openmi_core::format_token_count(rem))
+                format!(" {} q ", openmi_core::format_token_count(rem))
             } else {
-                format!("{} tokens ", openmi_core::format_token_count(rem))
+                format!(" {} tokens ", openmi_core::format_token_count(rem))
             };
-            right_len += s.chars().count();
-            right_spans.push(Span::styled(
+            let span = Span::styled(
                 s,
                 Style::default()
                     .fg(if rem > 0 { SUCCESS } else { DANGER })
                     .add_modifier(Modifier::BOLD),
-            ));
+            );
+            right_len += span.width();
+            right_spans.push(span);
         }
         if cs.wallet_credit > 0 {
+            let prefix = if right_spans.is_empty() { " " } else { "· " };
             let s = if narrow {
-                format!("· {}c ", cs.wallet_credit)
+                format!("{prefix}{}c ", cs.wallet_credit)
             } else {
                 let label = if cs.wallet_credit == 1 {
                     "coin"
                 } else {
                     "coins"
                 };
-                format!("· {} {label} ", cs.wallet_credit)
+                format!("{prefix}{} {label} ", cs.wallet_credit)
             };
-            right_len += s.chars().count();
-            right_spans.push(Span::styled(s, Style::default().fg(WARNING)));
+            let span = Span::styled(s, Style::default().fg(WARNING));
+            right_len += span.width();
+            right_spans.push(span);
         }
     }
 
@@ -372,8 +378,13 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     }
 }
 
+fn sanitize_display_line(line: &str) -> String {
+    line.replace('\r', "").replace('\t', "  ")
+}
+
 fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     if app.transcript.is_empty() {
+        app.last_max_scroll.set(Some(0));
         render_welcome(frame, app, area);
         return;
     }
@@ -400,21 +411,27 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                     Style::default().fg(USER_COLOR).add_modifier(Modifier::BOLD),
                 )));
                 for line_text in entry.text.lines() {
-                    lines.push(Line::from(Span::raw(format!("  {line_text}"))));
+                    let clean = sanitize_display_line(line_text);
+                    lines.push(Line::from(Span::raw(format!("  {clean}"))));
                 }
             }
             TranscriptKind::Thinking => {
+                let trimmed = entry.text.trim_matches(['\r', '\n']);
+                if trimmed.trim().is_empty() {
+                    continue;
+                }
                 lines.push(Line::from(Span::styled(
                     "Thinking",
                     Style::default()
                         .fg(THINKING_COLOR)
                         .add_modifier(Modifier::ITALIC | Modifier::BOLD),
                 )));
-                for line_text in entry.text.lines() {
+                for line_text in trimmed.lines() {
+                    let clean = sanitize_display_line(line_text);
                     lines.push(Line::from(vec![
                         Span::styled("  │ ", Style::default().fg(THINKING_COLOR)),
                         Span::styled(
-                            line_text.to_string(),
+                            clean,
                             Style::default()
                                 .fg(THINKING_COLOR)
                                 .add_modifier(Modifier::ITALIC),
@@ -435,7 +452,10 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                         "  ✓ ",
                         Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(entry.text.clone(), Style::default().fg(INFO)),
+                    Span::styled(
+                        sanitize_display_line(&entry.text),
+                        Style::default().fg(INFO),
+                    ),
                 ]));
             }
             TranscriptKind::ToolErr => {
@@ -445,7 +465,7 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
                         Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(
-                        entry.text.clone(),
+                        sanitize_display_line(&entry.text),
                         Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
                     ),
                 ]));
@@ -453,31 +473,33 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             TranscriptKind::System => {
                 for (idx, line_text) in entry.text.lines().enumerate() {
                     let prefix = if idx == 0 { "• " } else { "  " };
-                    lines.push(style_system_line(prefix, line_text));
+                    let clean = sanitize_display_line(line_text);
+                    lines.push(style_system_line(prefix, &clean));
                 }
             }
             TranscriptKind::Error => {
                 for (idx, line_text) in entry.text.lines().enumerate() {
                     let prefix = if idx == 0 { "! " } else { "  " };
+                    let clean = sanitize_display_line(line_text);
                     lines.push(Line::from(Span::styled(
-                        format!("{prefix}{line_text}"),
+                        format!("{prefix}{clean}"),
                         Style::default().fg(DANGER).add_modifier(Modifier::BOLD),
                     )));
                 }
             }
             TranscriptKind::Diff => {
                 for line_text in entry.text.lines() {
-                    let diff_style = if line_text.starts_with('+') && !line_text.starts_with("+++")
-                    {
+                    let clean = sanitize_display_line(line_text);
+                    let diff_style = if clean.starts_with('+') && !clean.starts_with("+++") {
                         Style::default().fg(SUCCESS)
-                    } else if line_text.starts_with('-') && !line_text.starts_with("---") {
+                    } else if clean.starts_with('-') && !clean.starts_with("---") {
                         Style::default().fg(DANGER)
-                    } else if line_text.starts_with("@@") {
+                    } else if clean.starts_with("@@") {
                         Style::default().fg(INFO).add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(CHROME)
                     };
-                    lines.push(Line::from(Span::styled(line_text.to_string(), diff_style)));
+                    lines.push(Line::from(Span::styled(clean, diff_style)));
                 }
             }
         }
@@ -488,26 +510,20 @@ fn render_chat(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     }
 
     let h_pad = if area.width < 60 { 1 } else { 2 };
-    let paragraph = Paragraph::new(lines)
-        .block(Block::default().padding(Padding::new(h_pad, h_pad, 1, 0)))
-        .wrap(Wrap { trim: false });
-    let total_visual_lines = paragraph.line_count(area.width);
+    let block = Block::default().padding(Padding::new(h_pad, h_pad, 1, 0));
+    let inner = block.inner(area);
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    // Measure line_count on the inner width (excluding horizontal block padding), because
+    // ratatui's Paragraph::line_count(width) does not subtract horizontal block padding.
+    let total_visual_lines = paragraph.line_count(inner.width);
     let max_scroll = total_visual_lines
-        .saturating_sub(area.height as usize)
+        .saturating_sub(inner.height as usize)
         .min(u16::MAX as usize) as u16;
-    let scroll_y = max_scroll.saturating_sub(app.scroll_from_bottom);
+    app.last_max_scroll.set(Some(max_scroll));
+    let scroll_y = max_scroll.saturating_sub(app.scroll_from_bottom.min(max_scroll));
 
-    frame.render_widget(paragraph.scroll((scroll_y, 0)), area);
-}
-
-/// Count visual rows for a multi-line string wrapped into `width` columns.
-fn wrapped_text_rows(text: &str, width: u16) -> usize {
-    if text.is_empty() {
-        return 1;
-    }
-    text.split('\n')
-        .map(|line| wrapped_single_line_rows(line, width))
-        .sum()
+    frame.render_widget(block, area);
+    frame.render_widget(paragraph.scroll((scroll_y, 0)), inner);
 }
 
 /// Style a `TranscriptKind::System` line (including `/help` output) with high-contrast Openmi
@@ -587,61 +603,6 @@ fn style_system_line(prefix: &str, line_text: &str) -> Line<'static> {
     ])
 }
 
-/// Count visual rows for a single logical line (no `\n`) wrapped into `width` columns.
-fn wrapped_single_line_rows(line: &str, width: u16) -> usize {
-    let w = width.max(1) as usize;
-    if line.is_empty() {
-        return 1;
-    }
-    let mut rows: usize = 1;
-    let mut col: usize = 0;
-
-    // Split into alternating whitespace / non-whitespace runs so word-wrapping matches ratatui.
-    let chars: Vec<char> = line.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let is_ws = chars[i].is_whitespace();
-        let start = i;
-        while i < chars.len() && chars[i].is_whitespace() == is_ws {
-            i += 1;
-        }
-        let seg_len = i - start;
-
-        if is_ws {
-            if col + seg_len <= w {
-                col += seg_len;
-            } else {
-                // Trailing spaces wrap to next line only if more content follows.
-                if i < chars.len() {
-                    rows += 1;
-                    col = 0;
-                }
-            }
-        } else if col + seg_len <= w {
-            col += seg_len;
-        } else if seg_len <= w {
-            if col > 0 {
-                rows += 1;
-            }
-            col = seg_len;
-        } else {
-            // Very long unbroken token: wrap across multiple rows.
-            let mut rem = seg_len;
-            if col > 0 {
-                let take = w.saturating_sub(col);
-                rem = rem.saturating_sub(take);
-                rows += 1;
-            }
-            while rem > w {
-                rem -= w;
-                rows += 1;
-            }
-            col = rem;
-        }
-    }
-    rows
-}
-
 fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let pink = Style::default().fg(ACCENT);
     let lime = Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD);
@@ -704,15 +665,22 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         ]));
     }
 
-    let box_width = area.width.saturating_sub(4).clamp(28, 66);
-    let box_height = (lines.len() as u16 + 2).min(area.height.saturating_sub(1).max(6));
+    let box_width = area.width.saturating_sub(4).clamp(28, 66).min(area.width);
+    let inner_width = box_width.saturating_sub(6).max(1);
+    let widget = Paragraph::new(lines)
+        .alignment(Alignment::Center)
+        .wrap(Wrap { trim: false });
+    let content_rows = widget.line_count(inner_width) as u16;
+    let box_height = (content_rows + 2)
+        .min(area.height.saturating_sub(1).max(6))
+        .min(area.height);
     let x = area.x + area.width.saturating_sub(box_width) / 2;
     let y = area.y + area.height.saturating_sub(box_height) / 2;
     let card_area = Rect {
         x,
         y,
-        width: box_width.min(area.width),
-        height: box_height.min(area.height),
+        width: box_width,
+        height: box_height,
     };
 
     let title = format!(" Openmi v{version} ");
@@ -726,11 +694,7 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
         .border_style(Style::default().fg(ACCENT))
         .padding(Padding::new(2, 2, 0, 0));
 
-    let widget = Paragraph::new(lines)
-        .alignment(Alignment::Center)
-        .block(block)
-        .wrap(Wrap { trim: false });
-    frame.render_widget(widget, card_area);
+    frame.render_widget(widget.block(block), card_area);
 }
 
 fn render_activity_line(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
@@ -932,6 +896,17 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     }
 }
 
+/// Display width of a single character in terminal cells (using ratatui's unicode-width).
+fn char_display_width(ch: char) -> usize {
+    if ch.is_ascii() {
+        1
+    } else {
+        let mut buf = [0u8; 4];
+        let s: &str = ch.encode_utf8(&mut buf);
+        Span::raw(s).width().max(1)
+    }
+}
+
 /// Pre-wrap `text` into visual lines of width `inner_width` and compute the exact `(row, col)`
 /// of `cursor_byte` in the same pass so rendered text and terminal cursor never diverge.
 fn wrap_input_lines(
@@ -954,8 +929,14 @@ fn wrap_input_lines(
             lines.push(Line::from(std::mem::take(&mut current)));
             col = 0;
         } else {
-            current.push(ch);
-            col += 1;
+            let rendered_ch = if ch == '\t' { ' ' } else { ch };
+            let ch_w = char_display_width(rendered_ch);
+            if col > 0 && col + ch_w > w {
+                lines.push(Line::from(std::mem::take(&mut current)));
+                col = 0;
+            }
+            current.push(rendered_ch);
+            col += ch_w;
             if col >= w {
                 lines.push(Line::from(std::mem::take(&mut current)));
                 col = 0;
@@ -974,7 +955,7 @@ fn render_footer(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             " Press Esc again to quit",
             Style::default().fg(WARNING).add_modifier(Modifier::BOLD),
         ))
-    } else if app.scroll_from_bottom > 0 {
+    } else if app.scroll_from_bottom > 0 && app.last_max_scroll.get().unwrap_or(1) > 0 {
         Line::from(Span::styled(
             " ↑ Scrolled up  ·  PageDown to return",
             Style::default().fg(ACCENT),
@@ -1025,21 +1006,39 @@ fn render_approval_popup(frame: &mut Frame<'_>, app: &TuiApp, tool_name: &str, s
     ];
 
     if let Some(diff_txt) = preview {
-        lines.push(Line::from(Span::styled(
-            "Preview of changes:",
-            Style::default().fg(MUTED),
-        )));
-        for dline in diff_txt.lines() {
-            let style = if dline.starts_with('+') {
-                Style::default().fg(SUCCESS)
-            } else if dline.starts_with('-') {
-                Style::default().fg(DANGER)
+        // Reserve room for border/padding (4), header (3), choices (3), and preview heading + gap (2).
+        let max_diff_rows = (popup_area.height as usize).saturating_sub(12);
+        if max_diff_rows > 0 {
+            lines.push(Line::from(Span::styled(
+                "Preview of changes:",
+                Style::default().fg(MUTED),
+            )));
+            let all_diff_lines: Vec<&str> = diff_txt.lines().collect();
+            let truncated = all_diff_lines.len() > max_diff_rows;
+            let take_count = if truncated {
+                max_diff_rows.saturating_sub(1)
             } else {
-                Style::default().fg(MUTED)
+                all_diff_lines.len()
             };
-            lines.push(Line::from(Span::styled(format!("  {dline}"), style)));
+            for dline in all_diff_lines.into_iter().take(take_count) {
+                let clean = sanitize_display_line(dline);
+                let style = if clean.starts_with('+') {
+                    Style::default().fg(SUCCESS)
+                } else if clean.starts_with('-') {
+                    Style::default().fg(DANGER)
+                } else {
+                    Style::default().fg(MUTED)
+                };
+                lines.push(Line::from(Span::styled(format!("  {clean}"), style)));
+            }
+            if truncated {
+                lines.push(Line::from(Span::styled(
+                    "  … (more changes)",
+                    Style::default().fg(MUTED),
+                )));
+            }
+            lines.push(Line::from(""));
         }
-        lines.push(Line::from(""));
     }
 
     let choices = [
@@ -1125,8 +1124,14 @@ fn render_effort_selector_modal(
     app: &TuiApp,
     selector: &EffortSelectorState,
 ) {
-    let popup_area = centered_rect(68, 42, frame.area());
-    frame.render_widget(Clear, popup_area);
+    let area = frame.area();
+    let width = if area.width < 60 {
+        area.width.saturating_sub(2).max(20)
+    } else {
+        area.width.saturating_sub(8).clamp(58, 72)
+    }
+    .min(area.width);
+    let inner_width = width.saturating_sub(6).max(1);
 
     let mut lines: Vec<Line<'_>> = Vec::new();
     lines.push(Line::from(Span::styled(
@@ -1166,25 +1171,41 @@ fn render_effort_selector_modal(
         Style::default().fg(MUTED),
     )));
 
-    let modal = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(ACCENT))
-                .padding(Padding::new(2, 2, 1, 1))
-                .title(Span::styled(
-                    " Reasoning Effort ",
-                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
+    let content = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let content_rows = content.line_count(inner_width) as u16;
+    let height = (content_rows + 4)
+        .min(area.height.saturating_sub(2).max(8))
+        .min(area.height);
+    let popup_area = Rect {
+        x: area.x + area.width.saturating_sub(width) / 2,
+        y: area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    };
+    frame.render_widget(Clear, popup_area);
+
+    let modal = content.block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(ACCENT))
+            .padding(Padding::new(2, 2, 1, 1))
+            .title(Span::styled(
+                " Reasoning Effort ",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            )),
+    );
 
     frame.render_widget(modal, popup_area);
 }
 
 fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &ModelSelectorState) {
-    let popup_area = centered_rect(78, 60, frame.area());
+    let area = frame.area();
+    let popup_area = if area.height < 26 {
+        centered_rect(86, 86, area)
+    } else {
+        centered_rect(78, 66, area)
+    };
     frame.render_widget(Clear, popup_area);
 
     let is_paid_user = app
@@ -1193,17 +1214,36 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
         .map(|cs| cs.is_paid)
         .unwrap_or(false);
 
-    let mut lines: Vec<Line<'_>> = Vec::new();
-    lines.push(Line::from(Span::styled(
+    let inner_width = popup_area.width.saturating_sub(4).max(1);
+    let inner_height = popup_area.height.saturating_sub(4) as usize;
+    let header_line = Line::from(Span::styled(
         "Pick an AI model (cost is charged per turn from your daily token quota):",
         Style::default().fg(MUTED),
-    )));
-    lines.push(Line::from(""));
+    ));
+    let header_rows = Paragraph::new(header_line.clone())
+        .wrap(Wrap { trim: true })
+        .line_count(inner_width);
+
+    let mut lines: Vec<Line<'_>> = vec![header_line, Line::from("")];
 
     if selector.models.is_empty() {
         lines.push(Line::from("No models available."));
     } else {
-        for (idx, m) in selector.models.iter().enumerate() {
+        // Reserve rows for header + blank, selected description (1), scroll hint (1),
+        // divider + BYOK row (2), blank + footer (2).
+        let reserved = header_rows + 1 + 1 + 1 + 2 + 2;
+        let max_visible = inner_height.saturating_sub(reserved).max(2);
+        let total = selector.models.len();
+        let focus = selector.selected.min(total.saturating_sub(1));
+        let start = if focus >= max_visible {
+            (focus + 1).saturating_sub(max_visible)
+        } else {
+            0
+        };
+        let end = (start + max_visible).min(total);
+
+        for idx in start..end {
+            let m = &selector.models[idx];
             let is_sel = idx == selector.selected;
             let prefix = if is_sel { "▸ " } else { "  " };
             let mut spans = vec![Span::styled(
@@ -1254,10 +1294,17 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
                 }
             }
         }
+        if total > max_visible {
+            lines.push(Line::from(Span::styled(
+                format!("  ({}/{} models — use ↑/↓ to scroll)", focus + 1, total),
+                Style::default().fg(MUTED),
+            )));
+        }
     }
 
+    let div_len = (inner_width as usize).saturating_sub(4).clamp(10, 40);
     lines.push(Line::from(Span::styled(
-        "  ────────────────────────────────────────",
+        format!("  {}", "─".repeat(div_len)),
         Style::default().fg(BORDER_SUBTLE),
     )));
     let add_sel = selector.is_add_byok_selected();
@@ -1545,6 +1592,8 @@ fn render_settings_modal(frame: &mut Frame<'_>, app: &TuiApp, modal: &SettingsMo
         Line::from(""),
     ];
 
+    let inner_width = popup_area.width.saturating_sub(4) as usize;
+    let label_width = inner_width.saturating_sub(10).clamp(18, 34);
     for (idx, (label, enabled, desc)) in items.iter().enumerate() {
         let is_sel = idx == modal.selected;
         let prefix = if is_sel { "▸ " } else { "  " };
@@ -1553,9 +1602,20 @@ fn render_settings_modal(frame: &mut Frame<'_>, app: &TuiApp, modal: &SettingsMo
         } else {
             ("[ OFF ]", MUTED)
         };
+        let label_text = if label.chars().count() > label_width {
+            format!(
+                "{}…",
+                label
+                    .chars()
+                    .take(label_width.saturating_sub(1))
+                    .collect::<String>()
+            )
+        } else {
+            format!("{label:<label_width$}")
+        };
         lines.push(Line::from(vec![
             Span::styled(
-                format!("{prefix}{label:<34} "),
+                format!("{prefix}{label_text} "),
                 if is_sel {
                     Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                 } else {
@@ -1786,12 +1846,25 @@ mod tests {
             .iter()
             .map(|c| c.symbol())
             .collect();
+        let rendered_no_borders: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .chunks(42)
+            .map(|row| {
+                row.iter()
+                    .map(|c| c.symbol())
+                    .collect::<String>()
+                    .trim_matches(|ch| ch == '│' || ch == ' ')
+                    .to_string()
+            })
+            .collect();
         assert!(
             rendered.contains("FINAL_VISIBLE_MARKER"),
             "Expected bottom of long wrapped output to be visible, got:\n{rendered}"
         );
         assert!(
-            rendered.contains("TAIL_PROMPT_OK"),
+            rendered_no_borders.contains("TAIL_PROMPT_OK"),
             "Expected tail of long wrapped prompt to be visible, got:\n{rendered}"
         );
     }
@@ -1849,5 +1922,158 @@ mod tests {
             rendered.contains("NEW_USER_PROMPT_VISIBLE"),
             "Expected newly sent user prompt to be visible, got:\n{rendered}"
         );
+    }
+
+    #[test]
+    fn long_thinking_and_final_reply_never_buried_on_mobile_or_desktop() {
+        let mut app = TuiApp::new(
+            "openmi-default".into(),
+            PermissionMode::Trusted,
+            PathBuf::from("."),
+        );
+
+        // Simulate a long multi-turn conversation with heavy wrapped thinking blocks
+        // whose line counts differ between full area.width and inner block width.
+        for turn in 1..=8 {
+            app.push_user(format!("Turn {turn}: please inspect this long file path"));
+            app.transcript.push(crate::tui::app::TranscriptEntry {
+                kind: TranscriptKind::Thinking,
+                text: format!(
+                    "\nThe user asked to inspect turn {turn}. I should carefully verify the boot sector, NTFS structures, and file metadata before answering clearly without running extra commands.\n\nLet me double check the exact wording so the response stays concise and accurate.\n\n"
+                ),
+            });
+            app.transcript.push(crate::tui::app::TranscriptEntry {
+                kind: TranscriptKind::ToolOk,
+                text: format!("Ran ls -la && file sample_{turn}.bin"),
+            });
+            app.transcript.push(crate::tui::app::TranscriptEntry {
+                kind: TranscriptKind::Assistant,
+                text: format!("Completed turn {turn} analysis successfully."),
+            });
+        }
+        app.push_user("stop reading it");
+        app.transcript.push(crate::tui::app::TranscriptEntry {
+            kind: TranscriptKind::Thinking,
+            text: "\nThe user asked to stop reading the file. Just confirm done.\n\n".into(),
+        });
+        app.transcript.push(crate::tui::app::TranscriptEntry {
+            kind: TranscriptKind::Assistant,
+            text: "FINAL_REPLY_MUST_NOT_BE_BURIED".into(),
+        });
+
+        for (w, h) in [(42, 24), (80, 24)] {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|f| draw(f, &app)).unwrap();
+
+            let rendered: String = terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|c| c.symbol())
+                .collect();
+            assert!(
+                rendered.contains("FINAL_REPLY_MUST_NOT_BE_BURIED"),
+                "Final assistant reply was buried at {w}x{h}:\n{rendered}"
+            );
+        }
+    }
+
+    #[test]
+    fn scroll_up_clamps_to_max_scroll_and_avoids_phantom_indicator() {
+        let mut app = TuiApp::new(
+            "openmi-default".into(),
+            PermissionMode::Trusted,
+            PathBuf::from("."),
+        );
+        app.push_user("short message");
+
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+
+        // Content fits on screen (max_scroll == 0), so scroll_up must stay 0.
+        app.scroll_up(5);
+        assert_eq!(app.scroll_from_bottom, 0);
+
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            !rendered.contains("Scrolled up"),
+            "Should not show scrolled-up hint when transcript fits in viewport"
+        );
+    }
+
+    #[test]
+    fn model_selector_scrolls_long_catalog_and_effort_modal_fits_80x24() {
+        let mut app = TuiApp::new("m-14".into(), PermissionMode::Trusted, PathBuf::from("."));
+        let models: Vec<ModelInfo> = (0..15)
+            .map(|i| ModelInfo {
+                id: format!("m-{i}"),
+                label: format!("Model {i}"),
+                context_window: 128_000,
+                credit_cost: 1,
+                token_multiplier: 1.0,
+                paid_only: false,
+                display_name: Some(format!("ModelDisplay{i}")),
+                description: Some(format!("Description for model {i}")),
+                is_byok: false,
+                provider_name: None,
+            })
+            .collect();
+        app.model_selector = Some(ModelSelectorState::new(models, "m-14"));
+
+        let backend = TestBackend::new(42, 20);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            rendered.contains("ModelDisplay14"),
+            "Selected model at bottom of long list should be visible:\n{rendered}"
+        );
+        assert!(
+            rendered.contains("Add your own API key"),
+            "BYOK footer action should remain visible:\n{rendered}"
+        );
+
+        app.model_selector = None;
+        app.effort_selector = Some(EffortSelectorState::new(ReasoningEffort::High));
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            rendered.contains("High"),
+            "All effort levels including High should be visible on 80x24:\n{rendered}"
+        );
+    }
+
+    #[test]
+    fn wide_char_input_wraps_without_cursor_drift() {
+        // Each CJK char is 2 cells wide; width 5 fits 2 CJK chars (4 cells), wrapping the 3rd.
+        let text = "你好世";
+        let (lines, row, col) = wrap_input_lines(text, text.len(), 5);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(row, 1);
+        assert_eq!(col, 2);
     }
 }

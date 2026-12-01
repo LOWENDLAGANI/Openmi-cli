@@ -283,7 +283,9 @@ pub async fn stream_step(
                     let summary = v
                         .get("message")
                         .and_then(|m| m.as_str())
-                        .unwrap_or("Your daily quota is used up. Spend banked overage tokens to continue?")
+                        .unwrap_or(
+                            "Your daily quota is used up. Spend banked overage tokens to continue?",
+                        )
                         .to_string();
                     return Err(CoreError::CoinsConfirmationRequired(summary));
                 }

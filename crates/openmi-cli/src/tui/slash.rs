@@ -40,7 +40,10 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ("/plan", "Toggle read-only planning mode (/plan on|off)"),
     ("/compact", "Summarize chat to save context & tokens"),
     ("/mode", "Change permission mode (or Shift+Tab)"),
-    ("/quota", "Check daily token quota, overage tank, and Wallet Coins"),
+    (
+        "/quota",
+        "Check daily token quota, overage tank, and Wallet Coins",
+    ),
     ("/balance", "Check your Wallet Coins & overage tank"),
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
     ("/mcp", "Check MCP server status"),

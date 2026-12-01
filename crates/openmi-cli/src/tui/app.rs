@@ -344,6 +344,8 @@ pub struct TuiApp {
     pub tools: Vec<ToolTimelineItem>,
     pub input: InputState,
     pub scroll_from_bottom: u16,
+    /// Maximum scroll offset observed during the most recent `render_chat` pass.
+    pub last_max_scroll: std::cell::Cell<Option<u16>>,
     pub pending_approval: Option<PendingApproval>,
     pub approval_selected: usize,
     pub full_access_modal: Option<FullAccessModalState>,
@@ -454,6 +456,7 @@ impl TuiApp {
             tools: Vec::new(),
             input: InputState::new(),
             scroll_from_bottom: 0,
+            last_max_scroll: std::cell::Cell::new(None),
             pending_approval: None,
             approval_selected: 0,
             full_access_modal: None,
@@ -798,7 +801,11 @@ impl TuiApp {
     }
 
     pub fn scroll_up(&mut self, lines: u16) {
-        self.scroll_from_bottom = self.scroll_from_bottom.saturating_add(lines);
+        let next = self.scroll_from_bottom.saturating_add(lines);
+        self.scroll_from_bottom = match self.last_max_scroll.get() {
+            Some(max) => next.min(max),
+            None => next,
+        };
     }
 
     pub fn scroll_down(&mut self, lines: u16) {

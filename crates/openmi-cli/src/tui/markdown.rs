@@ -17,6 +17,8 @@ pub fn render_markdown_lines(text: &str, indent: &str, theme: MarkdownTheme) -> 
     let mut in_code_block = false;
 
     for raw_line in text.lines() {
+        let normalized = raw_line.replace('\r', "").replace('\t', "    ");
+        let raw_line = normalized.as_str();
         let trimmed_start = raw_line.trim_start();
 
         // Fenced code block toggle (``` or ```lang)

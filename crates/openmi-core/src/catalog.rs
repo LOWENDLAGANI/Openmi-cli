@@ -140,13 +140,15 @@ impl CreditStatus {
 
     /// Effective per-prompt agent loop step/turn limit (defaults: 40 Free, 70 Paid, 700 Ultra).
     pub fn effective_max_steps(&self) -> u32 {
-        self.max_steps.filter(|&v| v >= 1).unwrap_or(if self.is_ultra() {
-            700
-        } else if self.is_paid {
-            70
-        } else {
-            40
-        })
+        self.max_steps
+            .filter(|&v| v >= 1)
+            .unwrap_or(if self.is_ultra() {
+                700
+            } else if self.is_paid {
+                70
+            } else {
+                40
+            })
     }
 
     /// Effective daily input+output token hard cap (defaults: 2M Free, 7M Paid, 70M Ultra).
@@ -185,9 +187,7 @@ impl CreditStatus {
 
     /// Weighted units granted per Coin (default 100,000).
     pub fn effective_coin_quota_units(&self) -> i64 {
-        self.coin_quota_units
-            .filter(|&v| v > 0)
-            .unwrap_or(100_000)
+        self.coin_quota_units.filter(|&v| v > 0).unwrap_or(100_000)
     }
 
     pub fn effective_upgrade_url(&self) -> &str {
