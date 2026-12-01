@@ -591,11 +591,15 @@ function renderUsers() {
         const days = Number(btn.dataset.passDays);
         btn.disabled = true;
         try {
-          await api("/api/users", {
+          const res = await api("/api/users", {
             method: "POST",
             body: JSON.stringify({ action: "set_pass", user_id: u.id, days }),
           });
-          showToast(days > 0 ? `Granted +${days}d pass to ${u.email}` : `Revoked pass for ${u.email}`);
+          if (days > 0 && res?.email && !res.email.ok) {
+            showToast(`Granted +${days}d pass to ${u.email}, but email not sent: ${res.email.error || "unknown error"}`, true);
+          } else {
+            showToast(days > 0 ? `Granted +${days}d pass to ${u.email}` : `Revoked pass for ${u.email}`);
+          }
           await loadAll();
         } catch (err) {
           showToast(err.message, true);
@@ -615,7 +619,7 @@ function renderUsers() {
       }
       customApplyBtn.disabled = true;
       try {
-        await api("/api/users", {
+        const res = await api("/api/users", {
           method: "POST",
           body: JSON.stringify({
             action: "set_pass",
@@ -625,7 +629,11 @@ function renderUsers() {
             mode,
           }),
         });
-        showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} Paid pass to ${u.email}`);
+        if (res?.email && !res.email.ok) {
+          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} pass, but email not sent: ${res.email.error || "unknown error"}`, true);
+        } else {
+          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} Paid pass to ${u.email}`);
+        }
         await loadAll();
       } catch (err) {
         showToast(err.message, true);

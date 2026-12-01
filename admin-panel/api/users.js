@@ -1,6 +1,6 @@
 import { readBody, requireAdminAuth, sendJson, supabaseFetch } from "./_supabase.js";
 import { clearUserCooldown } from "./_upstash.js";
-import { notifyPlanGranted } from "./_email.js";
+import { notifyPlanGranted, notifyWalletGranted } from "./_email.js";
 
 function isCurrentlyBanned(user) {
   if (!user?.banned_until) return false;
@@ -142,16 +142,21 @@ export default async function handler(req, res) {
 
       if (body.action === "grant_wallet") {
         const delta = Math.floor(Number(body.delta) || 0);
+        const note = String(body.note || "Admin wallet adjustment").trim();
         const result = await supabaseFetch("/rest/v1/rpc/admin_grant_credit", {
           method: "POST",
           body: JSON.stringify({
             p_user_id: userId,
             p_wallet_delta: delta,
-            p_note: String(body.note || "Admin wallet adjustment").trim(),
+            p_note: note,
             p_actor: "admin-panel",
           }),
         });
-        return sendJson(res, 200, { ok: true, user_credits: result });
+        let emailResult = null;
+        if (delta > 0) {
+          emailResult = await notifyWalletGranted({ userId, delta, note });
+        }
+        return sendJson(res, 200, { ok: true, user_credits: result, email: emailResult });
       }
 
       if (body.action === "set_pass") {
@@ -170,14 +175,15 @@ export default async function handler(req, res) {
               p_actor: "admin-panel",
             }),
           });
+          let emailResult = null;
           if (days > 0) {
-            await notifyPlanGranted({
+            emailResult = await notifyPlanGranted({
               userId,
               paidUntil: result?.paid_until || null,
               label: `+${days} days`,
             });
           }
-          return sendJson(res, 200, { ok: true, user_credits: result });
+          return sendJson(res, 200, { ok: true, user_credits: result, email: emailResult });
         }
 
         // Custom duration (hours, days, weeks, months) or exact paid_until timestamp
@@ -234,12 +240,12 @@ export default async function handler(req, res) {
             p_actor: "admin-panel",
           }),
         });
-        await notifyPlanGranted({
+        const emailResult = await notifyPlanGranted({
           userId,
           paidUntil: targetIso,
           label,
         });
-        return sendJson(res, 200, { ok: true, paid_until: targetIso, label, user_credits: result });
+        return sendJson(res, 200, { ok: true, paid_until: targetIso, label, user_credits: result, email: emailResult });
       }
 
       if (body.action === "update_credits") {

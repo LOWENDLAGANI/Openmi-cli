@@ -25,7 +25,13 @@ export async function getUserEmailById(userId) {
 export async function sendUserEmail({ to, subject, text }) {
   const apiKey = String(process.env.RESEND_API_KEY || "").trim();
   const recipient = String(to || "").trim();
-  if (!apiKey || !recipient) return { skipped: true };
+  if (!apiKey) {
+    console.warn("Resend email skipped: RESEND_API_KEY is not set in admin-panel env");
+    return { ok: false, skipped: true, error: "RESEND_API_KEY not configured on admin-panel" };
+  }
+  if (!recipient) {
+    return { ok: false, skipped: true, error: "User has no email address" };
+  }
 
   const from = String(process.env.RECEIPT_FROM_EMAIL || DEFAULT_FROM).trim() || DEFAULT_FROM;
   try {
@@ -37,10 +43,22 @@ export async function sendUserEmail({ to, subject, text }) {
       },
       body: JSON.stringify({ from, to: [recipient], subject, text }),
     });
-    return { ok: resp.ok, status: resp.status };
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const errBody = await resp.json();
+        detail = errBody?.message || errBody?.error || detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      console.warn(`Resend email rejected (${resp.status}) to ${recipient}:`, detail);
+      return { ok: false, status: resp.status, error: detail };
+    }
+    return { ok: true, status: resp.status };
   } catch (err) {
-    console.warn("Resend email failed (non-fatal):", err?.message || err);
-    return { ok: false };
+    const msg = err?.message || String(err);
+    console.warn("Resend email failed (non-fatal):", msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -106,9 +124,9 @@ export async function notifyPaymentReview({ userId, decision, planId, reference,
 
 export async function notifyPlanGranted({ userId, paidUntil, label }) {
   const email = await getUserEmailById(userId);
-  if (!email) return;
+  if (!email) return { ok: false, skipped: true, error: "User email not found" };
 
-  await sendUserEmail({
+  return await sendUserEmail({
     to: email,
     subject: "Your Openmi Paid Pass has been activated!",
     text: [
@@ -116,6 +134,27 @@ export async function notifyPlanGranted({ userId, paidUntil, label }) {
       ``,
       `A Paid Pass (${label || "Paid Pass"}) has been granted to your Openmi account!`,
       paidUntil ? `Active until: ${fmtDateUtc(paidUntil)}` : "",
+      ``,
+      `View your balance anytime at https://www.openmi.space/pay`,
+      `— Openmi Team`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  });
+}
+
+export async function notifyWalletGranted({ userId, delta, note }) {
+  const email = await getUserEmailById(userId);
+  if (!email) return { ok: false, skipped: true, error: "User email not found" };
+
+  return await sendUserEmail({
+    to: email,
+    subject: `+${delta} Wallet Coins added to your Openmi account!`,
+    text: [
+      `Hi,`,
+      ``,
+      `+${delta} Wallet Coins have been granted to your Openmi account.`,
+      note ? `Note: ${note}` : "",
       ``,
       `View your balance anytime at https://www.openmi.space/pay`,
       `— Openmi Team`,
