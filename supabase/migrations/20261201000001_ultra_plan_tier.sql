@@ -53,7 +53,7 @@ begin
     elsif p_plan_id = 'pass-30' then
         v_min_amount := 27.55;
     elsif p_plan_id = 'ultra-30' then
-        v_min_amount := 189.05;
+        v_min_amount := 84.55;
     elsif p_plan_id = 'wallet-topup' then
         v_min_amount := 0.01;
     else
@@ -133,7 +133,7 @@ begin
     elsif p_plan_id = 'pass-30' then
         v_expected := 29.00;
     elsif p_plan_id = 'ultra-30' then
-        v_expected := 199.00;
+        v_expected := 89.00;
     elsif p_plan_id = 'wallet-topup' then
         v_expected := 1.00;
     else

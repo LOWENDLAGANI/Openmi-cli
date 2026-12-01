@@ -36,7 +36,7 @@ const DEFAULT_PLANS = [
   {
     id: "ultra-30",
     name: "Ultra",
-    price_myr: 199,
+    price_myr: 89,
     days: 30,
     upfront_credit: 30,
     daily_credits: 150,
