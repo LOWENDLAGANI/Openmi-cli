@@ -184,7 +184,12 @@ Deno.serve(async (req: Request) => {
         if (toEmail) {
           const fromEmail =
             (Deno.env.get("RECEIPT_FROM_EMAIL") || "Openmi Billing <billing@openmi.space>").trim();
-          const planLabel = data.plan_id === "pass-30" ? "30-day Paid Pass" : "15-day Paid Pass";
+          const planLabel =
+            data.plan_id === "ultra-30"
+              ? "Ultra 30-day Pass"
+              : data.plan_id === "pass-30"
+                ? "30-day Paid Pass"
+                : "15-day Paid Pass";
           const paidUntilStr = data.paid_until
             ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
             : "";

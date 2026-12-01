@@ -33,7 +33,17 @@ const DEFAULT_PLANS = [
     upfront_credit: 2,
     daily_credits: 15,
   },
+  {
+    id: "ultra-30",
+    name: "Ultra",
+    price_myr: 199,
+    days: 30,
+    upfront_credit: 30,
+    daily_credits: 150,
+  },
 ];
+
+const CHECK_ICON = `<svg class="plan-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -49,6 +59,7 @@ let currentSession = null;
 let loadedPlans = [...DEFAULT_PLANS];
 let lastPaymentLink = DEFAULT_PAYMENT_LINK;
 let lastPaused = false;
+let selectedPassId = "pass-30";
 
 function showStatus(msg, kind = "") {
   const el = $("status-msg");
@@ -83,102 +94,130 @@ function daysUntil(iso) {
   return Math.ceil(ms / (1000 * 60 * 60 * 24));
 }
 
+function renderFeatureList(items) {
+  return `<ul class="plan-features">${items
+    .map((text) => `<li>${CHECK_ICON}<span>${text}</span></li>`)
+    .join("")}</ul>`;
+}
+
 function renderPlans(plans, paymentLink, paused) {
-  // Always put 30-day pass first (Most popular), then 15-day pass, then Free tier
   const source = Array.isArray(plans) && plans.length > 0 ? plans : DEFAULT_PLANS;
-  const ordered = [...source].sort((a, b) => Number(b.days || 0) - Number(a.days || 0));
+  // Ensure pass-30, pass-15, and ultra-30 are always available even if backend hasn't migrated yet
+  const byId = new Map(DEFAULT_PLANS.map((p) => [p.id, { ...p }]));
+  source.forEach((p) => {
+    if (p && p.id) byId.set(p.id, { ...(byId.get(p.id) || {}), ...p });
+  });
+
+  const pass30 = byId.get("pass-30");
+  const pass15 = byId.get("pass-15");
+  const ultra30 = byId.get("ultra-30");
+  const ordered = [pass30, pass15, ultra30].filter(Boolean);
+
   loadedPlans = ordered;
   lastPaymentLink = paymentLink;
   lastPaused = paused;
 
+  const activePass = selectedPassId === "pass-15" && pass15 ? pass15 : pass30;
   const currState = getCurrencyState();
+  const passPrice = formatFromMyr(activePass.price_myr, currState.currency);
+  const ultraPrice = formatFromMyr(ultra30.price_myr, currState.currency);
   const freePrice = formatFromMyr(0, currState.currency);
 
-  const paidCards = ordered
-    .map((p) => {
-      const isPopular = p.id === "pass-30" || Number(p.days) >= 30;
-      const tag = isPopular ? "Most popular" : "Fixed term";
-      const priceInfo = formatFromMyr(p.price_myr, currState.currency);
-      const priceNote = `<p class="plan-price-note">One-time payment via Sociabuzz · no auto-renewal</p>`;
-      const btnCls = isPopular ? "btn btn-primary" : "btn btn-secondary";
-      const ctaLabel = isPopular ? `Get ${escapeHtml(p.name)} →` : `Get ${escapeHtml(p.name)}`;
-      const cta = paused
-        ? `<button type="button" class="btn btn-secondary" disabled>Checkout paused</button>`
-        : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="${btnCls}" data-select-plan="${escapeHtml(p.id)}">${ctaLabel}</a>`;
+  const passCta = paused
+    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
+    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary plan-cta" data-select-plan="${escapeHtml(activePass.id)}">Upgrade to ${escapeHtml(activePass.name)}</a>`;
 
-      return `
-        <article class="plan-card${isPopular ? " is-popular" : ""}">
-          <div class="plan-head">
-            <h2 class="plan-title">${escapeHtml(p.name)}</h2>
-            <span class="plan-tag">${tag}</span>
-          </div>
-          <p class="plan-submeta">3.3× daily quota · +${p.upfront_credit} Wallet Coins</p>
-          <div class="plan-price-row">
-            <span class="plan-price">${escapeHtml(priceInfo.text)}</span>
-            <span class="plan-period">/ ${p.days} days</span>
-          </div>
-          ${priceNote}
-          ${cta}
-          <div class="plan-divider" aria-hidden="true"></div>
-          <ul class="plan-features">
-            <li>
-              <div class="plan-feature-title">Over 3.3× higher daily quota</div>
-              <div class="plan-feature-desc">Much larger daily allowance than Free (resets 00:00 UTC). Switch models mid-chat for free.</div>
-            </li>
-            <li>
-              <div class="plan-feature-title">Extended 70 turns/prompt</div>
-              <div class="plan-feature-desc">Longer autonomous agent loops vs 40 turns/prompt on Free.</div>
-            </li>
-            <li>
-              <div class="plan-feature-title">Unlocks all Paid-only models</div>
-              <div class="plan-feature-desc">Full access to frontier coding models alongside Free-tier models in Openmi CLI.</div>
-            </li>
-            <li>
-              <div class="plan-feature-title">+${p.upfront_credit} upfront Wallet Coins</div>
-              <div class="plan-feature-desc">Convert Coins anytime into your non-expiring backup tank when your daily quota hits 0%.</div>
-            </li>
-            <li>
-              <div class="plan-feature-title">Extendable pass, never auto-renews</div>
-              <div class="plan-feature-desc">One-time ${p.days}-day pass that extends from your current end date.</div>
-            </li>
-          </ul>
-        </article>
-      `;
-    })
-    .join("");
+  const ultraCta = paused
+    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
+    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary plan-cta" data-select-plan="${escapeHtml(ultra30.id)}">Upgrade to Ultra</a>`;
+
+  const passCard = `
+    <article class="plan-card is-popular">
+      <div class="plan-head">
+        <h2 class="plan-title">Paid Pass</h2>
+        <div class="plan-toggle" role="tablist" aria-label="Pass duration">
+          <button type="button" role="tab" aria-selected="${activePass.id === "pass-30"}" class="plan-toggle-btn${activePass.id === "pass-30" ? " is-active" : ""}" data-pass-toggle="pass-30">30d</button>
+          <button type="button" role="tab" aria-selected="${activePass.id === "pass-15"}" class="plan-toggle-btn${activePass.id === "pass-15" ? " is-active" : ""}" data-pass-toggle="pass-15">15d</button>
+        </div>
+      </div>
+      <p class="plan-subtitle">More quota and frontier coding models</p>
+      <div class="plan-price-row">
+        <span class="plan-price">${escapeHtml(passPrice.text)}</span>
+        <span class="plan-period">/ ${activePass.days} days</span>
+      </div>
+      ${passCta}
+      <p class="plan-lead">Everything in Free, and:</p>
+      ${renderFeatureList([
+        "Over 3.3× higher daily quota",
+        "Extended 70 turns per prompt",
+        "All Paid-only frontier models",
+        `+${activePass.upfront_credit} upfront Wallet Coins`,
+        "Extends from current end date",
+      ])}
+      <p class="plan-footnote">One-time payment via Sociabuzz · never auto-renews</p>
+    </article>
+  `;
+
+  const ultraCard = `
+    <article class="plan-card">
+      <div class="plan-head">
+        <h2 class="plan-title">Ultra</h2>
+        <span class="plan-tag">10× everything</span>
+      </div>
+      <p class="plan-subtitle">Maximum power for heavy autonomous coding</p>
+      <div class="plan-price-row">
+        <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
+        <span class="plan-period">/ ${ultra30.days} days</span>
+      </div>
+      ${ultraCta}
+      <p class="plan-lead">Everything in Paid Pass, and:</p>
+      ${renderFeatureList([
+        "10× daily quota (33× Free)",
+        "10× turns per prompt (700 turns)",
+        `10× upfront Wallet Coins (+${ultra30.upfront_credit} Coins)`,
+        "Priority access to all frontier models",
+        "Extends from current end date",
+      ])}
+      <p class="plan-footnote">One-time payment via Sociabuzz · never auto-renews</p>
+    </article>
+  `;
 
   const freeCard = `
     <article class="plan-card">
       <div class="plan-head">
-        <h2 class="plan-title">Free tier</h2>
+        <h2 class="plan-title">Free</h2>
         <span class="plan-tag">Always free</span>
       </div>
-      <p class="plan-submeta">Standard daily quota · 40 turns/prompt</p>
+      <p class="plan-subtitle">Start coding in your terminal for free</p>
       <div class="plan-price-row">
         <span class="plan-price">${escapeHtml(freePrice.text)}</span>
         <span class="plan-period">/ forever</span>
       </div>
-      <a href="/dashboard" class="btn btn-secondary">Open dashboard</a>
-      <div class="plan-divider" aria-hidden="true"></div>
-      <ul class="plan-features">
-        <li>
-          <div class="plan-feature-title">Daily quota included</div>
-          <div class="plan-feature-desc">Resets every day at 00:00 UTC. Switch between Free-tier models anytime at zero extra cost.</div>
-        </li>
-        <li>
-          <div class="plan-feature-title">Non-expiring backup tank</div>
-          <div class="plan-feature-desc">Convert Coins into a permanent backup tank whenever you need extra capacity.</div>
-        </li>
-        <li>
-          <div class="plan-feature-title">Instant CLI workspace</div>
-          <div class="plan-feature-desc">Sign in with openmi login and start coding right away — no card required.</div>
-        </li>
-      </ul>
+      <a href="/dashboard" class="btn btn-secondary plan-cta">Open dashboard</a>
+      <p class="plan-lead">Included in Free:</p>
+      ${renderFeatureList([
+        "Daily quota resets 00:00 UTC",
+        "40 turns per prompt",
+        "Free-tier coding models included",
+        "Non-expiring Wallet Coins backup tank",
+      ])}
+      <p class="plan-footnote">No credit card required</p>
     </article>
   `;
 
   const grid = $("plans-grid");
-  grid.innerHTML = paidCards + freeCard;
+  grid.innerHTML = passCard + ultraCard + freeCard;
+
+  // Wire up 30d / 15d segmented pill toggle inside Paid Pass card
+  grid.querySelectorAll("[data-pass-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextId = btn.getAttribute("data-pass-toggle");
+      if (nextId && nextId !== selectedPassId) {
+        selectedPassId = nextId;
+        renderPlans(loadedPlans, lastPaymentLink, lastPaused);
+      }
+    });
+  });
 
   // Keep receipt form's plan dropdown labels synced with the selected currency
   const planSelect = $("plan-select");

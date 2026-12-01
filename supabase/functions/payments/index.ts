@@ -17,7 +17,7 @@ const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 MB
 
 interface PlanDef {
-  id: "pass-15" | "pass-30";
+  id: "pass-15" | "pass-30" | "ultra-30";
   name: string;
   price_myr: number;
   days: number;
@@ -41,6 +41,14 @@ const PLANS: PlanDef[] = [
     days: 30,
     upfront_credit: 3,
     daily_credits: 15,
+  },
+  {
+    id: "ultra-30",
+    name: "Ultra",
+    price_myr: 199,
+    days: 30,
+    upfront_credit: 30,
+    daily_credits: 150,
   },
 ];
 
@@ -234,8 +242,8 @@ Deno.serve(async (req: Request) => {
 
   const plans = PLANS.map((p) => ({
     ...p,
-    daily_credits: paidDailyCredits,
-    coin_cost: p.id === "pass-15" ? pass15CoinCost : pass30CoinCost,
+    daily_credits: p.id === "ultra-30" ? paidDailyCredits * 10 : paidDailyCredits,
+    coin_cost: p.id === "pass-15" ? pass15CoinCost : p.id === "ultra-30" ? pass30CoinCost * 10 : pass30CoinCost,
   }));
 
   if (req.method === "GET") {
@@ -304,9 +312,9 @@ Deno.serve(async (req: Request) => {
       }
       if (body.action === "create_intent") {
         const planId = String(body.plan_id || "").trim();
-        if (planId !== "pass-15" && planId !== "pass-30") {
+        if (planId !== "pass-15" && planId !== "pass-30" && planId !== "ultra-30") {
           return jsonResponse(
-            { error: "invalid_plan", message: "plan_id must be pass-15 or pass-30." },
+            { error: "invalid_plan", message: "plan_id must be pass-15, pass-30, or ultra-30." },
             400,
           );
         }
