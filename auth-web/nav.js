@@ -4,6 +4,7 @@
     { label: "Download", href: "/download", match: ["/download"] },
     { label: "BYOK", href: "/provider", match: ["/provider"] },
     { label: "Passes", href: "/pay", match: ["/pay"] },
+    { label: "Receipt", href: "/receipt", match: ["/receipt"] },
     { label: "Settings", href: "/settings", match: ["/settings"] },
     { label: "Support", href: "/support", match: ["/support"] },
     { label: "Advertise", href: "/advertise", match: ["/advertise"] }

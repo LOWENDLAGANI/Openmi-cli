@@ -773,54 +773,13 @@
         <div style="font-size:14px;color:var(--ink-secondary);line-height:1.5;" id="review-notice-body"></div>
       </div>
 
-      <!-- Step 2: Upload Proof of Payment -->
-      <form id="receipt-form" class="pay-card">
+      <!-- Link to dedicated Receipt page -->
+      <div class="pay-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
         <div>
-          <h2>Upload Proof of Payment</h2>
+          <h2 style="margin:0;">Already paid on Sociabuzz?</h2>
+          <p class="muted" style="margin:4px 0 0;">Upload your proof of payment or check your submission history on the Receipt page.</p>
         </div>
-
-        <div class="form-row">
-          <div class="field">
-            <label for="plan-select">Plan</label>
-            <select id="plan-select" class="input" required>
-              <option value="pass-30">30-day pass (+3 Wallet Coins)</option>
-              <option value="pass-15">15-day pass (+2 Wallet Coins)</option>
-              <option value="ultra-30">Ultra — 30 days (+30 Wallet Coins)</option>
-              <option value="wallet-topup">Top up Wallet Coins (any amount)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="amount-input" id="amount-label">Amount Paid</label>
-            <input id="amount-input" type="number" step="0.01" min="0.01" class="input mono" placeholder="0.00" required />
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="ref-input">Sociabuzz Transaction Reference</label>
-          <input id="ref-input" type="text" maxlength="120" class="input mono" placeholder="e.g. SBZ-123456789" required />
-        </div>
-
-        <div class="field">
-          <label for="receipt-file">Receipt File (PNG, JPEG, WEBP, or PDF · max 5 MB)</label>
-          <input id="receipt-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" class="input" required />
-        </div>
-
-        <div class="field">
-          <label for="note-input">Note (optional)</label>
-          <input id="note-input" type="text" maxlength="500" class="input" placeholder="Sociabuzz supporter name or extra details" />
-        </div>
-
-        <div id="turnstile-pay" style="margin:8px 0;"></div>
-
-        <button type="submit" class="btn btn-primary" id="submit-btn">Submit Receipt for Approval →</button>
-      </form>
-
-      <!-- Requests history -->
-      <div class="pay-card">
-        <h2>Your Requests</h2>
-        <div id="requests-list" class="req-list">
-          <p class="muted" style="margin:0;">Loading…</p>
-        </div>
+        <a href="/receipt" class="btn btn-secondary" style="width:auto;padding:0 18px;">Upload Receipt →</a>
       </div>
     </section>
 
@@ -829,6 +788,7 @@
     <script src="/ads.js" defer></script>
       <span>All Paid Pass purchases via Sociabuzz are final and non-refundable.</span>
       <span style="display:flex;gap:14px;flex-wrap:wrap;">
+        <a href="/receipt" style="color:var(--pink-ink);text-decoration:underline;">Upload Receipt</a>
         <a href="/support" style="color:var(--pink-ink);text-decoration:underline;">Contact Support</a>
         <a href="/refund-policy" style="color:var(--ink-secondary);text-decoration:underline;">No-Refund Policy</a>
         <a href="/terms" style="color:var(--ink-secondary);text-decoration:underline;">Terms of Service</a>
@@ -842,7 +802,7 @@
     <div class="modal-dialog">
       <h2 id="pay-modal-title">Before You Pay on Sociabuzz</h2>
       <p class="modal-body" id="pay-modal-body">
-        Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your pass activates <strong>automatically</strong> after payment. If you forget the code or your pass doesn't activate within a minute, you can still upload your receipt below for manual review.
+        Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your pass activates <strong>automatically</strong> after payment. If you forget the code or your pass doesn't activate within a minute, you can upload your receipt on the <a href="/receipt" style="color:var(--pink-ink);text-decoration:underline;">Receipt page</a> for manual review.
       </p>
       <div id="pay-intent-box" class="pay-intent-box hidden">
         <div>
@@ -858,7 +818,7 @@
     </div>
   </div>
 
-  <script type="module" src="/pay.js?v=20261130"></script>
+  <script type="module" src="/pay.js?v=20261201"></script>
   <script src="/nav.js"></script>
 </body>
 </html>

@@ -206,18 +206,37 @@ function renderPlans(plans, paymentLink, paused) {
   `;
 
   const grid = $("plans-grid");
-  grid.innerHTML = passCard + ultraCard + freeCard;
+  if (grid) {
+    grid.innerHTML = passCard + ultraCard + freeCard;
 
-  // Wire up 30d / 15d segmented pill toggle inside Paid Pass card
-  grid.querySelectorAll("[data-pass-toggle]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextId = btn.getAttribute("data-pass-toggle");
-      if (nextId && nextId !== selectedPassId) {
-        selectedPassId = nextId;
-        renderPlans(loadedPlans, lastPaymentLink, lastPaused);
-      }
+    // Wire up 30d / 15d segmented pill toggle inside Paid Pass card
+    grid.querySelectorAll("[data-pass-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextId = btn.getAttribute("data-pass-toggle");
+        if (nextId && nextId !== selectedPassId) {
+          selectedPassId = nextId;
+          renderPlans(loadedPlans, lastPaymentLink, lastPaused);
+        }
+      });
     });
-  });
+
+    // Clicking a pass button pre-selects that plan and opens the 3-second Sociabuzz confirmation modal
+    grid.querySelectorAll("[data-select-plan]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        const planId = el.getAttribute("data-select-plan");
+        const select = $("plan-select");
+        if (select && planId) {
+          select.value = planId;
+          syncAmountWithPlan(true);
+        }
+        const href = el.getAttribute("href");
+        if (href) {
+          openPayConfirmModal(href, planId);
+        }
+      });
+    });
+  }
 
   // Keep receipt form's plan dropdown labels synced with the selected currency
   const planSelect = $("plan-select");
@@ -239,23 +258,6 @@ function renderPlans(plans, paymentLink, paused) {
       planSelect.value = urlPlan;
     }
   }
-
-  // Clicking a pass button pre-selects that plan and opens the 3-second Sociabuzz confirmation modal
-  grid.querySelectorAll("[data-select-plan]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.preventDefault();
-      const planId = el.getAttribute("data-select-plan");
-      const select = $("plan-select");
-      if (select && planId) {
-        select.value = planId;
-        syncAmountWithPlan(true);
-      }
-      const href = el.getAttribute("href");
-      if (href) {
-        openPayConfirmModal(href, planId);
-      }
-    });
-  });
 }
 
 let pendingCheckoutUrl = "";
@@ -452,6 +454,7 @@ function renderReviewBanner(requests) {
 function renderRequests(requests) {
   renderReviewBanner(requests);
   const list = $("requests-list");
+  if (!list) return;
   if (!Array.isArray(requests) || requests.length === 0) {
     list.innerHTML = `<p class="muted" style="margin:0;">No receipt submissions yet.</p>`;
     return;
@@ -535,8 +538,8 @@ async function loadPayments() {
     $("stat-wallet").textContent = `${coins} ${coins === 1 ? "Coin" : "Coins"}`;
 
     const paused = Boolean(data.topup_paused);
-    $("paused-banner").classList.toggle("hidden", !paused);
-    $("receipt-form").classList.toggle("hidden", paused);
+    $("paused-banner")?.classList.toggle("hidden", !paused);
+    $("receipt-form")?.classList.toggle("hidden", paused);
 
     lastRequests = data.requests || [];
     renderPlans(data.plans || DEFAULT_PLANS, data.payment_link || DEFAULT_PAYMENT_LINK, paused);
@@ -548,10 +551,12 @@ async function loadPayments() {
 }
 
 function syncAmountWithPlan(force = false) {
-  const planId = $("plan-select").value;
+  const selectEl = $("plan-select");
+  const input = $("amount-input");
+  if (!selectEl || !input) return;
+  const planId = selectEl.value;
   const currState = getCurrencyState();
   const labelEl = $("amount-label");
-  const input = $("amount-input");
 
   if (planId === "wallet-topup") {
     const conv = convertFromMyr(1, currState.currency);
@@ -585,9 +590,9 @@ function syncAmountWithPlan(force = false) {
   }
 }
 
-$("plan-select").addEventListener("change", () => syncAmountWithPlan(true));
+$("plan-select")?.addEventListener("change", () => syncAmountWithPlan(true));
 
-$("receipt-form").addEventListener("submit", async (e) => {
+$("receipt-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentSession?.access_token) return;
   showStatus("");
