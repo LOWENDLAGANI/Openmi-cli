@@ -406,13 +406,13 @@ begin
     select
         coalesce(free_daily_credits, 6),
         coalesce(paid_daily_credits, 15),
-        coalesce(free_daily_token_cap, 100000),
-        coalesce(paid_daily_token_cap, 400000),
-        coalesce(free_daily_quota_units, 150000),
-        coalesce(paid_daily_quota_units, 500000),
+        coalesce(free_daily_token_limit, 100000),
+        coalesce(paid_daily_token_limit, 400000),
+        coalesce(free_daily_quota, 150000),
+        coalesce(paid_daily_quota, 500000),
         coalesce(coin_quota_units, 500000),
-        coalesce(free_max_steps_per_prompt, 40),
-        coalesce(paid_max_steps_per_prompt, 70),
+        coalesce(free_max_steps, 40),
+        coalesce(paid_max_steps, 70),
         coalesce(payment_link, 'https://sociabuzz.com/minetallestmc/tribe'),
         coalesce(topup_paused, false)
     into
