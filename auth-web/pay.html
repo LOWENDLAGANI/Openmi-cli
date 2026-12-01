@@ -725,6 +725,15 @@
       Checkout and receipt uploads are temporarily paused by the operator.
     </div>
 
+    <!-- Link to dedicated Receipt page -->
+    <div class="pay-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+      <div>
+        <h2 style="margin:0;">Already paid on Sociabuzz?</h2>
+        <p class="muted" style="margin:4px 0 0;">Upload your proof of payment or check your submission history on the Receipt page.</p>
+      </div>
+      <a href="/receipt" class="btn btn-secondary" style="width:auto;padding:0 18px;">Upload Receipt →</a>
+    </div>
+
     <!-- Plans showcase (visible to everyone, synced with live backend when signed in) -->
     <section aria-label="Available plans">
       <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;letter-spacing:-0.025em;color:var(--ink);">Plans &amp; Billing</h1>
@@ -739,7 +748,7 @@
       <a href="/login?next=/pay" class="btn btn-primary">Sign in →</a>
     </section>
 
-    <!-- Signed-in balance + receipt submission + history -->
+    <!-- Signed-in balance + review status -->
     <section id="signed-in-view" class="hidden" style="display:flex;flex-direction:column;gap:18px;">
       <!-- Balance card (matching reference) -->
       <div class="balance-card">
@@ -770,15 +779,6 @@
       <div id="review-notice-banner" class="hidden" role="status" style="padding:14px 16px;border-radius:12px;border:1px solid rgba(245,158,11,0.45);background:rgba(245,158,11,0.10);color:var(--ink-primary);">
         <div style="font-weight:700;margin-bottom:4px;" id="review-notice-title">Payment received, pending operator review</div>
         <div style="font-size:14px;color:var(--ink-secondary);line-height:1.5;" id="review-notice-body"></div>
-      </div>
-
-      <!-- Link to dedicated Receipt page -->
-      <div class="pay-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
-        <div>
-          <h2 style="margin:0;">Already paid on Sociabuzz?</h2>
-          <p class="muted" style="margin:4px 0 0;">Upload your proof of payment or check your submission history on the Receipt page.</p>
-        </div>
-        <a href="/receipt" class="btn btn-secondary" style="width:auto;padding:0 18px;">Upload Receipt →</a>
       </div>
     </section>
 
