@@ -64,6 +64,7 @@
     slot.style.alignItems = "center";
     slot.style.margin = "20px auto";
     slot.style.minHeight = cfg.height + "px";
+    slot.style.width = "100%";
     slot.style.maxWidth = "100%";
     slot.style.overflow = "hidden";
 
@@ -75,7 +76,8 @@
     iframe.setAttribute("loading", "lazy");
     iframe.setAttribute("title", "Advertisement");
     iframe.style.border = "0";
-    iframe.style.maxWidth = "100%";
+    iframe.style.width = "100%";
+    iframe.style.maxWidth = cfg.width + "px";
     iframe.style.display = "block";
     iframe.srcdoc = buildBannerSrcdoc(cfg);
 

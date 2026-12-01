@@ -350,7 +350,7 @@ async function loadDashboard() {
         .from("credit_ledger")
         .select("kind, daily_delta, wallet_delta, reference, note, created_at")
         .order("created_at", { ascending: false })
-        .limit(20),
+        .limit(5),
     ]);
 
     const creditsData = await creditsResp.json().catch(() => ({}));
