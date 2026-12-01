@@ -1,9 +1,12 @@
-/* Unified Openmi Top Navigation Bar
- * Consistent pill-tab navigation across all pages.
- * On console pages with a desktop sidebar (body.has-sidebar), this bar is shown on mobile (<= 760px) only.
+/* Unified Openmi Navigation
+ * Split layout across all pages:
+ * - Desktop (> 760px): Fixed left sidebar (openmi-sidebar on standard pages, .sidebar on body.has-sidebar console pages)
+ * - Mobile (<= 760px): Sticky top pill-tab bar (.openmi-topbar) only
  */
 
+/* ── Mobile Top Bar (hidden on desktop) ── */
 .openmi-topbar {
+  display: none;
   position: sticky;
   top: 0;
   z-index: 50;
@@ -12,24 +15,29 @@
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid #E5E7EB;
   width: 100%;
+  max-width: 100%;
   box-sizing: border-box;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .openmi-topbar *,
 .openmi-topbar *::before,
-.openmi-topbar *::after {
+.openmi-topbar *::after,
+.openmi-sidebar *,
+.openmi-sidebar *::before,
+.openmi-sidebar *::after {
   box-sizing: border-box;
 }
 
 .openmi-topbar-inner {
-  max-width: 1120px;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: 12px 14px 10px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
 }
 
 .openmi-brand {
@@ -47,26 +55,33 @@
 }
 
 .openmi-brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #121212;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #141417;
   color: #FFB5D8;
   display: inline-grid;
   place-items: center;
-  font-weight: 800;
-  font-size: 16px;
+  font-weight: 700;
+  font-size: 15px;
   line-height: 1;
   letter-spacing: -0.02em;
   flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 181, 216, 0.25);
 }
 
 .openmi-brand-title {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 650;
   letter-spacing: -0.02em;
-  color: #121212;
-  line-height: 1;
+  color: #141417;
+  line-height: 1.2;
+}
+
+.openmi-brand-sub {
+  font-size: 11.5px;
+  color: #6e6e77;
+  line-height: 1.2;
 }
 
 .openmi-nav {
@@ -74,6 +89,9 @@
   align-items: center;
   gap: 8px;
   flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -120,24 +138,98 @@
   border-color: #EC82B6;
 }
 
-/* Console pages keep their desktop sidebar above 760px */
-body.has-sidebar .openmi-topbar {
-  display: none;
+/* ── Desktop Sidebar (shown on desktop > 760px for non-console pages) ── */
+body.has-auto-sidebar {
+  padding-left: 248px;
+  box-sizing: border-box;
 }
 
+.openmi-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 248px;
+  z-index: 45;
+  background: #FFFFFF;
+  border-right: 1px solid #D9D9D9;
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+  box-sizing: border-box;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.openmi-sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.openmi-side-brand {
+  padding: 4px 8px;
+}
+
+.openmi-side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.openmi-side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.openmi-side-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6e6e77;
+  padding: 6px 10px 4px;
+}
+
+.openmi-side-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  border-radius: 9px;
+  color: #4a4a52;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.35;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.openmi-side-link:hover {
+  background: #efefef;
+  color: #141417;
+  text-decoration: none;
+}
+
+.openmi-side-link.is-active {
+  background: #FFB5D8;
+  color: #141417;
+  font-weight: 600;
+}
+
+/* ── Mobile Breakpoint: Top Nav Pills Only, No Sidebar ── */
 @media (max-width: 760px) {
-  body.has-sidebar .openmi-topbar {
+  .openmi-topbar {
     display: block;
   }
 
-  .openmi-topbar-inner {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    padding: 12px 14px 10px;
+  .openmi-sidebar {
+    display: none;
   }
 
-  .openmi-nav {
-    width: 100%;
+  body.has-auto-sidebar {
+    padding-left: 0;
   }
 }

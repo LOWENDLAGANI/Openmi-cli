@@ -48,11 +48,15 @@
 
 html {
   scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -77,6 +81,7 @@ button {
 .container {
   width: 100%;
   max-width: 1080px;
+  min-width: 0;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -84,6 +89,7 @@ button {
 .container-narrow {
   width: 100%;
   max-width: 760px;
+  min-width: 0;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -461,6 +467,7 @@ button {
   position: relative;
   max-width: 860px;
   margin: 0 auto;
+  padding-right: 8px;
 }
 
 /* Signature Openmi dual-tone vertical accent edge inspired by reference */
@@ -469,7 +476,7 @@ button {
   position: absolute;
   top: 10px;
   bottom: 10px;
-  right: -8px;
+  right: 0;
   width: 8px;
   border-radius: 0 8px 8px 0;
   background: linear-gradient(180deg, var(--pink) 0%, var(--pink) 42%, var(--lime) 42%, var(--lime) 100%);
@@ -482,6 +489,7 @@ button {
   border: 1px solid var(--term-border);
   border-radius: var(--radius);
   overflow: hidden;
+  min-width: 0;
   box-shadow: 0 24px 60px rgba(20, 20, 23, 0.16);
 }
 
@@ -582,6 +590,7 @@ button {
   margin: 0 0 8px;
   color: var(--term-ink);
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .tui-user {
@@ -600,6 +609,7 @@ button {
   padding-left: 12px;
   border-left: 2px solid var(--term-border);
   margin: 6px 0;
+  overflow-wrap: anywhere;
 }
 
 .tui-tool .ok {
@@ -711,6 +721,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
 }
 
@@ -783,6 +794,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .step-num {
@@ -830,6 +842,7 @@ button {
 
 .callout-copy {
   max-width: 560px;
+  min-width: 0;
 }
 
 .callout-copy h2 {
@@ -1132,7 +1145,7 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .steps-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1158,10 +1171,13 @@ button {
   .ide-grid,
   .dual-cmds,
   .platform-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .terminal-frame-wrap {
+    padding-right: 5px;
   }
   .terminal-frame-wrap::after {
-    right: -5px;
+    right: 0;
     width: 5px;
   }
   .terminal-body {
