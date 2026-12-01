@@ -97,7 +97,7 @@ begin
             0,
             -v_from_wallet,
             'quota:' || to_char(v_today, 'YYYY-MM-DD'),
-            format('Overage: %s weighted tokens from quota wallet (x%s)', v_from_wallet, v_mult)
+            format('Overage: %s tokens from quota wallet (x%s)', v_from_wallet, v_mult)
         );
     end if;
 

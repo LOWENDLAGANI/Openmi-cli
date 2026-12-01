@@ -464,7 +464,7 @@ begin
             0,
             0,
             'quota:' || to_char(v_today, 'YYYY-MM-DD'),
-            format('Overage: %s weighted tokens from quota wallet (x%s)', v_from_wallet, v_mult)
+            format('Overage: %s tokens from quota wallet (x%s)', v_from_wallet, v_mult)
         );
     end if;
 
@@ -548,7 +548,7 @@ begin
         0,
         -v_coins,
         'quota:' || to_char(v_today, 'YYYY-MM-DD'),
-        format('Converted %s Coins to %s weighted tokens', v_coins, v_granted)
+        format('Converted %s Coins to %s tokens', v_coins, v_granted)
     );
 
     return jsonb_build_object(
@@ -569,6 +569,6 @@ drop function if exists public.acquire_model_pass(uuid, text, bigint, boolean, i
 drop function if exists public.refund_hour_session(uuid, uuid);
 
 comment on column public.user_credits.daily_quota_used is
-    'Weighted tokens consumed today: ceil((input+output) * model multiplier). Resets 00:00 UTC.';
+    'Tokens consumed today: ceil((input+output) * model multiplier). Resets 00:00 UTC.';
 comment on column public.user_credits.quota_wallet is
-    'Non-expiring overage units, 1 Coin = coin_quota_units weighted tokens.';
+    'Non-expiring overage tokens, 1 Coin = coin_quota_units tokens.';

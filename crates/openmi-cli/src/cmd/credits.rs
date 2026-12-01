@@ -37,7 +37,7 @@ pub async fn execute(
             );
         } else {
             println!(
-                "Converted {} Coins into {} weighted tokens of overage quota.",
+                "Converted {} Coins into {} tokens of overage quota.",
                 res.coins_spent,
                 openmi_core::format_token_count(res.units_granted)
             );
@@ -110,7 +110,7 @@ pub async fn execute(
         let quota_cap = status.effective_daily_quota_limit();
         if quota_cap > 0 {
             println!(
-                "Daily Quota:   {} / {} weighted tokens (resets 00:00 UTC)",
+                "Daily Quota:   {} / {} tokens (resets 00:00 UTC)",
                 openmi_core::format_token_count(status.daily_quota_used),
                 openmi_core::format_token_count(quota_cap)
             );
@@ -121,7 +121,7 @@ pub async fn execute(
             );
         }
         println!(
-            "Quota Wallet:  {} weighted tokens (overage, never expires)",
+            "Quota Wallet:  {} tokens (overage, never expires)",
             openmi_core::format_token_count(status.quota_wallet)
         );
         println!(

@@ -293,15 +293,15 @@
         </div>
 
         <div class="field">
-          <label for="free-daily-tokens">Free Daily Quota (weighted tokens)</label>
+          <label for="free-daily-tokens">Free Daily Quota (tokens)</label>
           <input id="free-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>150000</code> weighted tokens/day. Weighted = (input + output) × model multiplier. 0 = unlimited.</span>
+          <span class="field-help">Default: <code>150000</code> tokens/day. Billed tokens = (input + output) × model multiplier. 0 = unlimited.</span>
         </div>
 
         <div class="field">
-          <label for="paid-daily-tokens">Paid Daily Quota (weighted tokens)</label>
+          <label for="paid-daily-tokens">Paid Daily Quota (tokens)</label>
           <input id="paid-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>500000</code> weighted tokens/day. 0 = unlimited.</span>
+          <span class="field-help">Default: <code>500000</code> tokens/day. 0 = unlimited.</span>
         </div>
 
         <div class="field">
@@ -462,7 +462,7 @@
       <div class="panel-head">
         <div>
           <h2 id="models-heading">Model Catalog &amp; Token Multipliers</h2>
-          <p class="panel-desc">Models shown in <code>openmi models</code> and the TUI <code>/model</code> selector. Give each model a user-facing display name, its own provider Base URL + API key (blank = global provider), up to 10 automatic fallbacks (rerouted silently on any upstream error), weighted token multiplier, and Paid-only gating.</p>
+          <p class="panel-desc">Models shown in <code>openmi models</code> and the TUI <code>/model</code> selector. Give each model a user-facing display name, its own provider Base URL + API key (blank = global provider), up to 10 automatic fallbacks (rerouted silently on any upstream error), token multiplier, and Paid-only gating.</p>
         </div>
         <div class="panel-head-actions">
           <button type="button" class="btn btn-secondary" id="add-model-btn">+ Add Model</button>

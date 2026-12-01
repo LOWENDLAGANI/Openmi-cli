@@ -9,7 +9,7 @@
 //     data: {"type":"done","finish_reason":"stop"|"tool_calls"|...}
 //     data: {"type":"error","code":"...","message":"..."}
 //
-// Billing model (single weighted token quota meter):
+// Billing model (single token quota meter):
 //   - Every turn costs ceil((input + output) * model token_multiplier) units.
 //   - Daily quota: Free 150k units, Paid 500k units, reset 00:00 UTC, no rollover.
 //   - `quota_wallet` holds non-expiring overage units (1 Coin = 100k units) and is
@@ -874,7 +874,7 @@ Deno.serve(async (req: Request) => {
     );
     chargeMultiplier = tokenMultiplier;
 
-    // 4. Gate the turn on the weighted daily quota. Nothing is charged up front:
+    // 4. Gate the turn on the daily token quota. Nothing is charged up front:
     //    the charge is settled from measured usage once the turn finishes or is cancelled.
     const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
       p_user_id: userId,
@@ -926,7 +926,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(
           {
             error: "daily_quota_exceeded",
-            message: `Daily token quota reached (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} weighted tokens today). Resets at 00:00 UTC. Top up at ${upgradeLink}${upgradeHint}`,
+            message: `Daily token quota reached (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} tokens today). Resets at 00:00 UTC. Top up at ${upgradeLink}${upgradeHint}`,
             daily_quota_used: used,
             daily_quota_limit: limit,
             quota_wallet: Number(res.quota_wallet ?? 0),

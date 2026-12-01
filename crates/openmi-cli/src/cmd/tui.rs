@@ -928,7 +928,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         )
     };
     let mut out = format!(
-        "Plan: {plan_line} | Daily quota: {quota_line} weighted | Overage tank: {} | Max turns: {} | Coins: {}",
+        "Plan: {plan_line} | Daily quota: {quota_line} tokens | Overage tank: {} | Max turns: {} | Coins: {}",
         openmi_core::format_token_count(status.quota_wallet),
         status.effective_max_steps(),
         status.wallet_credit

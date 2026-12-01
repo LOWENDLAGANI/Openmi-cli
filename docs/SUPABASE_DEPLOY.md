@@ -23,7 +23,7 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 15. `20261128000003_fix_admin_set_pass_and_redeem_sync.sql` — admin pass/redeem sync fixes
 16. `20261128000004_wallet_coin_plan_conversion.sql` — wallet Coins → pass conversion and manual payment coin conversion
 17. `20261128000005_cli_sponsors.sql` — CLI sponsor slots
-18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one weighted token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
+18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
 19. `20261130000001_sociabuzz_webhook_auto_grant.sql` — SociaBuzz webhook auto-grant, `payment_intents` (`OM-XXXXXX`), `sociabuzz_webhook_events` audit log, and admin plan-override support
 20. `20261130000002_audit_fixes.sql` — adds `p_allow_wallet` consent guard and non-zero `wallet_delta` logging to `record_token_usage`, allows `wallet-topup` intents, and requires an active intent before auto-granting on email fallback
 
@@ -55,7 +55,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
-Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / `paid_daily_quota` (weighted tokens per UTC day), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (tokens banked per Coin), plus `pass_15_coin_cost` / `pass_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
+Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / `paid_daily_quota` (tokens per UTC day), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (tokens banked per Coin), plus `pass_15_coin_cost` / `pass_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase.
 

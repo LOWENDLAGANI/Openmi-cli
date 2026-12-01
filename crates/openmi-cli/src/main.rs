@@ -182,7 +182,7 @@ enum Commands {
         #[arg(long, value_name = "PLAN")]
         convert: Option<String>,
 
-        /// Convert Wallet Coins into overage token quota (1 Coin = 100k weighted tokens).
+        /// Convert Wallet Coins into overage token quota (1 Coin = 100k tokens).
         #[arg(long, value_name = "COINS")]
         convert_quota: Option<i64>,
     },

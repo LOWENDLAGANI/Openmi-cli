@@ -40,7 +40,7 @@ pub struct ModelInfo {
     pub context_window: u32,
     #[serde(default = "default_credit_cost")]
     pub credit_cost: u32,
-    /// Weighted-token cost multiplier applied to (input + output) tokens per turn.
+    /// Token cost multiplier applied to (input + output) tokens per turn.
     /// `1.0` is the base rate, `0.0` means unmetered (BYOK), higher costs more quota.
     #[serde(default = "default_token_multiplier")]
     pub token_multiplier: f64,
@@ -84,15 +84,15 @@ pub struct CreditStatus {
     pub daily_tokens_used: i64,
     #[serde(default)]
     pub daily_token_limit: Option<i64>,
-    /// Weighted units consumed today: ceil((input + output) * model multiplier).
+    /// Tokens consumed today: ceil((input + output) * model multiplier).
     #[serde(default)]
     pub daily_quota_used: i64,
     #[serde(default)]
     pub daily_quota_limit: Option<i64>,
-    /// Non-expiring overage units, charged after the daily quota is exhausted.
+    /// Non-expiring overage tokens, charged after the daily quota is exhausted.
     #[serde(default)]
     pub quota_wallet: i64,
-    /// Weighted units granted per Coin when converting wallet Coins to quota.
+    /// Tokens granted per Coin when converting wallet Coins to quota.
     #[serde(default)]
     pub coin_quota_units: Option<i64>,
     #[serde(default)]
@@ -162,7 +162,7 @@ impl CreditStatus {
         })
     }
 
-    /// Effective daily weighted-token quota (defaults: 150k Free, 500k Paid, 5M Ultra).
+    /// Effective daily token quota (defaults: 150k Free, 500k Paid, 5M Ultra).
     /// A value of `0` disables the quota gate.
     pub fn effective_daily_quota_limit(&self) -> i64 {
         self.daily_quota_limit.unwrap_or(if self.is_ultra() {
@@ -174,7 +174,7 @@ impl CreditStatus {
         })
     }
 
-    /// Billable weighted units still available today, including overage wallet units.
+    /// Billable tokens still available today, including overage wallet tokens.
     pub fn quota_remaining(&self) -> i64 {
         let limit = self.effective_daily_quota_limit();
         let daily = if limit <= 0 {
@@ -185,7 +185,7 @@ impl CreditStatus {
         daily + self.quota_wallet.max(0)
     }
 
-    /// Weighted units granted per Coin (default 100,000).
+    /// Tokens granted per Coin (default 100,000).
     pub fn effective_coin_quota_units(&self) -> i64 {
         self.coin_quota_units.filter(|&v| v > 0).unwrap_or(100_000)
     }
