@@ -200,65 +200,44 @@
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">Built for the CLI</div>
-          <h2 class="section-title">Everything you need in one fast native binary.</h2>
-          <p class="section-desc">
-            No bloated editor lock-in. Openmi runs directly in your shell with strict workspace safety, instant rollbacks, and flexible billing.
-          </p>
+          <h2 class="section-title">One fast native binary.</h2>
         </div>
 
         <div class="features-grid">
           <article class="feature-card">
             <span class="feature-tag is-pink">TUI + Headless</span>
-            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">Interactive TUI &amp; scriptable CI</a></h3>
-            <p>
-              Work interactively in a crisp <code>ratatui</code> interface with <code>/plan</code>, <code>@path</code> completion, and session resume, or run headlessly with <code>openmi run --json</code>.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/features/tui" style="text-decoration:underline;">Explore Interactive TUI &rarr;</a> &middot; <a href="/features/headless-ci" style="text-decoration:underline;">Headless CI &rarr;</a></p>
+            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">Interactive TUI &amp; CI</a></h3>
+            <p>Crisp <code>ratatui</code> UI or headless <code>openmi run --json</code>.</p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-lime">Checkpoints</span>
             <h3><a href="/features/undo-checkpoints" style="color:inherit;text-decoration:none;">Exact-byte <code>/diff</code> &amp; <code>/undo</code></a></h3>
-            <p>
-              Pre-write snapshots preserve exact bytes including UTF-8 BOM and CRLF endings. Inspect changes inline and roll back any file or run instantly.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/features/undo-checkpoints" style="text-decoration:underline;">Learn how exact-byte undo works &rarr;</a></p>
+            <p>Instant pre-write snapshots. Roll back any file safely.</p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag">PathGuard</span>
-            <h3><a href="/features/headless-ci" style="color:inherit;text-decoration:none;">Workspace sandboxing &amp; modes</a></h3>
-            <p>
-              Cycle between <code>read-only</code>, <code>ask</code>, and <code>trusted</code> modes with <code>Shift+Tab</code>. Symlink and <code>O_NOFOLLOW</code> guards keep edits inside your repo.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/features/headless-ci" style="text-decoration:underline;">Read safety &amp; CI guide &rarr;</a></p>
+            <h3><a href="/features/headless-ci" style="color:inherit;text-decoration:none;">Workspace sandboxing</a></h3>
+            <p>Switch <code>read-only</code>, <code>ask</code>, and <code>trusted</code> modes anytime.</p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag">Cross-Platform</span>
-            <h3><a href="/features/termux" style="color:inherit;text-decoration:none;">Desktop, SSH &amp; Android Termux</a></h3>
-            <p>
-              Ships for Windows, Linux, macOS, and Termux (<code>aarch64</code>) with <code>rustls</code>-only TLS (zero OpenSSL) and SHA-256 verified auto-updates.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/features/termux" style="text-decoration:underline;">Run Openmi on Android Termux &rarr;</a></p>
+            <h3><a href="/features/termux" style="color:inherit;text-decoration:none;">Desktop, SSH &amp; Termux</a></h3>
+            <p>Windows, Linux, macOS, and Android Termux.</p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-pink">Extensible</span>
-            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">MCP servers &amp; project guides</a></h3>
-            <p>
-              Connect stdio MCP tools globally or per-repo in <code>.openmi/mcp.json</code>, and load instructions automatically from <code>OPENMI.md</code>, <code>CLAUDE.md</code>, or <code>AGENTS.md</code>.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/download" style="text-decoration:underline;">Install Openmi CLI &rarr;</a></p>
+            <h3><a href="/features/tui" style="color:inherit;text-decoration:none;">MCP &amp; project guides</a></h3>
+            <p>Stdio MCP tools plus <code>OPENMI.md</code> and <code>AGENTS.md</code>.</p>
           </article>
 
           <article class="feature-card">
             <span class="feature-tag is-lime">Flexible Access</span>
             <h3><a href="/features/byok" style="color:inherit;text-decoration:none;">Managed credits or BYOK</a></h3>
-            <p>
-              Start immediately with a free daily token quota, bank extra tokens when shipping hard, or connect your own provider API keys on <a href="/provider" style="text-decoration:underline;">Providers (BYOK)</a>.
-            </p>
-            <p style="margin-top:10px;font-size:13px;"><a href="/features/byok" style="text-decoration:underline;">BYOK &amp; OpenAI-compatible guide &rarr;</a></p>
+            <p>Free daily quota, Paid Passes, or your own API keys.</p>
           </article>
         </div>
       </div>
@@ -269,14 +248,13 @@
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">Quickstart</div>
-          <h2 class="section-title">From zero to coding in 30 seconds.</h2>
+          <h2 class="section-title">Start in 30 seconds.</h2>
         </div>
 
         <div class="steps-strip">
           <div class="step-card">
             <span class="step-num">01</span>
-            <h3>Install the CLI</h3>
-            <p>Install globally with npm, or use our one-line shell / PowerShell installers.</p>
+            <h3>Install</h3>
             <div class="cmd-box">
               <div class="cmd-text"><span>npm install -g @minetallestmc/openmi</span></div>
               <button type="button" class="copy-btn" data-copy="npm install -g @minetallestmc/openmi" aria-label="Copy install command">
@@ -287,8 +265,7 @@
 
           <div class="step-card">
             <span class="step-num">02</span>
-            <h3>Pair your terminal</h3>
-            <p>Device-code login works locally, over SSH, and inside Termux with zero API key setup.</p>
+            <h3>Login</h3>
             <div class="cmd-box">
               <div class="cmd-text"><span>openmi login</span></div>
               <button type="button" class="copy-btn" data-copy="openmi login" aria-label="Copy login command">
@@ -299,8 +276,7 @@
 
           <div class="step-card">
             <span class="step-num">03</span>
-            <h3>Launch in your repo</h3>
-            <p>Open any project directory and start prompting. Resume anytime with <code>--resume</code>.</p>
+            <h3>Run</h3>
             <div class="cmd-box">
               <div class="cmd-text"><span>openmi</span></div>
               <button type="button" class="copy-btn" data-copy="openmi" aria-label="Copy run command">
@@ -317,10 +293,8 @@
       <div class="container">
         <div class="callout-band">
           <div class="callout-copy">
-            <h2>Start free. Scale with token top-ups or BYOK.</h2>
-            <p>
-              Every account includes daily credits that reset at 00:00 UTC. Track usage, activate passes, or plug in your own API keys from the Openmi Console.
-            </p>
+            <h2>Start free. Scale anytime.</h2>
+            <p>Daily quota resets 00:00 UTC. Upgrade or bring your own keys.</p>
           </div>
           <div class="callout-actions">
             <a href="/download" class="btn btn-hero">Download CLI</a>
@@ -335,13 +309,11 @@
       <div class="container">
         <div class="callout-band">
           <div class="callout-copy">
-            <h2>Reach developers right inside their terminal.</h2>
-            <p>
-              Sponsor Openmi CLI to showcase your developer tool, API, or SaaS in the CLI welcome screen and thinking strip with live terminal previews.
-            </p>
+            <h2>Sponsor Openmi CLI.</h2>
+            <p>Put your developer tool directly inside the terminal.</p>
           </div>
           <div class="callout-actions">
-            <a href="/advertise" class="btn btn-primary" style="padding:14px 20px;">Advertise with Openmi</a>
+            <a href="/advertise" class="btn btn-primary" style="padding:14px 20px;">Advertise</a>
           </div>
         </div>
       </div>

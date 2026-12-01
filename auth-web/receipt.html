@@ -316,23 +316,21 @@
     </div>
 
     <div>
-      <h1 style="margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:-0.025em;color:var(--ink);">Proof of Payment</h1>
-      <p class="muted" style="margin:0;font-size:13.5px;">Already paid on Sociabuzz? Upload your receipt here if your pass didn't activate automatically. <a href="/pay" style="color:var(--pink-ink);text-decoration:underline;">View plans →</a></p>
+      <h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.025em;color:var(--ink);">Proof of Payment</h1>
     </div>
 
     <div id="status-msg" class="status-msg hidden" role="alert"></div>
 
     <div id="paused-banner" class="status-msg hidden">
-      Checkout and receipt uploads are temporarily paused by the operator.
+      Checkout and receipt uploads are temporarily paused.
     </div>
 
     <!-- Signed-out prompt -->
     <section id="signed-out-view" class="pay-card signed-out-banner hidden">
       <div>
-        <h2>Sign in to upload your receipt</h2>
-        <p class="muted" style="margin:4px 0 0;">Log in with your Openmi account to submit Sociabuzz proof of payment and track pass activation.</p>
+        <h2>Sign in to upload a receipt</h2>
       </div>
-      <a href="/login?next=/receipt" class="btn btn-primary">Sign in to Openmi →</a>
+      <a href="/login?next=/receipt" class="btn btn-primary">Sign in →</a>
     </section>
 
     <!-- Signed-in balance + receipt submission + history -->
