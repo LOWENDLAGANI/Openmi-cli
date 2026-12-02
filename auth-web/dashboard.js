@@ -152,85 +152,88 @@ function renderCredits(c) {
   const paidNote = isPaid && activeUntil
     ? `${isUltra ? "Ultra" : "Pass"} until ${fmtDate(activeUntil)}`
     : hasPaid && quotaWallet > 0
-      ? `PAYG (${fmtTokens(quotaWallet)} units · never expires)`
-      : `Free starter · ${fmtTokens(quotaWallet)} units left`;
+      ? "PAYG · never expires"
+      : quotaWallet > 0
+        ? "One-time free starter"
+        : "Starter quota finished";
   $("sidebar-paid-until").textContent = paidNote;
 
-  // Quota wallet & overage debt info
+  // Compact PAYG status (no raw token/unit counts)
   $("metric-quota-wallet").textContent = debtUnits > 0
-    ? `-${fmtTokens(debtUnits)} debt`
+    ? "Overdue"
     : quotaWallet > 0
-      ? `${fmtTokens(quotaWallet)} units`
-      : "0 units";
+      ? "Active"
+      : "Empty";
   $("metric-reset-countdown").textContent = debtUnits > 0
-    ? `Overage debt (${fmtTokens(debtUnits)} units) — top up to settle`
+    ? "Overage balance pending — top up or buy a pass to settle"
     : isPaid
-      ? "Never-expiring PAYG wallet · covers pass overages automatically"
+      ? "Never-expiring PAYG backup · covers overages automatically"
       : hasPaid
-        ? "Never-expiring PAYG wallet (250k units / RM 1) · all models unlocked"
-        : "One-time 1M free starter grant · free models only (no daily reset)";
+        ? "Never-expiring PAYG · all models unlocked"
+        : "One-time free starter · free models only";
 
-  // Active Pass Bundle or Unified Starter / PAYG Wallet
+  // Quota Remaining — percentage only (no raw unit counts)
   if (isPaid && passTotal > 0) {
-    const poolLimit = Math.max(0, passTotal);
+    const poolLimit = Math.max(1, passTotal);
     const poolRemaining = Math.max(0, passRemaining);
     const remainingPct = Math.max(0, Math.min(100, Math.round((poolRemaining / poolLimit) * 100)));
-    $("metric-daily-tokens").textContent = `${fmtTokens(poolRemaining)} / ${fmtTokens(poolLimit)}`;
-    $("metric-token-pct").textContent = `${remainingPct}%`;
+    $("metric-daily-tokens").textContent = `${remainingPct}%`;
+    $("metric-token-pct").textContent = quotaWallet > 0 ? "PAYG" : "Pass";
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${remainingPct}%`;
     tokBar.className = `progress-fill${remainingPct === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
       poolRemaining === 0
         ? quotaWallet > 0
-          ? "Pass bundle used — drawing seamlessly from PAYG wallet"
-          : "Pass bundle exhausted — top up PAYG (RM 5 = 1.25M units) or renew pass"
+          ? "Pass bundle used — drawing seamlessly from PAYG"
+          : "Pass bundle exhausted — top up PAYG or renew pass"
         : `Pass bundle remaining · valid until ${fmtDate(activeUntil)}`;
   } else if (!hasPaid) {
     const cap = Math.max(1, starterQuota);
     const rem = Math.max(0, quotaWallet);
     const remainingPct = Math.max(0, Math.min(100, Math.round((rem / cap) * 100)));
-    $("metric-daily-tokens").textContent = `${fmtTokens(rem)} / ${fmtTokens(cap)}`;
-    $("metric-token-pct").textContent = `${remainingPct}%`;
+    $("metric-daily-tokens").textContent = `${remainingPct}%`;
+    $("metric-token-pct").textContent = rem > 0 ? "Starter" : "Empty";
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${remainingPct}%`;
     tokBar.className = `progress-fill${rem === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
       rem === 0
-        ? "One-time free starter quota finished — top up PAYG (RM 5 = 1.25M units) or grab a pass"
-        : "One-time free starter quota remaining · free models only (no daily reset)";
+        ? "One-time free starter finished — top up PAYG or grab a pass"
+        : "One-time free starter · free models only (no daily reset)";
   } else {
-    $("metric-daily-tokens").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} PAYG` : "0 units";
-    $("metric-token-pct").textContent = quotaWallet > 0 ? "PAYG" : "0%";
+    const hasBalance = quotaWallet > 0;
+    $("metric-daily-tokens").textContent = hasBalance ? "100%" : "0%";
+    $("metric-token-pct").textContent = hasBalance ? "PAYG" : "Empty";
     const tokBar = $("bar-daily-tokens");
-    tokBar.style.width = quotaWallet > 0 ? "100%" : "0%";
-    tokBar.className = `progress-fill${quotaWallet === 0 ? " is-danger" : ""}`;
+    tokBar.style.width = hasBalance ? "100%" : "0%";
+    tokBar.className = `progress-fill${!hasBalance ? " is-danger" : ""}`;
     $("metric-token-sub").textContent =
-      quotaWallet > 0
-        ? "PAYG mode — billed directly from your never-expiring wallet"
-        : "PAYG wallet empty — top up RM 5 (1.25M units) or grab a pass";
+      hasBalance
+        ? "PAYG active — billed directly from your never-expiring balance"
+        : "PAYG balance empty — top up or grab a pass to continue";
   }
 
-  // Wallet & turns
+  // Max turns & Rewards summary
   $("metric-max-steps").textContent = `${maxSteps} turns`;
   if ($("metric-pass-duration")) {
-    $("metric-pass-duration").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} units` : "0 units";
+    $("metric-pass-duration").textContent = "Per prompt";
   }
-  $("metric-wallet-line").textContent = `Promo Coins: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (1 Coin = ${fmtTokens(coinUnits)} units) · ${paidNote}`;
+  $("metric-wallet-line").textContent = `Rewards: ${wallet} · ${paidNote}`;
 
-  // Wallet Coin -> Paid Plan conversion panel
+  // Rewards -> Pass conversion panel
   const cost15 = Number(c.pass_15_coin_cost ?? 15);
   const cost30 = Number(c.pass_30_coin_cost ?? 29);
   const costUltra = Number(c.ultra_30_coin_cost ?? 89);
   const walletBadge = $("convert-wallet-badge");
-  if (walletBadge) walletBadge.textContent = `${wallet} ${wallet === 1 ? "Coin" : "Coins"}`;
+  if (walletBadge) walletBadge.textContent = `${wallet} ${wallet === 1 ? "Reward" : "Rewards"}`;
 
   const updateConvertCard = (suffix, cost) => {
     const costEl = $(`convert-cost-${suffix}`);
     const barEl = $(`convert-bar-${suffix}`);
     const btnEl = $(`btn-convert-${suffix}`);
     const topupEl = $(`link-topup-${suffix}`);
-    if (costEl) costEl.textContent = `${cost} Coins`;
+    if (costEl) costEl.textContent = `${cost} Rewards`;
     const pct = cost > 0 ? Math.min(100, Math.round((wallet / cost) * 100)) : 100;
     if (barEl) barEl.style.width = `${pct}%`;
     const shortBy = Math.max(0, cost - wallet);
@@ -251,12 +254,15 @@ function renderCredits(c) {
   if (desc) {
     if (debtUnits > 0) {
       desc.textContent =
-        `You have ${fmtTokens(debtUnits)} units of overage debt from your last turn. Your next top-up or pass purchase settles it automatically.`;
-    } else if (quotaWallet > 0) {
+        "You have a pending overage balance from your last turn. Your next top-up or pass purchase settles it automatically.";
+    } else if (hasPaid && quotaWallet > 0) {
       desc.textContent =
-        `You have ${fmtTokens(quotaWallet)} never-expiring PAYG units. They cover pass overages and unlock all paid models automatically.`;
+        "Your PAYG balance is active, never expires, covers pass overages automatically, and unlocks all paid models.";
+    } else if (!hasPaid && quotaWallet > 0) {
+      desc.textContent =
+        "You're using your one-time free starter quota (free models only). Top up PAYG or grab a pass anytime to unlock all models.";
     } else {
-      desc.textContent = "Top up RM 1+ on /pay to get 250,000 never-expiring PAYG units per RM 1 immediately (no manual conversion needed).";
+      desc.textContent = "Top up on /pay for a never-expiring PAYG balance or activate a Paid / Ultra pass.";
     }
   }
 
@@ -266,7 +272,7 @@ function renderCredits(c) {
 function renderModels() {
   const tbody = $("models-tbody");
   const q = ($("model-search").value || "").trim().toLowerCase();
-  const isPaid = Boolean(currentCredits?.is_paid) || Number(currentCredits?.quota_wallet ?? 0) > 0;
+  const isPaid = Boolean(currentCredits?.is_paid) || (Boolean(currentCredits?.has_paid) && Number(currentCredits?.quota_wallet ?? 0) > 0);
   const aiOnline = currentCredits ? currentCredits.ai_enabled !== false : true;
   const activeModel = null;
 
@@ -315,7 +321,7 @@ function renderModels() {
 function renderLedger(rows) {
   const tbody = $("ledger-tbody");
   if (!Array.isArray(rows) || rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No credit activity recorded yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>`;
     return;
   }
 
@@ -323,12 +329,12 @@ function renderLedger(rows) {
     hour_charge: { label: "Hour Pass", cls: "badge-free" },
     hour_refund: { label: "Refund", cls: "badge-paid" },
     topup: { label: "Pass Top-up", cls: "badge-paid" },
-    admin_grant: { label: "Credit Grant", cls: "badge-paid" },
+    admin_grant: { label: "Reward Grant", cls: "badge-paid" },
     admin_pass: { label: "Pass Update", cls: "badge-paid" },
-    redeem_code: { label: "Coin Code", cls: "badge-paid" },
+    redeem_code: { label: "Promo Code", cls: "badge-paid" },
     referral_bonus: { label: "Invite Bonus", cls: "badge-paid" },
     coin_convert: { label: "Plan Convert", cls: "badge-paid" },
-    payment_convert: { label: "Payment -> Coins", cls: "badge-paid" },
+    payment_convert: { label: "Payment -> Rewards", cls: "badge-paid" },
     token_charge: { label: "Turn Charge", cls: "badge-free" },
     quota_topup: { label: "PAYG Top-Up", cls: "badge-paid" },
     starter_bonus: { label: "Starter Bonus", cls: "badge-paid" },
@@ -414,10 +420,10 @@ function renderReferrals(r) {
   const stats = r.stats || {};
 
   $("referral-code-text").textContent = currentReferralCode || "—";
-  $("referral-earned-badge").textContent = `${stats.coins_earned ?? 0} Coins earned`;
+  $("referral-earned-badge").textContent = `${stats.coins_earned ?? 0} Rewards earned`;
   $("referral-rule-desc").textContent = r.referral_enabled === false
     ? "The referral program is currently paused."
-    : `Share your link or code. You earn +${inviterCoins} Coins and your friend earns +${inviteeCoins} Coins once they upgrade to a Paid pass for the first time.`;
+    : `Share your link or code. You earn +${inviterCoins} Rewards and your friend earns +${inviteeCoins} Rewards once they upgrade to a Paid pass for the first time.`;
   $("ref-stat-total").textContent = String(stats.total_invited ?? 0);
   $("ref-stat-pending").textContent = String(stats.pending_count ?? 0);
   $("ref-stat-rewarded").textContent = String(stats.rewarded_count ?? 0);
@@ -428,9 +434,9 @@ function renderReferrals(r) {
     applyForm.classList.add("hidden");
     statusEl.classList.remove("hidden");
     if (r.referred_by.status === "rewarded") {
-      statusEl.textContent = `Referred via ${r.referred_by.code} · +${r.referred_by.invitee_coins_granted} Coins welcome bonus granted!`;
+      statusEl.textContent = `Referred via ${r.referred_by.code} · +${r.referred_by.invitee_coins_granted} Rewards welcome bonus granted!`;
     } else {
-      statusEl.textContent = `Referred via ${r.referred_by.code} · Pending: upgrade to a Paid pass once to unlock +${inviteeCoins} Coins for you and +${inviterCoins} Coins for your inviter.`;
+      statusEl.textContent = `Referred via ${r.referred_by.code} · Pending: upgrade to a Paid pass once to unlock +${inviteeCoins} Rewards for you and +${inviterCoins} Rewards for your inviter.`;
     }
   } else if (r.referral_enabled !== false && !currentCredits?.is_paid) {
     statusEl.classList.add("hidden");
@@ -525,7 +531,7 @@ document.querySelectorAll("[data-convert-plan]").forEach((btn) => {
     if (statusEl) {
       statusEl.style.display = "block";
       statusEl.style.color = "var(--ink-secondary)";
-      statusEl.textContent = "Converting wallet coins into your paid pass…";
+      statusEl.textContent = "Converting Rewards into your pass…";
     }
     try {
       const resp = await fetch(CREDITS_ENDPOINT, {
@@ -543,13 +549,13 @@ document.querySelectorAll("[data-convert-plan]").forEach((btn) => {
       }
       if (statusEl) {
         statusEl.style.color = "var(--ok)";
-        statusEl.textContent = `Success! Converted ${data.coins_spent} coins into +${data.days_added} paid days.`;
+        statusEl.textContent = `Success! Converted ${data.coins_spent} Rewards into +${data.days_added} pass days.`;
       }
       await loadDashboard();
     } catch (err) {
       if (statusEl) {
         statusEl.style.color = "var(--danger)";
-        statusEl.textContent = err.message || "Could not convert coins.";
+        statusEl.textContent = err.message || "Could not convert Rewards.";
       }
     } finally {
       btn.textContent = origText;
@@ -586,7 +592,7 @@ $("redeem-form")?.addEventListener("submit", async (e) => {
       throw new Error(data.message || data.error || `HTTP ${resp.status}`);
     }
     const parts = [];
-    if (data.coins_granted > 0) parts.push(`+${data.coins_granted} Coins`);
+    if (data.coins_granted > 0) parts.push(`+${data.coins_granted} Rewards`);
     if (data.bonus_pass_days > 0) parts.push(`+${data.bonus_pass_days}d Paid Pass`);
     statusEl.style.color = "var(--ok)";
     statusEl.textContent = `Redeemed ${data.code}: ${parts.join(" & ")} added to your account!`;

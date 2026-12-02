@@ -95,7 +95,7 @@
       <section id="signed-out-section" class="signed-out-card hidden">
         <div>
           <h2>Sign in to view your usage &amp; quotas</h2>
-          <p>Check your quota balance, PAYG wallet, Wallet Coins, and credit ledger.</p>
+          <p>Check your quota remaining, PAYG status, Rewards balance, and recent activity.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a href="/login?next=/dashboard" class="btn btn-primary">Sign in to Console</a>
@@ -112,32 +112,32 @@
             </div>
             <div class="metric-value mono" id="metric-daily-tokens">—</div>
             <div class="progress-track"><div class="progress-fill" id="bar-daily-tokens" style="width:0%"></div></div>
-            <div class="metric-sub" id="metric-token-sub">One-time 1M free starter grant</div>
+            <div class="metric-sub" id="metric-token-sub">One-time free starter</div>
           </article>
 
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Quota Wallet</span>
-              <span class="metric-label mono" id="metric-token-pct">100%</span>
+              <span class="metric-label">PAYG Status</span>
+              <span class="metric-label mono" id="metric-token-pct">—</span>
             </div>
             <div class="metric-value mono" id="metric-quota-wallet">—</div>
-            <div class="metric-sub" id="metric-reset-countdown">Never-expiring PAYG &amp; starter balance</div>
+            <div class="metric-sub" id="metric-reset-countdown">Never-expiring balance</div>
           </article>
 
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Coins Wallet &amp; Max Turns</span>
-              <span class="metric-label" id="metric-pass-duration">Free switching</span>
+              <span class="metric-label">Max Turns</span>
+              <span class="metric-label" id="metric-pass-duration">Per prompt</span>
             </div>
             <div class="metric-value mono" id="metric-max-steps">—</div>
-            <div class="metric-sub" id="metric-wallet-line">Wallet: 0 Coins (no expiry)</div>
+            <div class="metric-sub" id="metric-wallet-line">Rewards: 0</div>
           </article>
         </div>
 
         <div class="pass-strip" id="active-pass-strip">
           <div class="pass-strip-left">
             <div class="pass-strip-title">
-              <span>PAYG Quota Wallet</span>
+              <span>PAYG Balance</span>
             </div>
             <div class="pass-strip-sub" id="pass-status-desc">Automatically covers turns when no active pass bundle remains.</div>
           </div>
@@ -147,9 +147,9 @@
         <form class="pass-strip" id="redeem-form" style="border-color:var(--border-strong);" autocomplete="off">
           <div class="pass-strip-left">
             <div class="pass-strip-title">
-              <span>Redeem Coin Code</span>
+              <span>Redeem Promo Code</span>
             </div>
-            <div class="pass-strip-sub" id="redeem-status-msg">Have a promo or giveaway code? Enter it to claim Wallet Coins.</div>
+            <div class="pass-strip-sub" id="redeem-status-msg">Have a promo or giveaway code? Enter it to claim Rewards.</div>
           </div>
           <div class="redeem-controls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <input type="text" id="redeem-code-input" class="search-input mono" style="min-width:190px;text-transform:uppercase;" maxlength="64" placeholder="OPENMI-XXXX-XXXX" required />
@@ -158,19 +158,19 @@
           <div id="turnstile-redeem" style="width:100%;margin-top:8px;"></div>
         </form>
 
-        <!-- Convert Wallet Coins to Paid Plan -->
+        <!-- Convert Rewards to Pass -->
         <section class="panel" id="coin-convert-panel" aria-labelledby="coin-convert-heading">
           <div class="panel-head">
             <div>
-              <h2 id="coin-convert-heading">Convert Wallet Coins to Paid Plan</h2>
+              <h2 id="coin-convert-heading">Convert Rewards to Pass</h2>
             </div>
-            <span class="badge badge-paid" id="convert-wallet-badge">0 Coins</span>
+            <span class="badge badge-paid" id="convert-wallet-badge">0 Rewards</span>
           </div>
           <div style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
             <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>15-Day Paid Pass (2.5M units)</strong>
-                <span class="badge badge-free mono" id="convert-cost-15">15 Coins</span>
+                <strong>15-Day Paid Pass</strong>
+                <span class="badge badge-free mono" id="convert-cost-15">15 Rewards</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-15" style="width:0%"></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
@@ -180,8 +180,8 @@
             </div>
             <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>30-Day Paid Pass (5M units)</strong>
-                <span class="badge badge-free mono" id="convert-cost-30">29 Coins</span>
+                <strong>30-Day Paid Pass</strong>
+                <span class="badge badge-free mono" id="convert-cost-30">29 Rewards</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-30" style="width:0%"></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
@@ -191,8 +191,8 @@
             </div>
             <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>Ultra 30-Day Pass (15M units)</strong>
-                <span class="badge badge-free mono" id="convert-cost-ultra">89 Coins</span>
+                <strong>Ultra 30-Day Pass</strong>
+                <span class="badge badge-free mono" id="convert-cost-ultra">89 Rewards</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-ultra" style="width:0%"></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
@@ -204,14 +204,14 @@
           <div id="convert-status-msg" class="metric-sub" style="padding:0 20px 14px;display:none;"></div>
         </section>
 
-        <!-- Invite & Earn Coins (Referral Commission) -->
+        <!-- Invite & Earn Rewards (Referral Commission) -->
         <section class="panel" id="referral-panel" aria-labelledby="referral-heading">
           <div class="panel-head">
             <div>
-              <h2 id="referral-heading">Invite Friends &amp; Earn Coins</h2>
-              <p class="panel-desc" id="referral-rule-desc">Share your link or code. Both you and your friend earn +3 Coins once they upgrade to a Paid pass for the first time.</p>
+              <h2 id="referral-heading">Invite Friends &amp; Earn Rewards</h2>
+              <p class="panel-desc" id="referral-rule-desc">Share your link or code. Both you and your friend earn +3 Rewards once they upgrade to a Paid pass for the first time.</p>
             </div>
-            <span class="badge badge-paid" id="referral-earned-badge">0 Coins earned</span>
+            <span class="badge badge-paid" id="referral-earned-badge">0 Rewards earned</span>
           </div>
           <div style="padding:16px 20px;display:flex;flex-direction:column;gap:14px;">
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
@@ -290,8 +290,8 @@
               <tr>
                 <th>Time</th>
                 <th>Event</th>
-                <th>Units Δ</th>
-                <th>Coins Δ</th>
+                <th>Quota Δ</th>
+                <th>Rewards Δ</th>
                 <th>Details</th>
               </tr>
             </thead>
@@ -306,7 +306,7 @@
     <script src="/ads.js" defer></script>
   </div>
 
-  <script type="module" src="/dashboard.js"></script>
+  <script type="module" src="/dashboard.js?v=20261202b"></script>
   <script src="/nav.js"></script>
 </body>
 </html>
