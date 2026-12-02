@@ -512,17 +512,25 @@ function renderUsers() {
     const walletVal = u.wallet_credit ?? 0;
     const tierBadge = u.banned
       ? `<span class="badge badge-banned">Banned</span>`
-      : u.is_paid
-        ? `<span class="badge badge-active">PAID</span>`
-        : `<span class="badge badge-zero">FREE</span>`;
-    const passInfo = u.is_paid && u.paid_until ? `Until ${fmtShortDate(u.paid_until)}` : "No active pass";
+      : u.is_ultra
+        ? `<span class="badge badge-active" style="background:rgba(168,85,247,0.18);color:#c084fc;border-color:rgba(168,85,247,0.4);">ULTRA</span>`
+        : u.is_paid
+          ? `<span class="badge badge-active">PAID</span>`
+          : `<span class="badge badge-zero">FREE</span>`;
+    const activeUntil = u.is_ultra ? (u.ultra_until || u.paid_until) : u.paid_until;
+    const passInfo = u.is_paid && activeUntil
+      ? `${u.is_ultra ? "Ultra" : "Paid"} until ${fmtShortDate(activeUntil)}`
+      : "No active pass";
     const activeModelInfo = u.active_model
       ? `<div class="mono">${escapeHtml(u.active_model)}</div><div class="hint">${fmtMinsLeft(u.pass_expires_at)}</div>`
       : `<span class="hint">—</span>`;
     const quotaWallet = Number(u.quota_wallet ?? 0);
+    const passRem = Number(u.pass_quota_remaining ?? 0);
+    const passTot = Number(u.pass_quota_total ?? 0);
     const totalTokens = Number(u.total_tokens_used || 0);
     const fmtTok = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n));
-    const walletInfo = `Wallet: ${fmtTok(quotaWallet)} u`;
+    const bundleInfo = u.is_paid && passTot > 0 ? `Pass: ${fmtTok(passRem)}/${fmtTok(passTot)} · ` : "";
+    const walletInfo = `${bundleInfo}Wallet: ${fmtTok(quotaWallet)} u`;
     const totalTokenInfo = `${fmtTok(totalTokens)} lifetime`;
 
     const tr = document.createElement("tr");
@@ -534,10 +542,11 @@ function renderUsers() {
       <td>
         <div>${tierBadge}</div>
         <div class="hint">${escapeHtml(passInfo)}</div>
-        <div class="row-actions" style="margin-top:4px;">
-          <button type="button" class="btn btn-sm btn-ghost" data-pass-days="15">+15d</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-pass-days="30">+30d</button>
-          ${u.is_paid ? `<button type="button" class="btn btn-sm btn-danger-ghost" data-pass-days="0">Revoke</button>` : ""}
+        <div class="row-actions" style="margin-top:4px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-ghost" data-pass-days="15" data-pass-tier="paid">+15d</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-pass-days="30" data-pass-tier="paid">+30d</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-pass-days="30" data-pass-tier="ultra" style="color:#c084fc;border-color:rgba(168,85,247,0.35);">+30d Ultra</button>
+          ${u.is_paid ? `<button type="button" class="btn btn-sm btn-danger-ghost" data-pass-days="0" data-pass-tier="paid">Revoke</button>` : ""}
         </div>
         <div class="row-actions" style="margin-top:6px;gap:4px;flex-wrap:wrap;">
           <input type="number" min="1" step="1" value="7" class="input mono" data-custom-pass-val style="width:58px;height:28px;padding:0 6px;font-size:12px;" title="Custom duration" />
@@ -546,6 +555,10 @@ function renderUsers() {
             <option value="days" selected>days</option>
             <option value="weeks">wks</option>
             <option value="months">mos</option>
+          </select>
+          <select class="input" data-custom-pass-tier style="height:28px;padding:0 6px;font-size:12px;width:auto;" title="Pass tier">
+            <option value="paid" selected>Paid</option>
+            <option value="ultra">Ultra</option>
           </select>
           <select class="input" data-custom-pass-mode style="height:28px;padding:0 6px;font-size:12px;width:auto;" title="Add to existing pass or set from now">
             <option value="add" selected>Add</option>
@@ -586,16 +599,18 @@ function renderUsers() {
     tr.querySelectorAll("[data-pass-days]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const days = Number(btn.dataset.passDays);
+        const tier = btn.dataset.passTier === "ultra" ? "ultra" : "paid";
+        const tierLabel = tier === "ultra" ? "Ultra" : "Paid";
         btn.disabled = true;
         try {
           const res = await api("/api/users", {
             method: "POST",
-            body: JSON.stringify({ action: "set_pass", user_id: u.id, days }),
+            body: JSON.stringify({ action: "set_pass", user_id: u.id, days, tier }),
           });
           if (days > 0 && res?.email && !res.email.ok) {
-            showToast(`Granted +${days}d pass to ${u.email}, but email not sent: ${res.email.error || "unknown error"}`, true);
+            showToast(`Granted +${days}d ${tierLabel} pass to ${u.email}, but email not sent: ${res.email.error || "unknown error"}`, true);
           } else {
-            showToast(days > 0 ? `Granted +${days}d pass to ${u.email}` : `Revoked pass for ${u.email}`);
+            showToast(days > 0 ? `Granted +${days}d ${tierLabel} pass to ${u.email}` : `Revoked pass for ${u.email}`);
           }
           await loadAll();
         } catch (err) {
@@ -609,6 +624,8 @@ function renderUsers() {
     customApplyBtn.addEventListener("click", async () => {
       const val = Number(tr.querySelector("[data-custom-pass-val]").value);
       const unit = tr.querySelector("[data-custom-pass-unit]").value;
+      const tier = tr.querySelector("[data-custom-pass-tier]").value === "ultra" ? "ultra" : "paid";
+      const tierLabel = tier === "ultra" ? "Ultra" : "Paid";
       const mode = tr.querySelector("[data-custom-pass-mode]").value;
       if (!Number.isFinite(val) || val <= 0) {
         showToast("Enter a positive duration.", true);
@@ -623,13 +640,14 @@ function renderUsers() {
             user_id: u.id,
             duration_value: val,
             duration_unit: unit,
+            tier,
             mode,
           }),
         });
         if (res?.email && !res.email.ok) {
-          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} pass, but email not sent: ${res.email.error || "unknown error"}`, true);
+          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} ${tierLabel} pass, but email not sent: ${res.email.error || "unknown error"}`, true);
         } else {
-          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} Paid pass to ${u.email}`);
+          showToast(`Granted ${mode === "add" ? "+" : ""}${val} ${unit} ${tierLabel} pass to ${u.email}`);
         }
         await loadAll();
       } catch (err) {

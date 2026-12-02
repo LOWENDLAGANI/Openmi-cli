@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       const [rawUsers, creditRows] = await Promise.all([
         fetchAllAuthUsers(),
         supabaseFetch(
-          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,daily_tokens_used,daily_quota_used,quota_wallet,total_tokens_used,paid_until,has_paid,active_model,pass_expires_at,updated_at",
+          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,daily_tokens_used,daily_quota_used,pass_quota_remaining,pass_quota_total,quota_wallet,total_tokens_used,paid_until,ultra_until,has_paid,active_model,pass_expires_at,updated_at",
         ),
       ]);
 
@@ -42,7 +42,9 @@ export default async function handler(req, res) {
       const users = rawUsers.map((u) => {
         const c = creditMap.get(u.id);
         const paidUntil = c?.paid_until || null;
-        const isPaid = Boolean(paidUntil && Date.parse(paidUntil) > nowMs);
+        const ultraUntil = c?.ultra_until || null;
+        const isUltra = Boolean(ultraUntil && Date.parse(ultraUntil) > nowMs);
+        const isPaid = isUltra || Boolean(paidUntil && Date.parse(paidUntil) > nowMs);
         const passActive = Boolean(c?.active_model && c?.pass_expires_at && Date.parse(c.pass_expires_at) > nowMs);
         return {
           id: u.id,
@@ -50,14 +52,18 @@ export default async function handler(req, res) {
           created_at: u.created_at || null,
           last_sign_in_at: u.last_sign_in_at || null,
           banned: isCurrentlyBanned(u),
-          plan: isPaid ? "paid" : "free",
+          plan: isUltra ? "ultra" : isPaid ? "paid" : "free",
+          is_ultra: isUltra,
           is_paid: isPaid,
           has_paid: Boolean(c?.has_paid),
           paid_until: paidUntil,
+          ultra_until: ultraUntil,
           balance: c ? Number(c.balance) : null,
           wallet_credit: c ? Number(c.wallet_credit || 0) : 0,
           daily_tokens_used: c ? Number(c.daily_tokens_used || 0) : 0,
           daily_quota_used: c ? Number(c.daily_quota_used || 0) : 0,
+          pass_quota_remaining: c ? Number(c.pass_quota_remaining || 0) : 0,
+          pass_quota_total: c ? Number(c.pass_quota_total || 0) : 0,
           quota_wallet: c ? Number(c.quota_wallet || 0) : 0,
           total_tokens_used: c ? Number(c.total_tokens_used || 0) : 0,
           active_model: passActive ? c.active_model : null,
@@ -91,22 +97,29 @@ export default async function handler(req, res) {
         const newId = created?.id;
         if (newId) {
           const balance = Math.max(0, Math.floor(Number(body.balance) || 6));
-          const plan = String(body.plan || "free").trim() === "paid" ? "paid" : "free";
+          const rawPlan = String(body.plan || "free").trim().toLowerCase();
+          const plan = rawPlan === "ultra" ? "ultra" : rawPlan === "paid" ? "paid" : "free";
           await supabaseFetch("/rest/v1/user_credits?on_conflict=user_id", {
             method: "POST",
             headers: { Prefer: "resolution=merge-duplicates" },
             body: JSON.stringify({
               user_id: newId,
-              plan,
+              plan: "free",
               balance,
               wallet_credit: 0,
               updated_at: new Date().toISOString(),
             }),
           });
-          if (plan === "paid") {
+          if (plan === "paid" || plan === "ultra") {
             await supabaseFetch("/rest/v1/rpc/admin_set_pass", {
               method: "POST",
-              body: JSON.stringify({ p_user_id: newId, p_days: 30, p_note: "Created as Paid", p_actor: "admin-panel" }),
+              body: JSON.stringify({
+                p_user_id: newId,
+                p_days: 30,
+                p_note: plan === "ultra" ? "Created as Ultra" : "Created as Paid",
+                p_actor: "admin-panel",
+                p_tier: plan,
+              }),
             });
           }
         }
@@ -165,6 +178,8 @@ export default async function handler(req, res) {
       }
 
       if (body.action === "set_pass") {
+        const tier = String(body.tier || "paid").trim().toLowerCase() === "ultra" ? "ultra" : "paid";
+        const tierLabel = tier === "ultra" ? "Ultra" : "Paid";
         const unit = String(body.duration_unit || "days").trim().toLowerCase();
         const mode = String(body.mode || "add").trim().toLowerCase();
         const hasCustom = body.duration_value !== undefined || body.paid_until !== undefined || unit !== "days" || mode === "set";
@@ -178,18 +193,19 @@ export default async function handler(req, res) {
               p_days: days,
               p_note: String(body.note || "").trim(),
               p_actor: "admin-panel",
+              p_tier: tier,
             }),
           });
           let emailResult = null;
           if (days > 0) {
             emailResult = await notifyPlanGranted({
               userId,
-              paidUntil: result?.paid_until || null,
-              label: `+${days} days`,
+              paidUntil: (tier === "ultra" ? result?.ultra_until : result?.paid_until) || result?.paid_until || null,
+              label: `+${days} days (${tierLabel})`,
             });
             await notifySettledReferralCoins(userId);
           }
-          return sendJson(res, 200, { ok: true, user_credits: result, email: emailResult });
+          return sendJson(res, 200, { ok: true, tier, user_credits: result, email: emailResult });
         }
 
         // Custom duration (hours, days, weeks, months) or exact paid_until timestamp
@@ -203,18 +219,20 @@ export default async function handler(req, res) {
               p_days: 0,
               p_note: String(body.note || "Pass revoked by admin").trim(),
               p_actor: "admin-panel",
+              p_tier: tier,
             }),
           });
           return sendJson(res, 200, { ok: true, user_credits: result });
         }
 
-        // Fetch current user_credits row to stack on active paid_until when mode === "add"
+        // Fetch current user_credits row to stack on active window when mode === "add"
         const existingRows = await supabaseFetch(
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(userId)}&select=balance,wallet_credit,paid_until`,
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(userId)}&select=balance,wallet_credit,paid_until,ultra_until`,
         );
         const existing = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
         const nowMs = Date.now();
-        const currentUntilMs = existing?.paid_until ? Date.parse(existing.paid_until) : 0;
+        const existingUntilStr = tier === "ultra" ? existing?.ultra_until : existing?.paid_until;
+        const currentUntilMs = existingUntilStr ? Date.parse(existingUntilStr) : 0;
         const baseMs = mode === "add" && Number.isFinite(currentUntilMs) && currentUntilMs > nowMs ? currentUntilMs : nowMs;
 
         let targetIso;
@@ -242,17 +260,18 @@ export default async function handler(req, res) {
             p_user_id: userId,
             p_days: 0,
             p_paid_until: targetIso,
-            p_note: String(body.note || `Admin granted Paid pass (${label})`).trim(),
+            p_note: String(body.note || `Admin granted ${tierLabel} pass (${label})`).trim(),
             p_actor: "admin-panel",
+            p_tier: tier,
           }),
         });
         const emailResult = await notifyPlanGranted({
           userId,
           paidUntil: targetIso,
-          label,
+          label: `${label} (${tierLabel})`,
         });
         await notifySettledReferralCoins(userId);
-        return sendJson(res, 200, { ok: true, paid_until: targetIso, label, user_credits: result, email: emailResult });
+        return sendJson(res, 200, { ok: true, tier, paid_until: targetIso, label, user_credits: result, email: emailResult });
       }
 
       if (body.action === "update_credits") {
