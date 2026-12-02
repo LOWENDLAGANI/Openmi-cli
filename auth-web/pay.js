@@ -164,101 +164,75 @@ function renderPlans(plans, paymentLink, paused) {
   }
 
   const passCta = paused
-    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
-    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-featured plan-cta" data-select-plan="${escapeHtml(activePass.id)}">Buy ${activePass.days}-day pass</a>`;
+    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Paused</button>`
+    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-featured plan-cta" data-select-plan="${escapeHtml(activePass.id)}">Buy ${activePass.days}d Pass</a>`;
 
   const ultraCta = paused
-    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
-    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary plan-cta" data-select-plan="${escapeHtml(ultra30.id)}">Get Ultra 30-day pass</a>`;
+    ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Paused</button>`
+    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary plan-cta" data-select-plan="${escapeHtml(ultra30.id)}">Buy Ultra</a>`;
 
   const freeCard = `
     <article class="plan-card">
       <div class="plan-head">
         <h2 class="plan-title">Free</h2>
       </div>
-      <p class="plan-subtitle">Try Openmi in your terminal with a one-time 1M token starter grant.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(freePriceText)}</span>
           <span class="plan-period">/ one-time</span>
         </div>
-        <p class="plan-price-sub">One-time signup grant · no daily reset</p>
       </div>
       <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
-      <hr class="plan-divider" />
-      <p class="plan-lead">Includes:</p>
       ${renderFeatureList([
-        "1,000,000 starter units (one-time, no reset)",
-        "40 turns per prompt",
-        "Free coding models (openmi-default & GPT-4o Mini)",
-        "PAYG wallet top-up ready (250k units / RM 1)",
-        "BYOK (bring your own API keys)",
+        "1M starter units (one-time)",
+        "40 turns / prompt",
+        "Free models & BYOK",
       ])}
-      <p class="plan-footnote">No card needed · once drained, top up PAYG or grab a pass</p>
     </article>
   `;
 
-  const passPriceSub = !is15Day && savingsFormatted
-    ? `<p class="plan-price-sub is-saving">Saves ${escapeHtml(savingsFormatted)} vs two 15-day passes</p>`
-    : `<p class="plan-price-sub">Short-term pass · one-time checkout</p>`;
-
-  const passBundleLabel = is15Day ? "2,500,000 units (15-day bundle)" : "5,000,000 units (30-day bundle)";
+  const passBundleLabel = is15Day ? "2.5M units (15d)" : "5M units (30d)";
 
   const passCard = `
     <article class="plan-card is-popular">
       <div class="plan-head">
-        <span class="plan-kicker">Most popular</span>
         <h2 class="plan-title">Paid Pass</h2>
+        <span class="plan-kicker">Popular</span>
       </div>
-      <p class="plan-subtitle">Duration-based unit bundle and all frontier coding models.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(passPrice.text)}</span>
-          <span class="plan-period">/ ${activePass.days} days</span>
+          <span class="plan-period">/ ${activePass.days}d</span>
         </div>
-        ${passPriceSub}
       </div>
       ${passCta}
-      <hr class="plan-divider" />
-      <p class="plan-lead">Everything in Free, plus:</p>
       ${renderFeatureList([
         passBundleLabel,
-        "70 turns per prompt",
-        "All paid-only frontier models",
-        "Seamless PAYG fallback if exhausted early",
-        "Stacks remaining units & days onto active pass",
+        "70 turns / prompt",
+        "All frontier models",
+        "One-time · stacks",
       ])}
-      <p class="plan-footnote">One-time payment · never auto-renews</p>
     </article>
   `;
-
-  const ultraPriceSub = is15Day
-    ? `<p class="plan-price-sub">Available as a 30-day pass only</p>`
-    : `<p class="plan-price-sub">One-time 30-day pass</p>`;
 
   const ultraCard = `
     <article class="plan-card">
       <div class="plan-head">
         <h2 class="plan-title">Ultra</h2>
       </div>
-      <p class="plan-subtitle">Maximum unit bundle and turns for heavy autonomous sessions.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
-          <span class="plan-period">/ ${ultra30.days} days</span>
+          <span class="plan-period">/ ${ultra30.days}d</span>
         </div>
-        ${ultraPriceSub}
       </div>
       ${ultraCta}
-      <hr class="plan-divider" />
-      <p class="plan-lead">Everything in Paid Pass, plus:</p>
       ${renderFeatureList([
-        "15,000,000 units (30-day bundle)",
-        "700 turns per prompt (10× Paid Pass)",
-        "Full frontier model access",
-        "Instant auto-activation via SociaBuzz or 89 Coins",
+        "15M units (30d)",
+        "700 turns / prompt",
+        "Priority frontier models",
+        "One-time · stacks",
       ])}
-      <p class="plan-footnote">One-time payment · stacks onto active pass</p>
     </article>
   `;
 
@@ -570,25 +544,30 @@ async function loadPayments() {
     const paidPill = $("stat-paid-until");
     const quotaWallet = Number(c.quota_wallet ?? 0);
     const hasPaid = Boolean(c.has_paid);
+    const starterQuota = Number(c.free_starter_quota ?? 1_000_000);
     if (isPaid && c.paid_until) {
       const dLeft = daysUntil(c.paid_until);
-      paidPill.textContent = `Active until ${fmtDate(c.paid_until)}${dLeft > 0 ? ` (${dLeft} days left)` : ""}`;
+      paidPill.textContent = `Until ${fmtDate(c.paid_until)}${dLeft > 0 ? ` (${dLeft}d)` : ""}`;
       paidPill.className = "active-pill";
     } else if (hasPaid && quotaWallet > 0) {
-      paidPill.textContent = "PAYG Wallet · never expires";
+      paidPill.textContent = "PAYG";
       paidPill.className = "active-pill";
     } else {
-      paidPill.textContent = "Free starter · one-time 1M grant";
+      paidPill.textContent = "Free";
       paidPill.className = "active-pill is-free";
     }
 
-    const fmtUnits = (n) =>
-      n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n);
-    const passRem = isPaid ? Math.max(0, Number(c.pass_quota_remaining ?? 0)) : 0;
-    const totalRem = passRem + Math.max(0, quotaWallet);
-    $("stat-daily").textContent = `${fmtUnits(totalRem)} units`;
-    const coins = Number(c.wallet_credit ?? 0);
-    $("stat-wallet").textContent = `${coins} ${coins === 1 ? "Coin" : "Coins"}`;
+    let pct = 0;
+    if (isPaid && Number(c.pass_quota_total ?? 0) > 0) {
+      pct = Math.max(0, Math.min(100, Math.round((Number(c.pass_quota_remaining ?? 0) / Number(c.pass_quota_total)) * 100)));
+    } else if (!hasPaid) {
+      pct = Math.max(0, Math.min(100, Math.round((quotaWallet / Math.max(1, starterQuota)) * 100)));
+    } else {
+      pct = quotaWallet > 0 ? 100 : 0;
+    }
+    $("stat-daily").textContent = `${pct}%`;
+    const rewards = Number(c.wallet_credit ?? 0);
+    $("stat-wallet").textContent = `${rewards}`;
 
     const paused = Boolean(data.topup_paused);
     $("paused-banner")?.classList.toggle("hidden", !paused);
