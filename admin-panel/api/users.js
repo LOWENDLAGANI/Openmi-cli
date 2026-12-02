@@ -1,6 +1,6 @@
 import { readBody, requireAdminAuth, sendJson, supabaseFetch } from "./_supabase.js";
 import { clearUserCooldown } from "./_upstash.js";
-import { notifyPlanGranted, notifyWalletGranted } from "./_email.js";
+import { notifyPlanGranted, notifySettledReferralCoins, notifyWalletGranted } from "./_email.js";
 
 function isCurrentlyBanned(user) {
   if (!user?.banned_until) return false;
@@ -154,7 +154,12 @@ export default async function handler(req, res) {
         });
         let emailResult = null;
         if (delta > 0) {
-          emailResult = await notifyWalletGranted({ userId, delta, note });
+          emailResult = await notifyWalletGranted({
+            userId,
+            delta,
+            note,
+            newBalance: result?.wallet_credit,
+          });
         }
         return sendJson(res, 200, { ok: true, user_credits: result, email: emailResult });
       }
@@ -182,6 +187,7 @@ export default async function handler(req, res) {
               paidUntil: result?.paid_until || null,
               label: `+${days} days`,
             });
+            await notifySettledReferralCoins(userId);
           }
           return sendJson(res, 200, { ok: true, user_credits: result, email: emailResult });
         }
@@ -245,6 +251,7 @@ export default async function handler(req, res) {
           paidUntil: targetIso,
           label,
         });
+        await notifySettledReferralCoins(userId);
         return sendJson(res, 200, { ok: true, paid_until: targetIso, label, user_credits: result, email: emailResult });
       }
 
@@ -280,6 +287,7 @@ export default async function handler(req, res) {
         const dailyDelta = nextBalance - Number(existing?.balance ?? 0);
         const walletDelta =
           nextWallet !== undefined ? nextWallet - Number(existing?.wallet_credit ?? 0) : 0;
+        const editNote = String(body.note || "Admin direct credit edit").trim();
         if (dailyDelta !== 0 || walletDelta !== 0) {
           await supabaseFetch("/rest/v1/credit_ledger", {
             method: "POST",
@@ -289,11 +297,21 @@ export default async function handler(req, res) {
               daily_delta: dailyDelta,
               wallet_delta: walletDelta,
               reference: "admin-panel:update_credits",
-              note: String(body.note || "Admin direct credit edit").trim(),
+              note: editNote,
             }),
           });
         }
-        return sendJson(res, 200, { ok: true, user_credits: saved });
+        let emailResult = null;
+        if (walletDelta > 0) {
+          emailResult = await notifyWalletGranted({
+            userId,
+            delta: walletDelta,
+            note: editNote,
+            newBalance: saved?.wallet_credit,
+            reference: "admin-panel:update_credits",
+          });
+        }
+        return sendJson(res, 200, { ok: true, user_credits: saved, email: emailResult });
       }
 
       return sendJson(res, 400, { error: "Unknown action" });

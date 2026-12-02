@@ -1,5 +1,5 @@
 import { getSupabaseConfig, readBody, requireAdminAuth, sendJson, supabaseFetch } from "./_supabase.js";
-import { notifyPaymentReview } from "./_email.js";
+import { notifyCoinsReceived, notifyPaymentReview, notifySettledReferralCoins } from "./_email.js";
 
 async function signReceiptUrl(supabaseUrl, receiptPath, expiresIn = 600) {
   if (!receiptPath) return null;
@@ -124,6 +124,37 @@ export default async function handler(req, res) {
           }),
         });
 
+        if (result?.status === "auto_approved" && result?.user_id) {
+          const isWalletTopup = result.plan_id === "wallet-topup";
+          let creditGranted = 0;
+          try {
+            if (result.payment_request_id) {
+              const reqRows = await supabaseFetch(
+                `/rest/v1/payment_requests?id=eq.${encodeURIComponent(result.payment_request_id)}&select=credit_granted`,
+              );
+              const reqRow = Array.isArray(reqRows) ? reqRows[0] : reqRows;
+              if (reqRow && typeof reqRow.credit_granted === "number") {
+                creditGranted = Math.max(0, Math.floor(reqRow.credit_granted));
+              }
+            }
+          } catch {
+            // non-fatal
+          }
+          if (isWalletTopup || creditGranted > 0) {
+            await notifyCoinsReceived({
+              userId: String(result.user_id),
+              coins: creditGranted,
+              source: isWalletTopup ? "SociaBuzz Wallet Top-up" : "SociaBuzz Payment Bonus",
+              reference: externalId,
+              note: `Simulated SociaBuzz payment (${currency} ${amountNum}) verified.`,
+              paidUntil: !isWalletTopup ? result.paid_until || null : null,
+            });
+          }
+          if (!isWalletTopup) {
+            await notifySettledReferralCoins(String(result.user_id));
+          }
+        }
+
         return sendJson(res, 200, { ok: true, external_id: externalId, result });
       }
 
@@ -169,6 +200,9 @@ export default async function handler(req, res) {
           creditGranted: result?.credit_granted || 0,
           decisionNote: reqRow.decision_note || "",
         });
+        if (decision === "approved" && reqRow.plan_id !== "wallet-topup") {
+          await notifySettledReferralCoins(reqRow.user_id);
+        }
       }
 
       return sendJson(res, 200, { ok: true, result });

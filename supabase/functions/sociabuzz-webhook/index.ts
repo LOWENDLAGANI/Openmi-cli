@@ -5,6 +5,7 @@
 // to atomically auto-grant passes or flag underpaid/non-MYR payments for review.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { notifyCoinsReceived, notifySettledReferralCoins } from "../_shared/coin_email.ts";
 
 const INTENT_CODE_RE = /\b(OM-[A-Z0-9]{6})\b/i;
 
@@ -174,52 +175,114 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: error.message || "Processing failed" }, 500);
   }
 
-  // Non-fatal confirmation email to the user when their pass is auto-granted.
+  // Non-fatal confirmation email to the user when their pass or wallet coins are auto-granted.
   if (data?.status === "auto_approved" && data?.user_id) {
-    const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
-    if (resendKey) {
-      try {
-        const { data: userLookup } = await admin.auth.admin.getUserById(String(data.user_id));
-        const toEmail = (userLookup?.user?.email || supporterEmail || "").trim();
-        if (toEmail) {
-          const fromEmail =
-            (Deno.env.get("RECEIPT_FROM_EMAIL") || "Openmi Billing <billing@openmi.space>").trim();
-          const planLabel =
-            data.plan_id === "ultra-30"
-              ? "Ultra 30-day Pass"
-              : data.plan_id === "pass-30"
-                ? "30-day Paid Pass"
-                : "15-day Paid Pass";
-          const paidUntilStr = data.paid_until
-            ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
-            : "";
-          await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${resendKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              from: fromEmail,
-              to: [toEmail],
-              subject: `Your Openmi ${planLabel} is now active!`,
-              text: [
-                "Hi,",
-                "",
-                `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
-                paidUntilStr ? `Active until: ${paidUntilStr}` : "",
-                "",
-                "View your balance anytime at https://www.openmi.space/pay",
-                "— Openmi Team",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-            }),
-          });
-        }
-      } catch (mailErr) {
-        console.warn("Resend auto-approve email failed (non-fatal):", mailErr);
+    const userId = String(data.user_id);
+    const isWalletTopup = data.plan_id === "wallet-topup";
+    const planLabel =
+      data.plan_id === "ultra-30"
+        ? "Ultra 30-day Pass"
+        : data.plan_id === "pass-30"
+          ? "30-day Paid Pass"
+          : data.plan_id === "wallet-topup"
+            ? "Wallet Coins Top-up"
+            : "15-day Paid Pass";
+
+    let creditGranted = 0;
+    let walletBalance: number | null = null;
+    try {
+      const [reqLookup, credLookup] = await Promise.all([
+        data.payment_request_id
+          ? admin
+              .from("payment_requests")
+              .select("credit_granted")
+              .eq("id", String(data.payment_request_id))
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        admin
+          .from("user_credits")
+          .select("wallet_credit")
+          .eq("user_id", userId)
+          .maybeSingle(),
+      ]);
+      if (reqLookup?.data && typeof reqLookup.data.credit_granted === "number") {
+        creditGranted = Math.max(0, Math.floor(reqLookup.data.credit_granted));
       }
+      if (credLookup?.data && typeof credLookup.data.wallet_credit === "number") {
+        walletBalance = credLookup.data.wallet_credit;
+      }
+    } catch {
+      // non-fatal
+    }
+
+    if (isWalletTopup || creditGranted > 0) {
+      let accountEmail = "";
+      try {
+        const { data: userLookup } = await admin.auth.admin.getUserById(userId);
+        accountEmail = String(userLookup?.user?.email || "").trim();
+      } catch {
+        accountEmail = "";
+      }
+      await notifyCoinsReceived(admin, {
+        userId,
+        toEmail: accountEmail || supporterEmail || null,
+        coins: creditGranted,
+        source: isWalletTopup ? "SociaBuzz Wallet Top-up" : "SociaBuzz Payment Bonus",
+        reference: externalId,
+        note: isWalletTopup
+          ? `Your SociaBuzz payment (${currency} ${amount ?? ""}) was automatically verified and credited as Wallet Coins.`.trim()
+          : `Your SociaBuzz payment (${currency} ${amount ?? ""}) activated your ${planLabel} with bonus Wallet Coins.`.trim(),
+        newBalance: walletBalance,
+        paidUntil: !isWalletTopup && data.paid_until ? String(data.paid_until) : null,
+        planLabel: !isWalletTopup ? planLabel : null,
+        subjectOverride: isWalletTopup
+          ? null
+          : `Your Openmi ${planLabel} is active (+${creditGranted} Wallet Coins)!`,
+      });
+    } else {
+      const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
+      if (resendKey) {
+        try {
+          const { data: userLookup } = await admin.auth.admin.getUserById(userId);
+          const toEmail = (userLookup?.user?.email || supporterEmail || "").trim();
+          if (toEmail) {
+            const fromEmail =
+              (Deno.env.get("RECEIPT_FROM_EMAIL") || "Openmi Billing <billing@openmi.space>").trim();
+            const paidUntilStr = data.paid_until
+              ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
+              : "";
+            await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${resendKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                from: fromEmail,
+                to: [toEmail],
+                subject: `Your Openmi ${planLabel} is now active!`,
+                text: [
+                  "Hi,",
+                  "",
+                  `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
+                  paidUntilStr ? `Active until: ${paidUntilStr}` : "",
+                  "",
+                  "View your balance anytime at https://www.openmi.space/pay",
+                  "— Openmi Team",
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+              }),
+            });
+          }
+        } catch (mailErr) {
+          console.warn("Resend auto-approve email failed (non-fatal):", mailErr);
+        }
+      }
+    }
+
+    if (!isWalletTopup) {
+      await notifySettledReferralCoins(admin, userId);
     }
   }
 

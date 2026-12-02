@@ -3,6 +3,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyTurnstileToken } from "../_shared/turnstile.ts";
+import { notifyCoinsReceived, notifySettledReferralCoins } from "../_shared/coin_email.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -80,6 +81,40 @@ Deno.serve(async (req: Request) => {
       },
       400,
     );
+  }
+
+  const coinsGranted = Math.floor(Number(result.coins_granted ?? 0));
+  const bonusPassDays = Math.floor(Number(result.bonus_pass_days ?? 0));
+  const walletCredit =
+    result.wallet_credit !== undefined && result.wallet_credit !== null
+      ? Number(result.wallet_credit)
+      : null;
+  const paidUntil = typeof result.paid_until === "string" ? result.paid_until : null;
+
+  const emailTasks: Promise<unknown>[] = [];
+  if (coinsGranted > 0) {
+    emailTasks.push(
+      notifyCoinsReceived(admin, {
+        userId: userData.user.id,
+        toEmail: userData.user.email ?? null,
+        coins: coinsGranted,
+        source: "Redeem Code",
+        reference: String(result.code ?? code),
+        note:
+          bonusPassDays > 0
+            ? `Redeemed promo code ${String(result.code ?? code)} (+${bonusPassDays} bonus Paid Pass day${bonusPassDays === 1 ? "" : "s"}).`
+            : `Redeemed promo code ${String(result.code ?? code)}.`,
+        newBalance: walletCredit,
+        paidUntil: bonusPassDays > 0 ? paidUntil : null,
+        planLabel: bonusPassDays > 0 ? `+${bonusPassDays}d Bonus Paid Pass` : null,
+      }),
+    );
+  }
+  if (bonusPassDays > 0) {
+    emailTasks.push(notifySettledReferralCoins(admin, userData.user.id));
+  }
+  if (emailTasks.length > 0) {
+    await Promise.allSettled(emailTasks);
   }
 
   return jsonResponse(result, 200);
