@@ -60,7 +60,7 @@ jobs:
             ext: ""
             archive: tar.gz
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-14
             npm_dir: darwin-arm64
             ext: ""
             archive: tar.gz
@@ -257,10 +257,20 @@ jobs:
             --artifacts npm-artifacts
 
       - name: Publish platform packages and main @minetallestmc/openmi package
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          for dir in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
-            echo "Publishing @minetallestmc/${dir}..."
+          publish_if_missing() {
+            local dir="$1"
+            local pkg="$2"
+            if npm view "${pkg}@${RELEASE_VERSION}" version >/dev/null 2>&1; then
+              echo "Skipping ${pkg}@${RELEASE_VERSION} (already published)."
+              return 0
+            fi
+            echo "Publishing ${pkg}@${RELEASE_VERSION}..."
             (cd "npm/dist/${dir}" && npm publish --access public)
+          }
+          for dir in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+            publish_if_missing "${dir}" "@minetallestmc/${dir}"
           done
-          echo "Publishing @minetallestmc/openmi..."
-          (cd "npm/dist/openmi" && npm publish --access public)
+          publish_if_missing "openmi" "@minetallestmc/openmi"

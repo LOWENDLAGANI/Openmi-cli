@@ -54,11 +54,6 @@ pub enum CoreError {
     #[error("You've reached your daily token quota. Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) or convert Wallet Coins to overage quota to continue.")]
     OutOfCredits,
 
-    #[error(
-        "{0} Run `/upgrade` (or `openmi upgrade`) for more daily quota, or pass `--use-wallet`."
-    )]
-    CoinsConfirmationRequired(String),
-
     #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.")]
     LoopCapExceeded(u32),
 
@@ -158,7 +153,6 @@ pub struct CompactReport {
 pub struct AgentSession {
     model: String,
     reasoning_effort: ReasoningEffort,
-    auto_allow_coins: bool,
     permission_mode: PermissionMode,
     permission_rules: PermissionRules,
     hooks: HooksConfig,
@@ -187,7 +181,6 @@ impl AgentSession {
         Ok(Self {
             model: model.into(),
             reasoning_effort: ReasoningEffort::default(),
-            auto_allow_coins: false,
             permission_mode: PermissionMode::Ask,
             permission_rules: PermissionRules::default(),
             hooks: HooksConfig::default(),
@@ -233,10 +226,6 @@ impl AgentSession {
 
     pub fn set_reasoning_effort(&mut self, effort: ReasoningEffort) {
         self.reasoning_effort = effort;
-    }
-
-    pub fn set_auto_allow_coins(&mut self, allow: bool) {
-        self.auto_allow_coins = allow;
     }
 
     pub fn permission_mode(&self) -> PermissionMode {
@@ -406,7 +395,6 @@ impl AgentSession {
                 &proxy,
                 &self.model,
                 ReasoningEffort::Off,
-                false,
                 &req_messages,
                 &[],
                 None,
@@ -593,67 +581,17 @@ impl AgentSession {
             } else {
                 self.tool_registry.specs()
             };
-            let resp = match stream_step(
+            let resp = stream_step(
                 proxy,
                 &self.model,
                 self.reasoning_effort,
-                self.auto_allow_coins,
                 &req_messages,
                 &extra_tools,
                 self.allowed_tools.as_deref(),
                 event_tx,
                 cancel,
             )
-            .await
-            {
-                Ok(r) => r,
-                Err(CoreError::CoinsConfirmationRequired(summary)) => {
-                    let req = ApprovalRequest {
-                        call_id: format!("quota-step-{step}"),
-                        tool_name: "spend_quota".to_string(),
-                        summary,
-                    };
-                    let decision = tokio::select! {
-                        _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-                        d = self.approval_handler.request_approval(req) => d,
-                    };
-                    match decision {
-                        ApprovalDecision::Approve => {
-                            stream_step(
-                                proxy,
-                                &self.model,
-                                self.reasoning_effort,
-                                true,
-                                &req_messages,
-                                &extra_tools,
-                                self.allowed_tools.as_deref(),
-                                event_tx,
-                                cancel,
-                            )
-                            .await?
-                        }
-                        ApprovalDecision::ApproveAlways => {
-                            self.auto_allow_coins = true;
-                            stream_step(
-                                proxy,
-                                &self.model,
-                                self.reasoning_effort,
-                                true,
-                                &req_messages,
-                                &extra_tools,
-                                self.allowed_tools.as_deref(),
-                                event_tx,
-                                cancel,
-                            )
-                            .await?
-                        }
-                        ApprovalDecision::Deny => {
-                            return Err(CoreError::Cancelled);
-                        }
-                    }
-                }
-                Err(e) => return Err(e),
-            };
+            .await?;
 
             if !resp.text.is_empty() {
                 self.history
@@ -893,7 +831,14 @@ impl AgentSession {
                                 output: output.clone(),
                             })
                             .await;
-                        self.history.push(Message::text(Role::Tool, output));
+                        self.history.push(Message::text(
+                            Role::Tool,
+                            format_tool_history_entry(
+                                &call.tool_name,
+                                &call.arguments_json,
+                                &output,
+                            ),
+                        ));
                     }
                     Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
                     Err(err) => {
@@ -906,8 +851,14 @@ impl AgentSession {
                                 output: msg.clone(),
                             })
                             .await;
-                        self.history
-                            .push(Message::text(Role::Tool, format!("error: {msg}")));
+                        self.history.push(Message::text(
+                            Role::Tool,
+                            format_tool_history_entry(
+                                &call.tool_name,
+                                &call.arguments_json,
+                                &format!("error: {msg}"),
+                            ),
+                        ));
                     }
                 }
             }
@@ -1278,6 +1229,19 @@ fn build_local_compact_digest(history: &[Message], focus: Option<&str>) -> Strin
         }
     }
     lines.join("\n")
+}
+
+fn format_tool_history_entry(tool_name: &str, arguments_json: &str, result: &str) -> String {
+    const MAX_ARGS_CHARS: usize = 400;
+    let trimmed = arguments_json.trim();
+    let args_preview = if trimmed.chars().count() > MAX_ARGS_CHARS {
+        let mut s: String = trimmed.chars().take(MAX_ARGS_CHARS).collect();
+        s.push_str("...");
+        s
+    } else {
+        trimmed.to_string()
+    };
+    format!("[tool_call: {tool_name}({args_preview})]\n{result}")
 }
 
 #[cfg(test)]

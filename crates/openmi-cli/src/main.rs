@@ -21,7 +21,7 @@ use crate::exit_codes::{CliError, EXIT_OK, EXIT_USAGE};
 
 const AFTER_HELP: &str = "\
 PERMISSION MODES:
-  read-only    Allow read_file and list_dir only; block all mutating tools.
+  read-only    Allow read-only tools only (read_file, list_dir, grep, glob, web_fetch, ask_user, todo_write, read_task_output); block all mutating tools.
   ask          Prompt for approval before writes/commands (denies without TTY unless --yes).
   trusted      Auto-approve workspace tools and commands within PathGuard boundaries (default).
   full-access  Unrestricted tool execution (requires typed confirmation in TUI).
@@ -248,10 +248,6 @@ enum Commands {
         #[arg(long, short = 'y', alias = "auto-approve")]
         yes: bool,
 
-        /// Allow spending banked quota-wallet tokens automatically once the daily quota is used up.
-        #[arg(long = "use-wallet", alias = "use-coins")]
-        use_coins: bool,
-
         /// Override the managed Openmi API base URL.
         #[arg(long)]
         api_url: Option<String>,
@@ -303,27 +299,33 @@ async fn main() -> ExitCode {
     let result: Result<(), CliError> = match cli.command {
         None => {
             if let Some(prompt) = cli.prompt {
-                match parse_output_format(cli.output_format.as_deref(), false) {
-                    Ok(output_format) => {
-                        let resolved_model = cli.model.unwrap_or_else(|| {
-                            settings::UserSettings::load_default()
-                                .last_model
-                                .unwrap_or_else(|| "openmi-default".to_string())
-                        });
-                        cmd::run::execute(RunOptions {
-                            prompt,
-                            model: resolved_model,
-                            permission: cli.permission,
-                            cwd: cli.cwd,
-                            output_format,
-                            yes: cli.auto_approve,
-                            use_coins: false,
-                            api_url: cli.api_url,
-                            max_steps: cli.max_turns,
-                        })
-                        .await
+                if cli.resume.is_some() {
+                    Err(CliError::Usage(
+                        "`--resume` is only supported in interactive TUI mode, not with `-p/--prompt`."
+                            .to_string(),
+                    ))
+                } else {
+                    match parse_output_format(cli.output_format.as_deref(), false) {
+                        Ok(output_format) => {
+                            let resolved_model = cli.model.unwrap_or_else(|| {
+                                settings::UserSettings::load_default()
+                                    .last_model
+                                    .unwrap_or_else(|| "openmi-default".to_string())
+                            });
+                            cmd::run::execute(RunOptions {
+                                prompt,
+                                model: resolved_model,
+                                permission: cli.permission,
+                                cwd: cli.cwd,
+                                output_format,
+                                yes: cli.auto_approve,
+                                api_url: cli.api_url,
+                                max_steps: cli.max_turns,
+                            })
+                            .await
+                        }
+                        Err(e) => Err(e),
                     }
-                    Err(e) => Err(e),
                 }
             } else {
                 cmd::tui::execute(TuiOptions {
@@ -390,7 +392,6 @@ async fn main() -> ExitCode {
             json,
             output_format,
             yes,
-            use_coins,
             api_url,
             max_steps,
         }) => match parse_output_format(output_format.as_deref(), json) {
@@ -405,7 +406,6 @@ async fn main() -> ExitCode {
                     cwd,
                     output_format: fmt,
                     yes,
-                    use_coins,
                     api_url,
                     max_steps,
                 })

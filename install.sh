@@ -63,25 +63,34 @@ trap 'rm -rf "$WORK_DIR"' EXIT INT TERM
 echo "Downloading ${ASSET} from ${BASE_URL}..."
 curl -fsSL "${BASE_URL}/${ASSET}" -o "${WORK_DIR}/${ASSET}"
 
-if curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${WORK_DIR}/SHA256SUMS.txt" 2>/dev/null; then
-  EXPECTED="$(grep " ${ASSET}\$" "${WORK_DIR}/SHA256SUMS.txt" | awk '{print $1}' | head -n 1 || true)"
-  if [ -n "$EXPECTED" ]; then
-    if command -v sha256sum >/dev/null 2>&1; then
-      ACTUAL="$(sha256sum "${WORK_DIR}/${ASSET}" | awk '{print $1}')"
-    elif command -v shasum >/dev/null 2>&1; then
-      ACTUAL="$(shasum -a 256 "${WORK_DIR}/${ASSET}" | awk '{print $1}')"
-    else
-      ACTUAL=""
-    fi
-    if [ -n "$ACTUAL" ] && [ "$ACTUAL" != "$EXPECTED" ]; then
-      echo "Checksum mismatch for ${ASSET}!" >&2
-      echo "  expected: ${EXPECTED}" >&2
-      echo "  actual:   ${ACTUAL}" >&2
-      exit 1
-    fi
-    echo "Verified SHA-256 checksum."
-  fi
+echo "Downloading SHA256SUMS.txt..."
+if ! curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${WORK_DIR}/SHA256SUMS.txt"; then
+  echo "Failed to download SHA256SUMS.txt from ${BASE_URL}; refusing to install unverified archive." >&2
+  exit 1
 fi
+
+EXPECTED="$(grep " ${ASSET}\$" "${WORK_DIR}/SHA256SUMS.txt" | awk '{print $1}' | head -n 1 || true)"
+if [ -z "$EXPECTED" ]; then
+  echo "No SHA-256 checksum entry found for ${ASSET} in SHA256SUMS.txt; refusing to install." >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL="$(sha256sum "${WORK_DIR}/${ASSET}" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL="$(shasum -a 256 "${WORK_DIR}/${ASSET}" | awk '{print $1}')"
+else
+  echo "Neither sha256sum nor shasum is installed; cannot verify archive checksum." >&2
+  exit 1
+fi
+
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "Checksum mismatch for ${ASSET}!" >&2
+  echo "  expected: ${EXPECTED}" >&2
+  echo "  actual:   ${ACTUAL}" >&2
+  exit 1
+fi
+echo "Verified SHA-256 checksum."
 
 mkdir -p "$INSTALL_DIR"
 tar -xzf "${WORK_DIR}/${ASSET}" -C "$WORK_DIR"

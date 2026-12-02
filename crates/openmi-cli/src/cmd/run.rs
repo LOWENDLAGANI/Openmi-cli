@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::device_flow::{resolve_api_base_url, DeviceAuthClient};
-use crate::auth::{default_token_store, TokenStore};
+use crate::auth::{default_token_store, AuthError, TokenStore};
 use crate::exit_codes::CliError;
 use crate::output::json::SingleJsonRenderer;
 use crate::output::jsonl::JsonlRenderer;
@@ -27,7 +27,6 @@ pub struct RunOptions {
     pub cwd: Option<PathBuf>,
     pub output_format: OutputFormat,
     pub yes: bool,
-    pub use_coins: bool,
     pub api_url: Option<String>,
     pub max_steps: Option<u32>,
 }
@@ -42,7 +41,7 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
         None => env::current_dir().map_err(anyhow::Error::from)?,
     };
 
-    // Resolve optional managed proxy config if logged in or explicit API URL is provided.
+    // Resolve managed proxy config; require login unless an explicit --api-url is provided.
     let store = default_token_store()?;
     let stored = store.load()?;
     let (proxy_config, tier_max_steps) = if let Some(ref tok) = stored {
@@ -61,14 +60,16 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
             }),
             tier_steps,
         )
-    } else {
+    } else if let Some(explicit) = opts.api_url.as_deref() {
         (
-            opts.api_url.as_deref().map(|explicit| ProxyConfig {
+            Some(ProxyConfig {
                 endpoint: format!("{}/functions/v1/chat", explicit.trim_end_matches('/')),
                 bearer_token: String::new(),
             }),
             None,
         )
+    } else {
+        return Err(CliError::Auth(AuthError::NotLoggedIn));
     };
 
     let checkpoints = Arc::new(Mutex::new(CheckpointStore::new()));
@@ -90,7 +91,6 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
         proxy_config,
     )?;
     session.set_reasoning_effort(UserSettings::load_default().reasoning_effort);
-    session.set_auto_allow_coins(opts.use_coins);
     match (tier_max_steps, opts.max_steps) {
         (Some(tier_cap), Some(requested)) => session.set_max_steps(requested.min(tier_cap)),
         (Some(tier_cap), None) => session.set_max_steps(tier_cap),

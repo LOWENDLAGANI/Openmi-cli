@@ -10,7 +10,8 @@ use openmi_platform::job_object::configure_process_group;
 use crate::session::CoreError;
 use crate::tools::{truncate_head_tail, SHELL_OUTPUT_HEAD_BYTES, SHELL_OUTPUT_TAIL_BYTES};
 
-const MAX_BUFFER_BYTES: usize = 64 * 1024;
+const HEAD_BUFFER_BYTES: usize = 16 * 1024;
+const TAIL_BUFFER_BYTES: usize = 48 * 1024;
 
 #[derive(Debug)]
 struct TaskState {
@@ -18,16 +19,50 @@ struct TaskState {
     pid: Option<u32>,
     running: bool,
     exit_code: Option<i32>,
-    output: Vec<u8>,
+    head: Vec<u8>,
+    tail: Vec<u8>,
+    dropped_bytes: usize,
 }
 
 impl TaskState {
     fn append_output(&mut self, chunk: &[u8]) {
-        self.output.extend_from_slice(chunk);
-        if self.output.len() > MAX_BUFFER_BYTES {
-            let excess = self.output.len() - MAX_BUFFER_BYTES;
-            self.output.drain(..excess);
+        if self.head.len() < HEAD_BUFFER_BYTES {
+            let need = HEAD_BUFFER_BYTES - self.head.len();
+            let take = chunk.len().min(need);
+            self.head.extend_from_slice(&chunk[..take]);
+            let rest = &chunk[take..];
+            if !rest.is_empty() {
+                self.append_tail(rest);
+            }
+        } else {
+            self.append_tail(chunk);
         }
+    }
+
+    fn append_tail(&mut self, chunk: &[u8]) {
+        self.tail.extend_from_slice(chunk);
+        if self.tail.len() > TAIL_BUFFER_BYTES {
+            let excess = self.tail.len() - TAIL_BUFFER_BYTES;
+            self.tail.drain(..excess);
+            self.dropped_bytes += excess;
+        }
+    }
+
+    fn render_output(&self) -> String {
+        if self.dropped_bytes == 0 {
+            let mut combined = Vec::with_capacity(self.head.len() + self.tail.len());
+            combined.extend_from_slice(&self.head);
+            combined.extend_from_slice(&self.tail);
+            let raw_text = String::from_utf8_lossy(&combined);
+            return truncate_head_tail(&raw_text, SHELL_OUTPUT_HEAD_BYTES, SHELL_OUTPUT_TAIL_BYTES);
+        }
+
+        let head_str = String::from_utf8_lossy(&self.head);
+        let tail_str = String::from_utf8_lossy(&self.tail);
+        format!(
+            "{head_str}\n... [{} bytes omitted from middle of background output] ...\n{tail_str}",
+            self.dropped_bytes
+        )
     }
 }
 
@@ -72,7 +107,9 @@ impl BackgroundTaskManager {
             pid,
             running: true,
             exit_code: None,
-            output: Vec::new(),
+            head: Vec::new(),
+            tail: Vec::new(),
+            dropped_bytes: 0,
         }));
 
         let stdout = child.stdout.take();
@@ -143,9 +180,7 @@ impl BackgroundTaskManager {
                 guard.command
             )
         };
-        let raw_text = String::from_utf8_lossy(&guard.output);
-        let capped =
-            truncate_head_tail(&raw_text, SHELL_OUTPUT_HEAD_BYTES, SHELL_OUTPUT_TAIL_BYTES);
+        let capped = guard.render_output();
         if capped.is_empty() {
             Ok(format!("{status_line}\n(no output yet)"))
         } else {

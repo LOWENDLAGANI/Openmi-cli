@@ -64,7 +64,7 @@ openmi update --check
 | `--cwd <dir>` | Workspace root (default: current directory) |
 | `--json` | Stream versioned JSONL events (one `AgentEvent` per line) |
 | `-y`, `--yes` | Auto-approve tool prompts in `ask` mode |
-| `--max-steps <n>` | Tool-calling step cap (default `16`); exceeding it exits with code `5` |
+| `--max-steps <n>` | Tool-calling step cap (default `40` Free / `70` Paid, capped by tier); exceeding it exits with code `5` |
 | `--api-url <url>` | Override backend URL |
 
 In `ask` mode without `--yes`: if stdin is a TTY you are prompted `[y/N/a]`; otherwise the tool is denied with a message on stderr.

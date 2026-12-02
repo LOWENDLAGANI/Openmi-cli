@@ -175,6 +175,11 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 
     let mut app = TuiApp::new(initial_model, mode, workdir.clone());
     app.settings = user_settings;
+    if proxy_config.is_none() {
+        app.push_system(
+            "Not logged in — run `openmi login` in your terminal, then relaunch `openmi` to chat.",
+        );
+    }
     if let Some(ref saved) = resumed {
         app.hydrate_from_history(&saved.messages);
         app.push_system("Resumed your previous chat. (Note: /undo and /diff checkpoints are per-process and unavailable for turns from earlier sessions.)");
@@ -441,7 +446,9 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                 });
 
                                 if let Some((skill, trailing_args)) = matched_skill {
-                                    if let Some(mut sess) = session.take() {
+                                    if proxy_config.is_none() {
+                                        app.push_error("Not logged in — run `openmi login` in your terminal, then relaunch `openmi`.");
+                                    } else if let Some(mut sess) = session.take() {
                                         pending_updates.apply_to(&mut sess);
                                         let expanded = skill.expand_prompt(trailing_args.as_deref());
                                         let skill_allowed = skill.allowed_tools.clone();
@@ -760,6 +767,8 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             app.should_quit = true;
                                         }
                                     }
+                                } else if proxy_config.is_none() {
+                                    app.push_error("Not logged in — run `openmi login` in your terminal, then relaunch `openmi`.");
                                 } else if let Some(mut sess) = session.take() {
                                     pending_updates.apply_to(&mut sess);
                                     let attachments = crate::tui::mention::load_image_attachments(
@@ -1391,9 +1400,6 @@ fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String
             Some(("out_of_credits".to_string(), err.to_string()))
         }
         openmi_core::CoreError::Unauthorized => Some(("unauthorized".to_string(), err.to_string())),
-        openmi_core::CoreError::CoinsConfirmationRequired(_) => {
-            Some(("coins_confirmation_required".to_string(), err.to_string()))
-        }
         openmi_core::CoreError::Llm(msg) => Some(("llm_error".to_string(), msg.clone())),
         openmi_core::CoreError::Cancelled => Some(("cancelled".to_string(), err.to_string())),
         other => Some(("turn_error".to_string(), other.to_string())),

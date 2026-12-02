@@ -9,11 +9,12 @@
 //     data: {"type":"done","finish_reason":"stop"|"tool_calls"|...}
 //     data: {"type":"error","code":"...","message":"..."}
 //
-// Billing model (single token quota meter):
+// Billing model (unified weighted-unit quota + seamless PAYG):
 //   - Every turn costs ceil((input + output) * model token_multiplier) units.
-//   - Daily quota: Free 1M units, Paid 5M units, Ultra 10M units, reset 00:00 UTC, no rollover.
-//   - `quota_wallet` holds non-expiring overage units (1 Coin = 100k units) and is
-//     charged only after the daily quota is exhausted.
+//   - Quota tiers: Free 150k daily units (resets 00:00 UTC), Paid pass 5M units,
+//     Ultra pass 15M units.
+//   - `quota_wallet` holds non-expiring PAYG units (1 Coin / RM 1 = 250k units) and is
+//     charged seamlessly after the active pass or free daily quota is exhausted.
 //   - Charging happens once, on completion, in `finally` / stream `cancel()` / `req.signal`
 //     abort, so Ctrl+C mid-generation still bills the partial output.
 //   - BYOK turns are never metered.
@@ -748,8 +749,6 @@ Deno.serve(async (req: Request) => {
   const rawEffort = String((body as Record<string, unknown>).reasoning_effort ?? "").trim().toLowerCase();
   const reasoningEffort: "low" | "medium" | "high" | null =
     rawEffort === "low" || rawEffort === "medium" || rawEffort === "high" ? rawEffort : null;
-  // Overage spending from the banked quota wallet is opt-in (CLI `--use-wallet`).
-  const allowWallet = Boolean((body as Record<string, unknown>).allow_coins);
   const byokParsed = parseByokModelId(requestedModel);
 
   let isByok = false;
@@ -932,6 +931,7 @@ Deno.serve(async (req: Request) => {
             quota_wallet: Number(res.quota_wallet ?? 0),
             pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
             upgrade_url: upgradeLink,
+            payment_link: dbPaymentLink,
             topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
           },
           429,
@@ -944,6 +944,7 @@ Deno.serve(async (req: Request) => {
             error: "plan_required",
             message: `Model '${passModelId}' requires an active Paid/Ultra pass or a PAYG balance. Top up RM 5 (1.25M units) or buy a pass at ${upgradeLink}`,
             upgrade_url: upgradeLink,
+            payment_link: dbPaymentLink,
           },
           403,
         );
@@ -966,6 +967,7 @@ Deno.serve(async (req: Request) => {
             debt_units: Number(res.debt_units ?? 0),
             next_reset_at: res.next_reset_at ?? null,
             upgrade_url: upgradeLink,
+            payment_link: dbPaymentLink,
             topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
           },
           429,

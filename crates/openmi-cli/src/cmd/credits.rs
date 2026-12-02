@@ -96,17 +96,25 @@ pub async fn execute(
     } else {
         let tier = status.plan_label();
         let active_until = if status.is_ultra() {
-            status.ultra_until.as_deref().or(status.paid_until.as_deref())
+            status
+                .ultra_until
+                .as_deref()
+                .or(status.paid_until.as_deref())
         } else {
             status.paid_until.as_deref()
         };
         if status.is_paid {
             if let Some(until) = active_until {
-                println!("Plan:          {tier} (until {})", until.get(..10).unwrap_or(until));
+                println!(
+                    "Plan:          {tier} (until {})",
+                    until.get(..10).unwrap_or(until)
+                );
             } else {
                 println!("Plan:          {tier}");
             }
-            let total = status.pass_quota_total.max(status.effective_daily_quota_limit());
+            let total = status
+                .pass_quota_total
+                .max(status.effective_daily_quota_limit());
             let remaining = if status.pass_quota_total > 0 {
                 status.pass_quota_remaining.max(0)
             } else {
