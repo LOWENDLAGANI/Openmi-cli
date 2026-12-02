@@ -118,78 +118,100 @@ function renderServiceStatus(aiEnabled) {
 
 function renderCredits(c) {
   currentCredits = c;
+  const isUltra = Boolean(c.is_ultra);
   const isPaid = Boolean(c.is_paid);
   if (isPaid) {
     window.OpenmiAds?.hideAll();
   } else {
     window.OpenmiAds?.mountAll();
   }
-  const dailyBal = Number(c.balance ?? 0);
-  const dailyLimit = Number(c.daily_limit ?? (isPaid ? 15 : 6));
   const wallet = Number(c.wallet_credit ?? 0);
-  const tokensUsed = Number(c.daily_tokens_used ?? 0);
   const quotaUsed = Number(c.daily_quota_used ?? 0);
-  const quotaLimit = Number(c.daily_quota_limit ?? (c.is_ultra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000));
+  const quotaLimit = Number(c.daily_quota_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000));
+  const passRemaining = Number(c.pass_quota_remaining ?? Math.max(0, quotaLimit - quotaUsed));
+  const passTotal = Number(c.pass_quota_total ?? quotaLimit);
   const quotaWallet = Number(c.quota_wallet ?? 0);
-  const coinUnits = Number(c.coin_quota_units ?? 100_000);
-  const totalTokens = Number(c.total_tokens_used ?? tokensUsed);
-  const maxSteps = Number(c.max_steps ?? (isPaid ? 70 : 40));
+  const debtUnits = Number(c.debt_units ?? 0);
+  const coinUnits = Number(c.coin_quota_units ?? 250_000);
+  const maxSteps = Number(c.max_steps ?? (isUltra ? 700 : isPaid ? 70 : 40));
 
   renderServiceStatus(c.ai_enabled !== false);
 
   // Tier badges & CTA
-  const tierText = isPaid ? "PAID" : "FREE";
-  const tierClass = isPaid ? "badge badge-paid" : "badge badge-free";
+  const tierText = isUltra ? "ULTRA" : isPaid ? "PAID" : quotaWallet > 0 ? "PAYG" : "FREE";
+  const tierClass = isPaid || quotaWallet > 0 ? "badge badge-paid" : "badge badge-free";
   $("sidebar-tier").textContent = tierText;
   $("sidebar-tier").className = tierClass;
   $("metric-tier-badge").textContent = tierText;
   $("metric-tier-badge").className = tierClass;
-  $("btn-upgrade-cta").textContent = isPaid ? "Extend Pass" : "Upgrade Pass";
+  $("btn-upgrade-cta").textContent = isPaid ? "Extend Pass" : "Top Up / Upgrade";
 
-  const paidNote = isPaid && c.paid_until ? `Paid until ${fmtDate(c.paid_until)}` : "Free tier · 00:00 UTC reset";
+  const activeUntil = isUltra && c.ultra_until ? c.ultra_until : c.paid_until;
+  const paidNote = isPaid && activeUntil
+    ? `${isUltra ? "Ultra" : "Pass"} until ${fmtDate(activeUntil)}`
+    : quotaWallet > 0
+      ? `PAYG (${fmtTokens(quotaWallet)} units) · Free 150k/day`
+      : "Free tier · 150k units/day (00:00 UTC)";
   $("sidebar-paid-until").textContent = paidNote;
 
-  // Backup overage tank & reset countdown (no raw token counts exposed)
-  $("metric-quota-wallet").textContent = quotaWallet > 0 ? "Available" : "Empty";
+  // PAYG wallet & reset / expiry info
+  $("metric-quota-wallet").textContent = debtUnits > 0
+    ? `-${fmtTokens(debtUnits)} debt`
+    : quotaWallet > 0
+      ? `${fmtTokens(quotaWallet)} units`
+      : "0 units";
   const resetIn = fmtCountdown(c.next_reset_at);
-  $("metric-reset-countdown").textContent = resetIn
-    ? `Daily pool resets in ${resetIn} (00:00 UTC)`
-    : "Non-expiring backup tank · resets 00:00 UTC";
+  $("metric-reset-countdown").textContent = debtUnits > 0
+    ? `Overage debt (${fmtTokens(debtUnits)} units) — top up to settle`
+    : isPaid
+      ? "Never-expiring PAYG wallet · covers pass overages automatically"
+      : resetIn
+        ? `Never-expiring PAYG wallet · Free pool resets in ${resetIn}`
+        : "Never-expiring PAYG wallet (250k units / RM 1)";
 
-  // Daily quota remaining (percentage only)
-  if (quotaLimit > 0) {
-    const remainingPct = Math.max(
-      0,
-      Math.min(100, Math.round(((quotaLimit - quotaUsed) / quotaLimit) * 100)),
-    );
-    $("metric-daily-tokens").textContent = `${remainingPct}% left`;
+  // Active Pass Bundle or Free Daily Allowance
+  const poolLimit = isPaid ? Math.max(0, passTotal) : Math.max(0, quotaLimit);
+  const poolRemaining = isPaid ? Math.max(0, passRemaining) : Math.max(0, quotaLimit - quotaUsed);
+  if (poolLimit > 0) {
+    const remainingPct = Math.max(0, Math.min(100, Math.round((poolRemaining / poolLimit) * 100)));
+    $("metric-daily-tokens").textContent = `${fmtTokens(poolRemaining)} / ${fmtTokens(poolLimit)}`;
     $("metric-token-pct").textContent = `${remainingPct}%`;
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${remainingPct}%`;
     tokBar.className = `progress-fill${remainingPct === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
-    $("metric-token-sub").textContent =
-      remainingPct === 0
-        ? quotaWallet > 0
-          ? "Daily quota used — drawing from backup tank"
-          : "Daily quota used — resets at 00:00 UTC"
-        : "Daily allowance remaining · resets at 00:00 UTC";
+    if (isPaid) {
+      $("metric-token-sub").textContent =
+        poolRemaining === 0
+          ? quotaWallet > 0
+            ? "Pass bundle used — drawing seamlessly from PAYG wallet"
+            : "Pass bundle exhausted — top up PAYG (RM 5 = 1.25M units) or renew pass"
+          : `Pass bundle remaining · valid until ${fmtDate(activeUntil)}`;
+    } else {
+      $("metric-token-sub").textContent =
+        poolRemaining === 0
+          ? quotaWallet > 0
+            ? "Free daily quota used — drawing seamlessly from PAYG wallet"
+            : "Free daily quota used — resets 00:00 UTC or top up PAYG"
+          : "Free daily allowance remaining · resets 00:00 UTC";
+    }
   } else {
-    $("metric-daily-tokens").textContent = "100% left";
-    $("metric-token-pct").textContent = "∞";
-    $("bar-daily-tokens").style.width = "100%";
-    $("metric-token-sub").textContent = "Unlimited daily quota";
+    $("metric-daily-tokens").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} PAYG` : "0 units";
+    $("metric-token-pct").textContent = quotaWallet > 0 ? "PAYG" : "0%";
+    $("bar-daily-tokens").style.width = quotaWallet > 0 ? "100%" : "0%";
+    $("metric-token-sub").textContent = "PAYG mode — billed directly from your never-expiring wallet";
   }
 
   // Wallet & turns
   $("metric-max-steps").textContent = `${maxSteps} turns`;
   if ($("metric-pass-duration")) {
-    $("metric-pass-duration").textContent = quotaWallet > 0 ? "Backup ready" : "No backup";
+    $("metric-pass-duration").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} PAYG` : "0 PAYG";
   }
-  $("metric-wallet-line").textContent = `Wallet: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} · ${paidNote}`;
+  $("metric-wallet-line").textContent = `Promo Coins: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (1 Coin = ${fmtTokens(coinUnits)} units) · ${paidNote}`;
 
   // Wallet Coin -> Paid Plan conversion panel
   const cost15 = Number(c.pass_15_coin_cost ?? 15);
   const cost30 = Number(c.pass_30_coin_cost ?? 29);
+  const costUltra = Number(c.ultra_30_coin_cost ?? 89);
   const walletBadge = $("convert-wallet-badge");
   if (walletBadge) walletBadge.textContent = `${wallet} ${wallet === 1 ? "Coin" : "Coins"}`;
 
@@ -212,15 +234,19 @@ function renderCredits(c) {
   };
   updateConvertCard("15", cost15);
   updateConvertCard("30", cost30);
+  updateConvertCard("ultra", costUltra);
 
-  // Backup overage strip
+  // PAYG status strip
   const desc = $("pass-status-desc");
   if (desc) {
-    if (quotaWallet > 0) {
+    if (debtUnits > 0) {
       desc.textContent =
-        "Your backup tank is charged only after your daily quota reaches 0%, and never expires.";
+        `You have ${fmtTokens(debtUnits)} units of overage debt from your last turn. Your next top-up or pass purchase settles it automatically.`;
+    } else if (quotaWallet > 0) {
+      desc.textContent =
+        `You have ${fmtTokens(quotaWallet)} never-expiring PAYG units. They cover pass overages and unlock all paid models automatically.`;
     } else {
-      desc.textContent = "No backup overage. Convert Coins anytime to keep working past your daily quota.";
+      desc.textContent = "Top up RM 1+ on /pay to get 250,000 never-expiring PAYG units per RM 1 immediately (no manual conversion needed).";
     }
   }
 
@@ -230,7 +256,7 @@ function renderCredits(c) {
 function renderModels() {
   const tbody = $("models-tbody");
   const q = ($("model-search").value || "").trim().toLowerCase();
-  const isPaid = Boolean(currentCredits?.is_paid);
+  const isPaid = Boolean(currentCredits?.is_paid) || Number(currentCredits?.quota_wallet ?? 0) > 0;
   const aiOnline = currentCredits ? currentCredits.ai_enabled !== false : true;
   const activeModel = null;
 

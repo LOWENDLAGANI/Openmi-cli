@@ -513,17 +513,24 @@ function resolveModelPricing(
 ): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean } {
   const byRequested = catalog.find((m) => m.id === requestedModel);
   const byUpstream = catalog.find((m) => m.id === upstreamModel);
+  const isDefaultAlias = !requestedModel || requestedModel === "openmi-default";
   const matched = byRequested ?? byUpstream;
+  // For `openmi-default`, inherit the upstream `llm_default_model` multiplier so
+  // switching the default upstream model automatically updates unit weighting.
+  const multSource = isDefaultAlias ? (byUpstream ?? byRequested) : matched;
   const passModelId = requestedModel || "openmi-default";
   const creditCost =
     matched && typeof matched.credit_cost === "number" && Number.isFinite(matched.credit_cost) && matched.credit_cost >= 0
       ? Math.floor(matched.credit_cost)
       : fallbackCost;
   const tokenMultiplier =
-    matched && typeof matched.token_multiplier === "number" && Number.isFinite(matched.token_multiplier) && matched.token_multiplier >= 0
-      ? matched.token_multiplier
+    multSource &&
+    typeof multSource.token_multiplier === "number" &&
+    Number.isFinite(multSource.token_multiplier) &&
+    multSource.token_multiplier >= 0
+      ? multSource.token_multiplier
       : fallbackMultiplier;
-  const paidOnly = Boolean(matched?.paid_only);
+  const paidOnly = isDefaultAlias ? false : Boolean(matched?.paid_only);
   return { passModelId, creditCost, tokenMultiplier, paidOnly };
 }
 
@@ -559,6 +566,24 @@ Deno.serve(async (req: Request) => {
       403,
     );
   }
+  // Enforce email verification for new email/password signups (grandfathered before 2026-12-02).
+  const EMAIL_VERIFY_CUTOFF_MS = Date.parse("2026-12-02T00:00:00Z");
+  const createdAtMs = userData.user.created_at ? Date.parse(userData.user.created_at) : 0;
+  const authProvider = String(userData.user.app_metadata?.provider ?? "email");
+  if (
+    authProvider === "email" &&
+    Number.isFinite(createdAtMs) &&
+    createdAtMs >= EMAIL_VERIFY_CUTOFF_MS &&
+    !userData.user.email_confirmed_at
+  ) {
+    return jsonResponse(
+      {
+        error: "email_not_verified",
+        message: "Please confirm your email address before using Openmi. Check your inbox for the verification link.",
+      },
+      403,
+    );
+  }
   const userId = userData.user.id;
   const clientIp = getClientIp(req);
 
@@ -588,7 +613,7 @@ Deno.serve(async (req: Request) => {
   let paidMaxOutputTokens = 16_384;
   let ipChatRpm = 90;
   let globalChatRpm = 600;
-  let globalDailyTokenLimit = 150_000_000;
+  let globalDailyTokenLimit = 20_000_000;
 
   try {
     const { data: cfg } = await admin
@@ -735,6 +760,8 @@ Deno.serve(async (req: Request) => {
   let upstreamCandidates: UpstreamCandidate[] = [];
   let passMeta: Record<string, unknown> = {};
   let chargeMultiplier = 1;
+  let chargeModelId = upstreamModel || "openmi-default";
+  let chargePaidOnly = false;
 
   if (byokParsed) {
     // 3b. BYOK path: resolve user-owned provider, verify model, decrypt key, bypass credits & daily caps.
@@ -873,13 +900,15 @@ Deno.serve(async (req: Request) => {
       dbTokenMultiplier,
     );
     chargeMultiplier = tokenMultiplier;
+    chargeModelId = upstreamModel || passModelId;
+    chargePaidOnly = paidOnly;
 
-    // 4. Gate the turn on the daily token quota. Nothing is charged up front:
-    //    the charge is settled from measured usage once the turn finishes or is cancelled.
+    // 4. Gate the turn on the unified quota meter (duration pass bundle / free daily / PAYG wallet).
+    //    Nothing is charged up front: usage is settled once the turn finishes or is cancelled.
     const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
       p_user_id: userId,
       p_paid_only: paidOnly,
-      p_allow_wallet: allowWallet,
+      p_allow_wallet: true,
     });
 
     if (quotaErr) {
@@ -891,30 +920,32 @@ Deno.serve(async (req: Request) => {
       passMeta = res;
       const status = String(res.status ?? "");
 
+      if (status === "debt_owed") {
+        const debtUnits = Number(res.debt_units ?? 0);
+        const coinUnits = Math.max(1, Number(res.coin_quota_units ?? 250_000));
+        const minRm = Math.max(1, Math.ceil(debtUnits / coinUnits));
+        return jsonResponse(
+          {
+            error: "debt_owed",
+            message: `Previous turn overage balance (${debtUnits.toLocaleString("en-US")} units) must be settled before continuing. Top up at least RM ${minRm} (or RM 5 for 1.25M units) or buy a pass at ${upgradeLink}`,
+            debt_units: debtUnits,
+            quota_wallet: Number(res.quota_wallet ?? 0),
+            pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
+            upgrade_url: upgradeLink,
+            topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
+          },
+          429,
+        );
+      }
+
       if (status === "plan_required") {
         return jsonResponse(
           {
             error: "plan_required",
-            message: `Model '${passModelId}' requires an active Paid pass. Upgrade at ${upgradeLink}`,
+            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a PAYG balance. Top up RM 5 (1.25M units) or buy a pass at ${upgradeLink}`,
             upgrade_url: upgradeLink,
           },
           403,
-        );
-      }
-
-      if (status === "wallet_confirmation_required") {
-        const banked = Number(res.quota_wallet ?? 0);
-        return jsonResponse(
-          {
-            error: "wallet_confirmation_required",
-            message: `Your daily quota is used up. Spend banked overage tokens (${banked.toLocaleString("en-US")} available) to keep going?`,
-            daily_quota_used: Number(res.daily_quota_used ?? 0),
-            daily_quota_limit: Number(res.daily_quota_limit ?? 0),
-            quota_wallet: banked,
-            next_reset_at: res.next_reset_at ?? null,
-            payment_link: res.payment_link ?? null,
-          },
-          402,
         );
       }
 
@@ -922,16 +953,20 @@ Deno.serve(async (req: Request) => {
         const used = Number(res.daily_quota_used ?? 0);
         const limit = Number(res.daily_quota_limit ?? 0);
         const isPaid = Boolean(res.is_paid);
-        const upgradeHint = isPaid ? "" : ` or upgrade at ${upgradeLink}`;
+        const resetHint = isPaid ? "" : " Free quota resets at 00:00 UTC.";
         return jsonResponse(
           {
             error: "daily_quota_exceeded",
-            message: `Daily token quota reached (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} tokens today). Resets at 00:00 UTC. Top up at ${upgradeLink}${upgradeHint}`,
+            message: `Quota exhausted (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} units used, 0 PAYG units left).${resetHint} Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`,
             daily_quota_used: used,
             daily_quota_limit: limit,
+            pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
+            pass_quota_total: Number(res.pass_quota_total ?? 0),
             quota_wallet: Number(res.quota_wallet ?? 0),
+            debt_units: Number(res.debt_units ?? 0),
             next_reset_at: res.next_reset_at ?? null,
             upgrade_url: upgradeLink,
+            topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
           },
           429,
         );
@@ -1269,7 +1304,9 @@ Deno.serve(async (req: Request) => {
           p_user_id: userId,
           p_tokens: tokensToRecord,
           p_multiplier: chargeMultiplier,
-          p_allow_wallet: allowWallet,
+          p_allow_wallet: true,
+          p_model_id: chargeModelId,
+          p_paid_only: chargePaidOnly,
         }),
         releaseSlot(tokensToRecord),
       ]);

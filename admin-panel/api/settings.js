@@ -3,10 +3,10 @@ import { getSupabaseConfig, maskApiKey, readBody, requireAdminAuth, sendJson, su
 const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 
 const DEFAULT_MODELS = [
-  { id: "openmi-default", label: "Openmi Default", context_window: 128000, credit_cost: 3, paid_only: false },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, credit_cost: 2, paid_only: false },
-  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, credit_cost: 3, paid_only: false },
-  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, credit_cost: 3, paid_only: true },
+  { id: "openmi-default", label: "Openmi Default", context_window: 128000, credit_cost: 3, token_multiplier: 1.0, paid_only: false },
+  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, credit_cost: 2, token_multiplier: 1.0, paid_only: false },
+  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, credit_cost: 3, token_multiplier: 8.0, paid_only: true },
+  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, credit_cost: 3, token_multiplier: 10.0, paid_only: true },
 ];
 
 async function fetchRow() {
@@ -82,6 +82,10 @@ function normalizeModels(list, existing = []) {
         typeof m.credit_cost === "number" && Number.isFinite(m.credit_cost) && m.credit_cost >= 0
           ? Math.floor(m.credit_cost)
           : 3,
+      token_multiplier:
+        typeof m.token_multiplier === "number" && Number.isFinite(m.token_multiplier) && m.token_multiplier >= 0
+          ? Number(m.token_multiplier)
+          : 1.0,
       paid_only: Boolean(m.paid_only),
     }));
 }
@@ -118,14 +122,20 @@ function formatSettings(row, supabaseUrl) {
     starter_credits: typeof row?.starter_credits === "number" ? row.starter_credits : 6,
     free_daily_credits: typeof row?.free_daily_credits === "number" ? row.free_daily_credits : 6,
     paid_daily_credits: typeof row?.paid_daily_credits === "number" ? row.paid_daily_credits : 15,
-    free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 2000000,
-    paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 7000000,
-    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 1000000,
+    free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 150000,
+    paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 5000000,
+    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 150000,
     paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 5000000,
-    ultra_daily_quota: typeof row?.ultra_daily_quota === "number" ? row.ultra_daily_quota : 10000000,
-    coin_quota_units: typeof row?.coin_quota_units === "number" ? row.coin_quota_units : 100000,
+    ultra_daily_quota: typeof row?.ultra_daily_quota === "number" ? row.ultra_daily_quota : 15000000,
+    pass_15_quota: typeof row?.pass_15_quota === "number" ? row.pass_15_quota : 2500000,
+    pass_30_quota: typeof row?.pass_30_quota === "number" ? row.pass_30_quota : 5000000,
+    ultra_30_quota: typeof row?.ultra_30_quota === "number" ? row.ultra_30_quota : 15000000,
+    coin_quota_units: typeof row?.coin_quota_units === "number" ? row.coin_quota_units : 250000,
     default_token_multiplier:
       typeof row?.default_token_multiplier === "number" ? row.default_token_multiplier : 1.0,
+    cogs_usd_per_million_units:
+      typeof row?.cogs_usd_per_million_units === "number" ? Number(row.cogs_usd_per_million_units) : 0.5,
+    myr_per_usd: typeof row?.myr_per_usd === "number" ? Number(row.myr_per_usd) : 4.45,
     free_max_steps: typeof row?.free_max_steps === "number" ? row.free_max_steps : 40,
     paid_max_steps: typeof row?.paid_max_steps === "number" ? row.paid_max_steps : 70,
     pass_duration_minutes: typeof row?.pass_duration_minutes === "number" ? row.pass_duration_minutes : 60,
@@ -144,7 +154,7 @@ function formatSettings(row, supabaseUrl) {
     ip_chat_rpm: typeof row?.ip_chat_rpm === "number" ? row.ip_chat_rpm : 90,
     global_chat_rpm: typeof row?.global_chat_rpm === "number" ? row.global_chat_rpm : 600,
     global_daily_token_limit:
-      typeof row?.global_daily_token_limit === "number" ? row.global_daily_token_limit : 150000000,
+      typeof row?.global_daily_token_limit === "number" ? row.global_daily_token_limit : 20000000,
     payment_link: row?.payment_link || DEFAULT_PAYMENT_LINK,
     topup_paused: Boolean(row?.topup_paused),
     referral_enabled: row?.referral_enabled !== false,
@@ -152,6 +162,7 @@ function formatSettings(row, supabaseUrl) {
     referral_invitee_coins: Number(row?.referral_invitee_coins ?? 3),
     pass_15_coin_cost: typeof row?.pass_15_coin_cost === "number" && row.pass_15_coin_cost > 0 ? row.pass_15_coin_cost : 15,
     pass_30_coin_cost: typeof row?.pass_30_coin_cost === "number" && row.pass_30_coin_cost > 0 ? row.pass_30_coin_cost : 29,
+    ultra_30_coin_cost: typeof row?.ultra_30_coin_cost === "number" && row.ultra_30_coin_cost > 0 ? row.ultra_30_coin_cost : 89,
     sponsor_7d_price_myr: Number(row?.sponsor_7d_price_myr ?? 25),
     sponsor_14d_price_myr: Number(row?.sponsor_14d_price_myr ?? 45),
     sponsor_30d_price_myr: Number(row?.sponsor_30d_price_myr ?? 80),
@@ -292,7 +303,14 @@ export default async function handler(req, res) {
         }
         patch.paid_daily_token_limit = Math.floor(v);
       }
-      for (const key of ["free_daily_quota", "paid_daily_quota", "ultra_daily_quota"]) {
+      for (const key of [
+        "free_daily_quota",
+        "paid_daily_quota",
+        "ultra_daily_quota",
+        "pass_15_quota",
+        "pass_30_quota",
+        "ultra_30_quota",
+      ]) {
         if (body[key] !== undefined) {
           const v = Number(body[key]);
           if (!Number.isFinite(v) || v < 0) {
@@ -300,6 +318,25 @@ export default async function handler(req, res) {
           }
           patch[key] = Math.floor(v);
         }
+      }
+      if (body.ultra_30_coin_cost !== undefined) {
+        const v = Math.floor(Number(body.ultra_30_coin_cost) || 0);
+        if (v < 1) return sendJson(res, 400, { error: "ultra_30_coin_cost must be >= 1" });
+        patch.ultra_30_coin_cost = v;
+      }
+      if (body.cogs_usd_per_million_units !== undefined) {
+        const v = Number(body.cogs_usd_per_million_units);
+        if (!Number.isFinite(v) || v < 0) {
+          return sendJson(res, 400, { error: "cogs_usd_per_million_units must be >= 0" });
+        }
+        patch.cogs_usd_per_million_units = Math.round(v * 10000) / 10000;
+      }
+      if (body.myr_per_usd !== undefined) {
+        const v = Number(body.myr_per_usd);
+        if (!Number.isFinite(v) || v <= 0) {
+          return sendJson(res, 400, { error: "myr_per_usd must be > 0" });
+        }
+        patch.myr_per_usd = Math.round(v * 10000) / 10000;
       }
       if (body.coin_quota_units !== undefined) {
         const v = Number(body.coin_quota_units);

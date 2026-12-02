@@ -146,6 +146,13 @@ $("toggle-mode").addEventListener("click", () => {
     : "Don't have an account?";
   $("toggle-mode").textContent = isSignUpMode ? "Sign in" : "Create account";
   $("password-input").autocomplete = isSignUpMode ? "new-password" : "current-password";
+  const tsBox = $("turnstile-signup");
+  if (tsBox) {
+    tsBox.classList.toggle("hidden", !isSignUpMode);
+    if (isSignUpMode) {
+      mountTurnstile("turnstile-signup");
+    }
+  }
   showStatus("");
 });
 
@@ -159,13 +166,29 @@ $("email-form").addEventListener("submit", async (e) => {
 
   try {
     if (isSignUpMode) {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      if (data.session) {
+      const captchaToken = getTurnstileToken("turnstile-signup");
+      if (!captchaToken) {
+        showStatus("Please complete the Cloudflare verification check before creating an account.", "error");
+        return;
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          captchaToken,
+          emailRedirectTo: `${window.location.origin}/verify`,
+        },
+      });
+      if (error) {
+        resetTurnstile("turnstile-signup");
+        throw error;
+      }
+      if (data.session && data.user?.email_confirmed_at) {
         renderView(data.session);
       } else {
+        resetTurnstile("turnstile-signup");
         showStatus(
-          "Account created! Check your email to confirm your address, then sign in.",
+          "Account created! Check your email to confirm your address before activating your free quota.",
           "ok",
         );
       }

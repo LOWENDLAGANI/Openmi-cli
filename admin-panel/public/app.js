@@ -118,7 +118,7 @@ function renderSettings(s) {
   $("free-daily-tokens").value = s.free_daily_quota ?? 1000000;
   $("paid-daily-tokens").value = s.paid_daily_quota ?? 5000000;
   $("ultra-daily-tokens").value = s.ultra_daily_quota ?? 10000000;
-  $("coin-quota-units").value = s.coin_quota_units ?? 100000;
+  $("coin-quota-units").value = s.coin_quota_units ?? 250000;
   $("default-token-multiplier").value = s.default_token_multiplier ?? 1.0;
   $("free-max-steps").value = s.free_max_steps ?? 40;
   $("paid-max-steps").value = s.paid_max_steps ?? 70;
@@ -932,6 +932,26 @@ async function loadAll() {
     renderUsers();
     renderDevices(devicesRes.devices || []);
     renderPayments(paymentsRes.requests || [], paymentsRes.pending_count || 0);
+    const kpi = paymentsRes.financial_kpis;
+    if (kpi) {
+      const revEl = $("metric-rev-30d");
+      const cogsEl = $("metric-cogs-30d");
+      const marginEl = $("metric-margin-30d");
+      const unitsEl = $("metric-units-30d");
+      if (revEl) revEl.textContent = `RM ${Number(kpi.gross_revenue_myr || 0).toFixed(2)}`;
+      if (cogsEl) {
+        cogsEl.textContent = `RM ${Number(kpi.est_cogs_myr || 0).toFixed(2)} ($${Number(kpi.est_cogs_usd || 0).toFixed(2)})`;
+      }
+      if (marginEl) {
+        const m = Number(kpi.est_gross_margin_pct ?? 0);
+        marginEl.textContent = `${m.toFixed(1)}%`;
+        marginEl.style.color = m >= 50 ? "var(--ok, #22c55e)" : m >= 0 ? "var(--warn, #f59e0b)" : "var(--danger, #ef4444)";
+      }
+      if (unitsEl) {
+        const u = Number(kpi.total_units_30d || 0);
+        unitsEl.textContent = u >= 1_000_000 ? `${(u / 1_000_000).toFixed(2)}M` : u.toLocaleString("en-US");
+      }
+    }
     renderCodes(codesRes.codes || []);
     renderWaitlist(waitlistRes.entries || []);
     renderSponsors(sponsorsRes.sponsors || []);
@@ -970,7 +990,7 @@ $("save-provider-btn").addEventListener("click", async () => {
       free_daily_quota: Number($("free-daily-tokens").value),
       paid_daily_quota: Number($("paid-daily-tokens").value),
       ultra_daily_quota: Number($("ultra-daily-tokens").value),
-      coin_quota_units: Math.max(1, Math.floor(Number($("coin-quota-units").value) || 100000)),
+      coin_quota_units: Math.max(1, Math.floor(Number($("coin-quota-units").value) || 250000)),
       default_token_multiplier: Math.max(0, Number($("default-token-multiplier").value) || 1),
       free_max_steps: Number($("free-max-steps").value),
       paid_max_steps: Number($("paid-max-steps").value),

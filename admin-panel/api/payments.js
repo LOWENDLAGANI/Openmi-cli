@@ -38,15 +38,47 @@ export default async function handler(req, res) {
         }
         return all;
       };
-      const [requests, allUsers, creditRows] = await Promise.all([
+      const since30dIso = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const [requests, allUsers, creditRows, revRows, usageRows, settingsRows] = await Promise.all([
         supabaseFetch(
           "/rest/v1/payment_requests?select=*&order=created_at.desc&limit=60",
         ),
         fetchAllAuthUsers(),
         supabaseFetch(
-          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,paid_until",
+          "/rest/v1/user_credits?select=user_id,plan,balance,wallet_credit,paid_until,pass_quota_remaining,quota_wallet,debt_units",
+        ).catch(() => []),
+        supabaseFetch(
+          `/rest/v1/payment_requests?select=amount_myr,status,created_at&status=in.(approved,converted)&created_at=gte.${encodeURIComponent(since30dIso)}&limit=5000`,
+        ).catch(() => []),
+        supabaseFetch(
+          `/rest/v1/credit_ledger?select=unit_delta,wallet_delta,created_at&kind=eq.token_charge&created_at=gte.${encodeURIComponent(since30dIso)}&limit=10000`,
+        ).catch(() => []),
+        supabaseFetch(
+          "/rest/v1/app_settings?id=eq.1&select=cogs_usd_per_million_units,myr_per_usd",
         ).catch(() => []),
       ]);
+
+      const cfgRow = Array.isArray(settingsRows) && settingsRows[0] ? settingsRows[0] : {};
+      const cogsUsdPerM = Number(cfgRow.cogs_usd_per_million_units ?? 0.5);
+      const myrPerUsd = Number(cfgRow.myr_per_usd ?? 4.45);
+      const grossRevenueMyr30d = (Array.isArray(revRows) ? revRows : []).reduce(
+        (sum, r) => sum + Math.max(0, Number(r.amount_myr) || 0),
+        0,
+      );
+      const totalUnits30d = (Array.isArray(usageRows) ? usageRows : []).reduce((sum, r) => {
+        const u = Number(r.unit_delta);
+        const fallback = Number(r.wallet_delta);
+        const val = Number.isFinite(u) && u !== 0 ? Math.abs(u) : Math.abs(fallback || 0);
+        return sum + val;
+      }, 0);
+      const estCogsUsd30d = (totalUnits30d / 1_000_000) * cogsUsdPerM;
+      const estCogsMyr30d = estCogsUsd30d * myrPerUsd;
+      const estGrossMarginPct =
+        grossRevenueMyr30d > 0
+          ? ((grossRevenueMyr30d - estCogsMyr30d) / grossRevenueMyr30d) * 100
+          : totalUnits30d > 0
+            ? -100
+            : 100;
 
       const emailMap = new Map();
       for (const u of allUsers) {
@@ -84,6 +116,16 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         pending_count: pending.length,
         requests: enriched,
+        financial_kpis: {
+          window_days: 30,
+          gross_revenue_myr: Math.round(grossRevenueMyr30d * 100) / 100,
+          total_units_30d: totalUnits30d,
+          est_cogs_usd: Math.round(estCogsUsd30d * 100) / 100,
+          est_cogs_myr: Math.round(estCogsMyr30d * 100) / 100,
+          est_gross_margin_pct: Math.round(estGrossMarginPct * 10) / 10,
+          cogs_usd_per_million_units: cogsUsdPerM,
+          myr_per_usd: myrPerUsd,
+        },
       });
     }
 
@@ -174,8 +216,9 @@ export default async function handler(req, res) {
           : null;
 
       const overridePlanRaw = String(body.override_plan_id || "").trim();
-      const overridePlan =
-        overridePlanRaw === "pass-15" || overridePlanRaw === "pass-30" ? overridePlanRaw : null;
+      const overridePlan = ["pass-15", "pass-30", "ultra-30", "wallet-topup"].includes(overridePlanRaw)
+        ? overridePlanRaw
+        : null;
 
       const result = await supabaseFetch("/rest/v1/rpc/review_payment_request", {
         method: "POST",

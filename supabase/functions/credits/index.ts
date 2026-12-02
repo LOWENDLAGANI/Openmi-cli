@@ -95,6 +95,24 @@ Deno.serve(async (req: Request) => {
   }
 
   const userId = userData.user.id;
+  // Enforce email verification for new email/password signups before initializing free-tier quota.
+  const EMAIL_VERIFY_CUTOFF_MS = Date.parse("2026-12-02T00:00:00Z");
+  const createdAtMs = userData.user.created_at ? Date.parse(userData.user.created_at) : 0;
+  const authProvider = String(userData.user.app_metadata?.provider ?? "email");
+  if (
+    authProvider === "email" &&
+    Number.isFinite(createdAtMs) &&
+    createdAtMs >= EMAIL_VERIFY_CUTOFF_MS &&
+    !userData.user.email_confirmed_at
+  ) {
+    return jsonResponse(
+      {
+        error: "email_not_verified",
+        message: "Please confirm your email address to activate your Openmi account.",
+      },
+      403,
+    );
+  }
 
   if (req.method === "POST") {
     const rlPost = await checkSimpleRateLimit("credits-convert", userId, 10, 60);
@@ -113,7 +131,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "invalid_json", message: "Invalid JSON body." }, 400);
     }
 
-    // `action: "convert_quota"` buys non-expiring overage units with wallet Coins.
+    // `action: "convert_quota"` buys non-expiring PAYG units with wallet Coins.
     if (body.action === "convert_quota") {
       const coins = Math.floor(Number(body.coins ?? 0));
       if (!Number.isFinite(coins) || coins <= 0) {
@@ -135,8 +153,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const planId = typeof body.plan_id === "string" ? body.plan_id.trim() : "";
-    if (planId !== "pass-15" && planId !== "pass-30") {
-      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15 or pass-30." }, 400);
+    if (planId !== "pass-15" && planId !== "pass-30" && planId !== "ultra-30") {
+      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15, pass-30, or ultra-30." }, 400);
     }
 
     const { data: converted, error: convertErr } = await admin.rpc("convert_wallet_coins_to_pass", {
@@ -167,7 +185,7 @@ Deno.serve(async (req: Request) => {
     admin.rpc("sync_user_daily_credits", { p_user_id: userId }),
     admin
       .from("app_settings")
-      .select("ai_enabled, pass_15_coin_cost, pass_30_coin_cost, coin_quota_units")
+      .select("ai_enabled, pass_15_coin_cost, pass_30_coin_cost, ultra_30_coin_cost, coin_quota_units, pass_15_quota, pass_30_quota, ultra_30_quota, free_daily_quota")
       .eq("id", 1)
       .maybeSingle(),
   ]);
@@ -181,10 +199,14 @@ Deno.serve(async (req: Request) => {
     settingsRow && typeof settingsRow.pass_30_coin_cost === "number" && settingsRow.pass_30_coin_cost > 0
       ? Math.floor(settingsRow.pass_30_coin_cost)
       : 29;
+  const ultra30CoinCost =
+    settingsRow && typeof settingsRow.ultra_30_coin_cost === "number" && settingsRow.ultra_30_coin_cost > 0
+      ? Math.floor(settingsRow.ultra_30_coin_cost)
+      : 89;
   const coinQuotaUnits =
     settingsRow && typeof settingsRow.coin_quota_units === "number" && settingsRow.coin_quota_units > 0
       ? Math.floor(settingsRow.coin_quota_units)
-      : 100_000;
+      : 250_000;
 
   if (!rpcErr && synced && typeof synced === "object") {
     const s = synced as Record<string, unknown>;
@@ -202,15 +224,25 @@ Deno.serve(async (req: Request) => {
       wallet_credit: Number(s.wallet_credit ?? 0),
       daily_limit: Number(s.daily_limit ?? (isUltra ? 150 : isPaid ? 15 : 6)),
       daily_tokens_used: Number(s.daily_tokens_used ?? 0),
-      daily_token_limit: Number(s.daily_token_limit ?? (isPaid ? 7_000_000 : 2_000_000)),
+      daily_token_limit: Number(s.daily_token_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000)),
       daily_quota_used: Number(s.daily_quota_used ?? 0),
-      daily_quota_limit: Number(s.daily_quota_limit ?? (isUltra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000)),
+      daily_quota_limit: Number(s.daily_quota_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000)),
+      free_daily_quota_used: Number(s.free_daily_quota_used ?? 0),
+      free_daily_quota_limit: Number(s.free_daily_quota_limit ?? 150_000),
+      pass_quota_remaining: Number(s.pass_quota_remaining ?? 0),
+      pass_quota_total: Number(s.pass_quota_total ?? 0),
       quota_wallet: Number(s.quota_wallet ?? 0),
+      debt_units: Number(s.debt_units ?? 0),
+      payg_mode: Boolean(s.payg_mode),
       coin_quota_units: coinQuotaUnits,
+      pass_15_quota: Number(s.pass_15_quota ?? settingsRow?.pass_15_quota ?? 2_500_000),
+      pass_30_quota: Number(s.pass_30_quota ?? settingsRow?.pass_30_quota ?? 5_000_000),
+      ultra_30_quota: Number(s.ultra_30_quota ?? settingsRow?.ultra_30_quota ?? 15_000_000),
       total_tokens_used: Number(s.total_tokens_used ?? 0),
       max_steps: Number(s.max_steps ?? (isUltra ? 700 : isPaid ? 70 : 40)),
       pass_15_coin_cost: pass15CoinCost,
       pass_30_coin_cost: pass30CoinCost,
+      ultra_30_coin_cost: ultra30CoinCost,
       ai_enabled: aiEnabled,
       next_reset_at: s.next_reset_at ?? null,
       payment_link: paymentLink,
@@ -240,11 +272,15 @@ Deno.serve(async (req: Request) => {
       wallet_credit: 0,
       daily_limit: isUltra ? 150 : isPaid ? 15 : 6,
       daily_tokens_used: 0,
-      daily_token_limit: isPaid ? 7_000_000 : 2_000_000,
+      daily_token_limit: isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000,
       daily_quota_used: 0,
-      daily_quota_limit: isUltra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000,
+      daily_quota_limit: isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000,
+      pass_quota_remaining: 0,
+      pass_quota_total: 0,
       quota_wallet: 0,
-      coin_quota_units: 100_000,
+      debt_units: 0,
+      payg_mode: false,
+      coin_quota_units: 250_000,
       max_steps: isUltra ? 700 : isPaid ? 70 : 40,
       is_ultra: isUltra,
       is_paid: isPaid,
@@ -259,11 +295,15 @@ Deno.serve(async (req: Request) => {
     wallet_credit: 0,
     daily_limit: 6,
     daily_tokens_used: 0,
-    daily_token_limit: 2_000_000,
+    daily_token_limit: 150_000,
     daily_quota_used: 0,
-    daily_quota_limit: 1_000_000,
+    daily_quota_limit: 150_000,
+    pass_quota_remaining: 0,
+    pass_quota_total: 0,
     quota_wallet: 0,
-    coin_quota_units: 100_000,
+    debt_units: 0,
+    payg_mode: false,
+    coin_quota_units: 250_000,
     max_steps: 40,
     plan: "free",
     is_ultra: false,

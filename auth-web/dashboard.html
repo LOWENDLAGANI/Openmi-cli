@@ -169,24 +169,35 @@
           <div style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
             <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>15-Day Paid Pass</strong>
+                <strong>15-Day Paid Pass (2.5M units)</strong>
                 <span class="badge badge-free mono" id="convert-cost-15">15 Coins</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-15" style="width:0%"></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-convert-15" data-convert-plan="pass-15" disabled>Convert to 15-Day Pass</button>
-                <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-15">Top Up Coins</a>
+                <a href="/pay?plan=pass-15" class="btn btn-secondary btn-sm" id="link-topup-15">Buy Pass</a>
               </div>
             </div>
             <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>30-Day Paid Pass</strong>
+                <strong>30-Day Paid Pass (5M units)</strong>
                 <span class="badge badge-free mono" id="convert-cost-30">29 Coins</span>
               </div>
               <div class="progress-track"><div class="progress-fill" id="convert-bar-30" style="width:0%"></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-convert-30" data-convert-plan="pass-30" disabled>Convert to 30-Day Pass</button>
-                <a href="/pay?plan=wallet-topup" class="btn btn-secondary btn-sm" id="link-topup-30">Top Up Coins</a>
+                <a href="/pay?plan=pass-30" class="btn btn-secondary btn-sm" id="link-topup-30">Buy Pass</a>
+              </div>
+            </div>
+            <div style="border:1px solid var(--border-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>Ultra 30-Day Pass (15M units)</strong>
+                <span class="badge badge-free mono" id="convert-cost-ultra">89 Coins</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="convert-bar-ultra" style="width:0%"></div></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-convert-ultra" data-convert-plan="ultra-30" disabled>Convert to Ultra Pass</button>
+                <a href="/pay?plan=ultra-30" class="btn btn-secondary btn-sm" id="link-topup-ultra">Buy Ultra</a>
               </div>
             </div>
           </div>

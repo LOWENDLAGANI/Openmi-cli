@@ -22,7 +22,8 @@ const DEFAULT_PLANS = [
     name: "30-day pass",
     price_myr: 29,
     days: 30,
-    upfront_credit: 3,
+    bundle_units: 5_000_000,
+    upfront_credit: 0,
     daily_credits: 15,
   },
   {
@@ -30,7 +31,8 @@ const DEFAULT_PLANS = [
     name: "15-day pass",
     price_myr: 14.99,
     days: 15,
-    upfront_credit: 2,
+    bundle_units: 2_500_000,
+    upfront_credit: 0,
     daily_credits: 15,
   },
   {
@@ -38,7 +40,8 @@ const DEFAULT_PLANS = [
     name: "Ultra",
     price_myr: 89,
     days: 30,
-    upfront_credit: 30,
+    bundle_units: 15_000_000,
+    upfront_credit: 0,
     daily_credits: 150,
   },
 ];
@@ -185,13 +188,13 @@ function renderPlans(plans, paymentLink, paused) {
       <hr class="plan-divider" />
       <p class="plan-lead">Includes:</p>
       ${renderFeatureList([
-        "1M daily token quota (resets 00:00 UTC)",
+        "150,000 units/day (resets 00:00 UTC)",
         "40 turns per prompt",
-        "Free-tier coding models",
-        "Non-expiring Wallet Coins backup tank",
+        "openmi-default (GPT-4o Mini)",
+        "PAYG wallet top-up ready (250k units / RM 1)",
         "BYOK (bring your own API keys)",
       ])}
-      <p class="plan-footnote">No card needed</p>
+      <p class="plan-footnote">No card needed · email verification required</p>
     </article>
   `;
 
@@ -199,13 +202,15 @@ function renderPlans(plans, paymentLink, paused) {
     ? `<p class="plan-price-sub is-saving">Saves ${escapeHtml(savingsFormatted)} vs two 15-day passes</p>`
     : `<p class="plan-price-sub">Short-term pass · one-time checkout</p>`;
 
+  const passBundleLabel = is15Day ? "2,500,000 units (15-day bundle)" : "5,000,000 units (30-day bundle)";
+
   const passCard = `
     <article class="plan-card is-popular">
       <div class="plan-head">
         <span class="plan-kicker">Most popular</span>
         <h2 class="plan-title">Paid Pass</h2>
       </div>
-      <p class="plan-subtitle">Higher daily quota and all frontier coding models.</p>
+      <p class="plan-subtitle">Duration-based unit bundle and all frontier coding models.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(passPrice.text)}</span>
@@ -217,11 +222,11 @@ function renderPlans(plans, paymentLink, paused) {
       <hr class="plan-divider" />
       <p class="plan-lead">Everything in Free, plus:</p>
       ${renderFeatureList([
-        "5M daily token quota (5× Free)",
+        passBundleLabel,
         "70 turns per prompt",
         "All paid-only frontier models",
-        `+${activePass.upfront_credit} upfront Wallet Coins`,
-        "Stacks onto your active pass end date",
+        "Seamless PAYG fallback if exhausted early",
+        "Stacks remaining units & days onto active pass",
       ])}
       <p class="plan-footnote">One-time payment · never auto-renews</p>
     </article>
@@ -236,7 +241,7 @@ function renderPlans(plans, paymentLink, paused) {
       <div class="plan-head">
         <h2 class="plan-title">Ultra</h2>
       </div>
-      <p class="plan-subtitle">Maximum quota and turns for heavy autonomous sessions.</p>
+      <p class="plan-subtitle">Maximum unit bundle and turns for heavy autonomous sessions.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
@@ -248,10 +253,10 @@ function renderPlans(plans, paymentLink, paused) {
       <hr class="plan-divider" />
       <p class="plan-lead">Everything in Paid Pass, plus:</p>
       ${renderFeatureList([
-        "10M daily token quota (2× Paid Pass)",
+        "15,000,000 units (30-day bundle)",
         "700 turns per prompt (10× Paid Pass)",
-        `+${ultra30.upfront_credit} upfront Wallet Coins (10× Paid Pass)`,
-        "Priority access to all frontier models",
+        "Full frontier model access",
+        "Instant auto-activation via SociaBuzz or 89 Coins",
       ])}
       <p class="plan-footnote">One-time payment · stacks onto active pass</p>
     </article>
@@ -289,10 +294,11 @@ function renderPlans(plans, paymentLink, paused) {
         .map((p) => {
           const info = formatFromMyr(p.price_myr, currState.currency);
           const priceLabel = info.text;
-          return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · +${p.upfront_credit} Wallet Coins)</option>`;
+          const bundleM = ((Number(p.bundle_units) || 0) / 1_000_000).toFixed(1).replace(/\.0$/, "");
+          return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · ${bundleM}M units)</option>`;
         })
         .join("") +
-      `<option value="wallet-topup">Top up Wallet Coins (any amount)</option>`;
+      `<option value="wallet-topup">PAYG Unit Top-up (RM 1 = 250,000 never-expiring units)</option>`;
     if (prevVal && (prevVal === "wallet-topup" || ordered.some((p) => p.id === prevVal))) {
       planSelect.value = prevVal;
     } else if (urlPlan && (urlPlan === "wallet-topup" || ordered.some((p) => p.id === urlPlan))) {
@@ -337,10 +343,11 @@ async function fetchPaymentIntentCode(planId) {
 
   if (bodyEl) {
     bodyEl.innerHTML =
-      "Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your MYR pass activates <strong>automatically</strong> after payment. If you forget the code or your pass doesn't activate within a minute, you can still upload your receipt below for manual review.";
+      "Paste your unique payment code below into the <strong>Sociabuzz Message</strong> box so your MYR purchase activates <strong>automatically</strong> after payment. If you forget the code or it doesn't activate within a minute, you can still upload your receipt below for manual review.";
   }
 
-  if (!currentSession?.access_token || (planId !== "pass-15" && planId !== "pass-30")) {
+  const supportedIntentPlans = new Set(["pass-15", "pass-30", "ultra-30", "wallet-topup"]);
+  if (!currentSession?.access_token || !supportedIntentPlans.has(planId)) {
     box.classList.add("hidden");
     currentIntentCode = "";
     return;

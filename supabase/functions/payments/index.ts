@@ -21,6 +21,7 @@ interface PlanDef {
   name: string;
   price_myr: number;
   days: number;
+  bundle_units: number;
   upfront_credit: number;
   daily_credits: number;
 }
@@ -31,7 +32,8 @@ const PLANS: PlanDef[] = [
     name: "15-day pass",
     price_myr: 14.99,
     days: 15,
-    upfront_credit: 2,
+    bundle_units: 2_500_000,
+    upfront_credit: 0,
     daily_credits: 15,
   },
   {
@@ -39,7 +41,8 @@ const PLANS: PlanDef[] = [
     name: "30-day pass",
     price_myr: 29,
     days: 30,
-    upfront_credit: 3,
+    bundle_units: 5_000_000,
+    upfront_credit: 0,
     daily_credits: 15,
   },
   {
@@ -47,7 +50,8 @@ const PLANS: PlanDef[] = [
     name: "Ultra",
     price_myr: 89,
     days: 30,
-    upfront_credit: 30,
+    bundle_units: 15_000_000,
+    upfront_credit: 0,
     daily_credits: 150,
   },
 ];
@@ -221,11 +225,16 @@ Deno.serve(async (req: Request) => {
   let freeDailyCredits = 6;
   let pass15CoinCost = 15;
   let pass30CoinCost = 29;
+  let ultra30CoinCost = 89;
+  let coinQuotaUnits = 250_000;
+  let pass15Quota = 2_500_000;
+  let pass30Quota = 5_000_000;
+  let ultra30Quota = 15_000_000;
 
   try {
     const { data: cfg } = await admin
       .from("app_settings")
-      .select("payment_link, topup_paused, paid_daily_credits, free_daily_credits, pass_15_coin_cost, pass_30_coin_cost")
+      .select("payment_link, topup_paused, paid_daily_credits, free_daily_credits, pass_15_coin_cost, pass_30_coin_cost, ultra_30_coin_cost, coin_quota_units, pass_15_quota, pass_30_quota, ultra_30_quota")
       .eq("id", 1)
       .maybeSingle();
     if (cfg) {
@@ -235,6 +244,11 @@ Deno.serve(async (req: Request) => {
       if (typeof cfg.free_daily_credits === "number") freeDailyCredits = cfg.free_daily_credits;
       if (typeof cfg.pass_15_coin_cost === "number" && cfg.pass_15_coin_cost > 0) pass15CoinCost = Math.floor(cfg.pass_15_coin_cost);
       if (typeof cfg.pass_30_coin_cost === "number" && cfg.pass_30_coin_cost > 0) pass30CoinCost = Math.floor(cfg.pass_30_coin_cost);
+      if (typeof cfg.ultra_30_coin_cost === "number" && cfg.ultra_30_coin_cost > 0) ultra30CoinCost = Math.floor(cfg.ultra_30_coin_cost);
+      if (typeof cfg.coin_quota_units === "number" && cfg.coin_quota_units > 0) coinQuotaUnits = Math.floor(cfg.coin_quota_units);
+      if (typeof cfg.pass_15_quota === "number" && cfg.pass_15_quota > 0) pass15Quota = Math.floor(cfg.pass_15_quota);
+      if (typeof cfg.pass_30_quota === "number" && cfg.pass_30_quota > 0) pass30Quota = Math.floor(cfg.pass_30_quota);
+      if (typeof cfg.ultra_30_quota === "number" && cfg.ultra_30_quota > 0) ultra30Quota = Math.floor(cfg.ultra_30_quota);
     }
   } catch (_) {
     // Use defaults if not migrated yet.
@@ -242,8 +256,9 @@ Deno.serve(async (req: Request) => {
 
   const plans = PLANS.map((p) => ({
     ...p,
+    bundle_units: p.id === "pass-15" ? pass15Quota : p.id === "ultra-30" ? ultra30Quota : pass30Quota,
     daily_credits: p.id === "ultra-30" ? paidDailyCredits * 10 : paidDailyCredits,
-    coin_cost: p.id === "pass-15" ? pass15CoinCost : p.id === "ultra-30" ? pass30CoinCost * 10 : pass30CoinCost,
+    coin_cost: p.id === "pass-15" ? pass15CoinCost : p.id === "ultra-30" ? ultra30CoinCost : pass30CoinCost,
   }));
 
   if (req.method === "GET") {
@@ -285,6 +300,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({
       user: { id: userId, email: user.email ?? "" },
       plans,
+      coin_quota_units: coinQuotaUnits,
       free_daily_credits: freeDailyCredits,
       paid_daily_credits: paidDailyCredits,
       payment_link: paymentLink,
@@ -312,9 +328,9 @@ Deno.serve(async (req: Request) => {
       }
       if (body.action === "create_intent") {
         const planId = String(body.plan_id || "").trim();
-        if (planId !== "pass-15" && planId !== "pass-30" && planId !== "ultra-30") {
+        if (planId !== "pass-15" && planId !== "pass-30" && planId !== "ultra-30" && planId !== "wallet-topup") {
           return jsonResponse(
-            { error: "invalid_plan", message: "plan_id must be pass-15, pass-30, or ultra-30." },
+            { error: "invalid_plan", message: "plan_id must be pass-15, pass-30, ultra-30, or wallet-topup." },
             400,
           );
         }
@@ -361,9 +377,9 @@ Deno.serve(async (req: Request) => {
     const isWalletTopup = planId === "wallet-topup";
     const plan = plans.find((p) => p.id === planId);
     if (!plan && !isWalletTopup) {
-      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15, pass-30, or wallet-topup." }, 400);
+      return jsonResponse({ error: "invalid_plan", message: "Choose pass-15, pass-30, ultra-30, or wallet-topup." }, 400);
     }
-    const planName = isWalletTopup ? "Wallet Coin Top-up" : plan!.name;
+    const planName = isWalletTopup ? "PAYG Unit Top-up" : plan!.name;
 
     const reference = String(form.get("reference") ?? "").trim();
     if (!reference || reference.length > 120) {

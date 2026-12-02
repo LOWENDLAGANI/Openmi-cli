@@ -52,9 +52,9 @@ pub async fn execute(
 
     if let Some(plan_id) = convert {
         let plan_id = plan_id.trim();
-        if plan_id != "pass-15" && plan_id != "pass-30" {
+        if plan_id != "pass-15" && plan_id != "pass-30" && plan_id != "ultra-30" {
             return Err(CliError::Other(anyhow::anyhow!(
-                "Invalid plan '{}'. Choose 'pass-15' or 'pass-30'.",
+                "Invalid plan '{}'. Choose 'pass-15', 'pass-30', or 'ultra-30'.",
                 plan_id
             )));
         }
@@ -95,66 +95,91 @@ pub async fn execute(
         );
     } else {
         let tier = status.plan_label();
+        let active_until = if status.is_ultra() {
+            status.ultra_until.as_deref().or(status.paid_until.as_deref())
+        } else {
+            status.paid_until.as_deref()
+        };
         if status.is_paid {
-            if let Some(ref until) = status.paid_until {
-                println!(
-                    "Plan:          {tier} (until {})",
-                    until.get(..10).unwrap_or(until)
-                );
+            if let Some(until) = active_until {
+                println!("Plan:          {tier} (until {})", until.get(..10).unwrap_or(until));
             } else {
                 println!("Plan:          {tier}");
             }
+            let total = status.pass_quota_total.max(status.effective_daily_quota_limit());
+            let remaining = if status.pass_quota_total > 0 {
+                status.pass_quota_remaining.max(0)
+            } else {
+                (total - status.daily_quota_used).max(0)
+            };
+            println!(
+                "Pass Bundle:   {} / {} units remaining",
+                openmi_core::format_token_count(remaining),
+                openmi_core::format_token_count(total)
+            );
         } else {
             println!("Plan:          {tier}");
-        }
-        let quota_cap = status.effective_daily_quota_limit();
-        if quota_cap > 0 {
-            println!(
-                "Daily Quota:   {} / {} tokens (resets 00:00 UTC)",
-                openmi_core::format_token_count(status.daily_quota_used),
-                openmi_core::format_token_count(quota_cap)
-            );
-        } else {
-            println!(
-                "Daily Quota:   {} (unlimited)",
-                openmi_core::format_token_count(status.daily_quota_used)
-            );
+            let quota_cap = status.effective_daily_quota_limit();
+            if quota_cap > 0 {
+                println!(
+                    "Free Daily:    {} / {} units used (resets 00:00 UTC)",
+                    openmi_core::format_token_count(status.daily_quota_used),
+                    openmi_core::format_token_count(quota_cap)
+                );
+            } else {
+                println!("Free Daily:    0 units (PAYG mode)");
+            }
         }
         println!(
-            "Quota Wallet:  {} tokens (overage, never expires)",
+            "PAYG Wallet:   {} units (never expires · 250k units / RM 1)",
             openmi_core::format_token_count(status.quota_wallet)
         );
+        if status.debt_units > 0 {
+            println!(
+                "Overage Debt:  {} units (auto-settled on next top-up or pass)",
+                openmi_core::format_token_count(status.debt_units)
+            );
+        }
         println!(
             "Max Turns:     {} steps/prompt",
             status.effective_max_steps()
         );
         println!(
-            "Wallet Coins:  {} (1 Coin = {} tokens via `openmi credits --convert-quota N`)",
+            "Promo Coins:   {} (1 Coin = {} units via `openmi credits --convert-quota N`)",
             status.wallet_credit,
             openmi_core::format_token_count(status.effective_coin_quota_units())
         );
         let cost_15 = status.pass_15_coin_cost.unwrap_or(15);
         let cost_30 = status.pass_30_coin_cost.unwrap_or(29);
+        let cost_ultra = status.ultra_30_coin_cost.unwrap_or(89);
         let short_15 = (cost_15 - status.wallet_credit).max(0);
         let short_30 = (cost_30 - status.wallet_credit).max(0);
+        let short_ultra = (cost_ultra - status.wallet_credit).max(0);
         println!(
-            "Convert Plan:  pass-15: {} coins ({}) · pass-30: {} coins ({})",
+            "Convert Plan:  pass-15: {}c ({}) · pass-30: {}c ({}) · ultra-30: {}c ({})",
             cost_15,
             if short_15 == 0 {
-                "ready: openmi credits --convert pass-15".to_string()
+                "ready".to_string()
             } else {
-                format!("need {} more", short_15)
+                format!("need {}", short_15)
             },
             cost_30,
             if short_30 == 0 {
-                "ready: openmi credits --convert pass-30".to_string()
+                "ready".to_string()
             } else {
-                format!("need {} more", short_30)
+                format!("need {}", short_30)
+            },
+            cost_ultra,
+            if short_ultra == 0 {
+                "ready".to_string()
+            } else {
+                format!("need {}", short_ultra)
             },
         );
-        if !status.is_paid {
-            println!("Upgrade:       {}", status.effective_upgrade_url());
-        }
+        println!(
+            "Top Up / Pass: {} (RM 5 = 1.25M never-expiring PAYG units)",
+            status.effective_upgrade_url()
+        );
     }
     Ok(())
 }

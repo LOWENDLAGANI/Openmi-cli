@@ -263,11 +263,11 @@ pub async fn stream_step(
                         .unwrap_or("This model or feature requires a paid Openmi plan.");
                     return Err(CoreError::Llm(append_upgrade_hint(msg)));
                 }
-                if err_code == "account_banned" {
+                if err_code == "account_banned" || err_code == "email_not_verified" {
                     let msg = v
                         .get("message")
                         .and_then(|m| m.as_str())
-                        .unwrap_or("This account has been suspended.");
+                        .unwrap_or("Account action required before using Openmi.");
                     return Err(CoreError::Llm(msg.to_string()));
                 }
             }
