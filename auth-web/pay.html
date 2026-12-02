@@ -116,125 +116,195 @@
       padding: 24px 20px 64px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 24px;
     }
 
-    /* Plans grid — 3 columns on desktop, single column stack on mobile */
-    .plans-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    .plan-card {
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      border-radius: 22px;
-      padding: 28px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      box-shadow: var(--shadow-sm);
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    .plan-card.is-popular {
-      border: 1.5px solid var(--pink-border);
-      box-shadow: 0 10px 30px rgba(255, 181, 216, 0.24);
-    }
-
-    .plan-head {
+    .pay-utility-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      min-height: 34px;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
-    .plan-title {
+    /* Pricing header & top-level duration switch */
+    .pricing-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .pricing-heading-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 560px;
+    }
+
+    .pricing-title {
       margin: 0;
-      font-size: 24px;
-      font-weight: 650;
+      font-size: 28px;
+      font-weight: 700;
       letter-spacing: -0.03em;
       color: var(--ink);
       line-height: 1.15;
     }
 
-    .plan-tag {
-      display: inline-flex;
-      align-items: center;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
+    .pricing-lead {
+      margin: 0;
+      font-size: 14.5px;
       color: var(--ink-muted);
-      background: var(--chrome-soft);
-      white-space: nowrap;
+      line-height: 1.5;
     }
 
-    .plan-card.is-popular .plan-tag {
-      background: var(--pink-soft);
-      color: var(--pink-ink);
-      border: 1px solid var(--pink-border);
+    .billing-switch-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
     }
 
-    /* ChatGPT-style segmented pill toggle for 30d / 15d inside Paid Pass card */
-    .plan-toggle {
+    .billing-switch {
       display: inline-flex;
       align-items: center;
-      padding: 3px;
-      border-radius: 999px;
+      padding: 4px;
+      border-radius: 12px;
       background: var(--chrome-soft);
-      border: 1px solid var(--border);
-      gap: 2px;
+      border: 1px solid var(--border-strong);
+      gap: 4px;
     }
 
-    .plan-toggle-btn {
+    .billing-switch-btn {
       border: 0;
       background: transparent;
-      color: var(--ink-muted);
+      color: var(--ink-secondary);
       font-family: var(--font-sans);
-      font-size: 12.5px;
+      font-size: 13.5px;
       font-weight: 600;
-      padding: 5px 12px;
-      border-radius: 999px;
+      padding: 8px 14px;
+      border-radius: 8px;
       cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.14s ease, color 0.14s ease;
     }
 
-    .plan-toggle-btn:hover {
+    .billing-switch-btn:hover {
       color: var(--ink);
     }
 
-    .plan-toggle-btn.is-active {
+    .billing-switch-btn.is-active {
       background: var(--surface);
       color: var(--ink);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      border: 1px solid var(--border);
+    }
+
+    .billing-save-note {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ok);
+    }
+
+    .billing-switch-caption {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Plans grid — Free -> Paid Pass (highlighted) -> Ultra */
+    .plans-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .plan-card {
+      background: #fafafa;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: none;
+    }
+
+    .plan-card.is-popular {
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      box-shadow: none;
+    }
+
+    .plan-head {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 4px;
+      min-height: 44px;
+    }
+
+    .plan-kicker {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--pink-ink);
+      line-height: 1.2;
+    }
+
+    .plan-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--ink-secondary);
+      line-height: 1.25;
+    }
+
+    .plan-card.is-popular .plan-title {
+      color: var(--ink);
+      font-weight: 700;
     }
 
     .plan-subtitle {
-      margin: -10px 0 0;
-      font-size: 14.5px;
+      margin: 0;
+      font-size: 13.5px;
       color: var(--ink-muted);
       line-height: 1.45;
+      min-height: 39px;
+    }
+
+    .plan-price-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px 0 2px;
     }
 
     .plan-price-row {
       display: flex;
       align-items: baseline;
       gap: 6px;
-      margin: 2px 0;
+      flex-wrap: wrap;
     }
 
     .plan-price {
       font-family: var(--font-sans);
-      font-size: 34px;
-      font-weight: 700;
-      letter-spacing: -0.035em;
+      font-size: 46px;
+      font-weight: 750;
+      letter-spacing: -0.045em;
       color: var(--ink);
-      line-height: 1.05;
+      line-height: 1;
       font-variant-numeric: tabular-nums;
+    }
+
+    .plan-card.is-popular .plan-price {
+      font-size: 48px;
     }
 
     .plan-period {
@@ -243,11 +313,23 @@
       font-weight: 500;
     }
 
+    .plan-price-sub {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      min-height: 18px;
+    }
+
+    .plan-price-sub.is-saving {
+      color: var(--ok);
+      font-weight: 600;
+    }
+
     .plan-cta {
       width: 100%;
       height: 46px;
-      border-radius: 999px;
-      font-size: 15px;
+      border-radius: 10px;
+      font-size: 14.5px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -255,57 +337,219 @@
       text-decoration: none;
     }
 
+    .btn-featured {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    .btn-featured:hover:not(:disabled) {
+      background: #27272e;
+      border-color: #27272e;
+    }
+
+    .plan-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 0;
+      border: 0;
+    }
+
     .plan-lead {
-      margin: 4px 0 -4px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--ink-muted);
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .plan-card.is-popular .plan-lead {
+      color: var(--ink);
     }
 
     .plan-features {
       list-style: none;
-      margin: 0;
+      margin: -6px 0 0;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
 
     .plan-features li {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      font-size: 14px;
-      color: var(--ink);
+      gap: 9px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
       line-height: 1.4;
     }
 
-    .plan-check {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      margin-top: 1px;
-      color: var(--pink-ink);
+    .plan-card.is-popular .plan-features li {
+      color: var(--ink);
     }
 
-    .plan-card:not(.is-popular) .plan-check {
-      color: var(--ink-secondary);
+    .plan-check {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: var(--ink-muted);
+    }
+
+    .plan-card.is-popular .plan-check {
+      color: var(--pink-ink);
     }
 
     .plan-footnote {
       margin: auto 0 0;
-      padding-top: 8px;
+      padding-top: 10px;
       font-size: 12px;
+      color: var(--ink-muted);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Reassurance strip below plans */
+    .reassurance-bar {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 28px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .reassurance-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .reassurance-icon {
+      width: 15px;
+      height: 15px;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    /* Full comparison table */
+    .compare-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .compare-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .compare-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .compare-sub {
+      margin: 0;
+      font-size: 13px;
       color: var(--ink-muted);
     }
 
-    /* Balance strip card (bottom card from reference) */
+    .compare-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .compare-table {
+      width: 100%;
+      min-width: 580px;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+
+    .compare-table th,
+    .compare-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .compare-table thead th {
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--ink-secondary);
+      background: #fafafa;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    .compare-table thead th:first-child {
+      width: 40%;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .compare-table thead th.col-featured {
+      color: var(--ink);
+      background: #f5f5f7;
+    }
+
+    .compare-table td.col-featured {
+      background: #fafafa;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .compare-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .compare-table tr.compare-group td {
+      padding: 10px 16px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      background: #fafafa;
+    }
+
+    .compare-table td:first-child {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .compare-table td:not(:first-child) {
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .compare-dash {
+      color: #a1a1aa;
+    }
+
+    /* Balance strip card */
     .balance-card {
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: 16px;
       padding: 18px 22px;
-      box-shadow: var(--shadow-sm);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -397,13 +641,12 @@
       border: 1px solid var(--border-strong);
     }
 
-    /* Section cards (Receipt upload & Requests) */
+    /* Section cards (Receipt & Signed-out) */
     .pay-card {
       background: var(--surface);
-      border: 1px solid var(--border-strong);
-      border-radius: 18px;
-      padding: 22px 24px;
-      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -411,7 +654,7 @@
 
     .pay-card h2 {
       margin: 0;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 650;
       letter-spacing: -0.015em;
     }
@@ -476,16 +719,15 @@
 
     .muted {
       color: var(--ink-muted);
-      font-size: 12.5px;
+      font-size: 13px;
     }
 
     .signed-out-banner {
-      display: flex;
+      flex-direction: row;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
       flex-wrap: wrap;
-      border-color: var(--pink-border);
     }
 
     .signed-out-banner .btn {
@@ -540,8 +782,18 @@
         grid-template-columns: 1fr;
       }
       .pay-shell {
-        max-width: 560px;
+        max-width: 580px;
         width: 100%;
+      }
+      .pricing-header {
+        align-items: flex-start;
+      }
+      .billing-switch-wrap {
+        align-items: flex-start;
+        width: 100%;
+      }
+      .plan-subtitle {
+        min-height: 0;
       }
     }
 
@@ -572,6 +824,18 @@
         font-size: 13px;
         padding: 6px 10px;
       }
+      .pricing-title {
+        font-size: 24px;
+      }
+      .billing-switch {
+        width: 100%;
+      }
+      .billing-switch-btn {
+        flex: 1;
+        justify-content: center;
+        padding: 9px 10px;
+        font-size: 13px;
+      }
       .balance-card {
         flex-direction: column;
         align-items: stretch;
@@ -601,15 +865,42 @@
       }
       .pay-shell {
         padding: 16px 14px 48px;
-        gap: 14px;
+        gap: 18px;
       }
       .plan-card,
       .pay-card {
-        padding: 18px 16px;
-        border-radius: 14px;
+        padding: 20px 18px;
+        border-radius: 16px;
       }
-      .plan-price {
-        font-size: 26px;
+      .plan-price,
+      .plan-card.is-popular .plan-price {
+        font-size: 42px;
+      }
+      .reassurance-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .plan-head {
+        min-height: 0;
+      }
+      .compare-table {
+        min-width: 0;
+        table-layout: fixed;
+      }
+      .compare-table thead th:first-child {
+        width: 38%;
+      }
+      .compare-table th,
+      .compare-table td {
+        padding: 9px 8px;
+        font-size: 12px;
+        white-space: normal;
+        word-break: break-word;
+      }
+      .compare-table tr.compare-group td {
+        padding: 8px;
+        font-size: 10.5px;
       }
       .signed-out-banner {
         flex-direction: column;
@@ -654,10 +945,10 @@
       width: 100%;
       max-width: 460px;
       background: var(--surface);
-      border: 1.5px solid var(--pink-border);
+      border: 1.5px solid var(--border-strong);
       border-radius: 18px;
       padding: 24px;
-      box-shadow: 0 20px 50px rgba(20, 20, 23, 0.25);
+      box-shadow: 0 20px 50px rgba(20, 20, 23, 0.2);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -713,7 +1004,7 @@
   <div id="openmi-nav"></div>
 
   <main class="pay-shell">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+    <div class="pay-utility-bar">
       <div id="country-selector-slot"></div>
       <div id="account-bar" class="hidden" style="display:inline-flex;align-items:center;gap:8px;">
         <span class="muted" id="user-email"></span>
@@ -737,16 +1028,142 @@
 
     <!-- Plans showcase (visible to everyone, synced with live backend when signed in) -->
     <section aria-label="Available plans">
-      <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;letter-spacing:-0.025em;color:var(--ink);">Plans &amp; Billing</h1>
+      <div class="pricing-header">
+        <div class="pricing-heading-group">
+          <h1 class="pricing-title">Plans &amp; Billing</h1>
+          <p class="pricing-lead">Start free in your terminal. Buy a one-time pass whenever you want more daily quota and frontier models.</p>
+        </div>
+        <div class="billing-switch-wrap" id="billing-switch-slot"></div>
+      </div>
+
       <div class="plans-grid" id="plans-grid"></div>
+
+      <div class="reassurance-bar" aria-label="Plan guarantees">
+        <span class="reassurance-item">
+          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          No card needed for Free
+        </span>
+        <span class="reassurance-item">
+          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          One-time payment · never auto-renews
+        </span>
+        <span class="reassurance-item">
+          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Stacks onto your active pass
+        </span>
+      </div>
+    </section>
+
+    <!-- Full feature comparison table -->
+    <section class="compare-section" aria-label="Compare all plans">
+      <div class="compare-head">
+        <h2 class="compare-title">Compare all plans</h2>
+        <p class="compare-sub">Full breakdown of quotas, models, and billing across every tier.</p>
+      </div>
+      <div class="compare-table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">Free</th>
+              <th scope="col" class="col-featured">Paid Pass</th>
+              <th scope="col">Ultra</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="compare-group">
+              <td colspan="4">Usage &amp; limits</td>
+            </tr>
+            <tr>
+              <td>Daily token quota</td>
+              <td>1M / day</td>
+              <td class="col-featured">5M / day</td>
+              <td>10M / day</td>
+            </tr>
+            <tr>
+              <td>Turns per prompt</td>
+              <td>40</td>
+              <td class="col-featured">70</td>
+              <td>700</td>
+            </tr>
+            <tr>
+              <td>Daily quota reset</td>
+              <td>00:00 UTC</td>
+              <td class="col-featured">00:00 UTC</td>
+              <td>00:00 UTC</td>
+            </tr>
+            <tr class="compare-group">
+              <td colspan="4">Models &amp; workflow</td>
+            </tr>
+            <tr>
+              <td>Free-tier coding models</td>
+              <td>Included</td>
+              <td class="col-featured">Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <td>Paid-only frontier models</td>
+              <td><span class="compare-dash">—</span></td>
+              <td class="col-featured">Included</td>
+              <td>Priority access</td>
+            </tr>
+            <tr>
+              <td>Bring Your Own Key (BYOK)</td>
+              <td>Included</td>
+              <td class="col-featured">Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <td>Interactive TUI, headless CI &amp; MCP</td>
+              <td>Included</td>
+              <td class="col-featured">Included</td>
+              <td>Included</td>
+            </tr>
+            <tr class="compare-group">
+              <td colspan="4">Wallet &amp; billing</td>
+            </tr>
+            <tr>
+              <td>Non-expiring Wallet Coins tank</td>
+              <td>Included</td>
+              <td class="col-featured">Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <td>Upfront Wallet Coins</td>
+              <td>0</td>
+              <td class="col-featured">+3 (30d) / +2 (15d)</td>
+              <td>+30</td>
+            </tr>
+            <tr>
+              <td>Billing model</td>
+              <td>Always free</td>
+              <td class="col-featured">One-time pass</td>
+              <td>One-time pass</td>
+            </tr>
+            <tr>
+              <td>Stacks onto active pass</td>
+              <td><span class="compare-dash">—</span></td>
+              <td class="col-featured">Yes</td>
+              <td>Yes</td>
+            </tr>
+            <tr>
+              <td>Auto-renewal</td>
+              <td>None</td>
+              <td class="col-featured">Never</td>
+              <td>Never</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- Signed-out prompt -->
     <section id="signed-out-view" class="pay-card signed-out-banner hidden">
       <div>
         <h2>Sign in to manage your pass</h2>
+        <p class="muted" style="margin:4px 0 0;">View your daily quota, Wallet Coins balance, and active pass end date.</p>
       </div>
-      <a href="/login?next=/pay" class="btn btn-primary">Sign in →</a>
+      <a href="/login?next=/pay" class="btn btn-secondary">Sign in to account →</a>
     </section>
 
     <!-- Signed-in balance + review status -->
@@ -818,7 +1235,7 @@
     </div>
   </div>
 
-  <script type="module" src="/pay.js?v=20261201"></script>
+  <script type="module" src="/pay.js?v=20261202"></script>
   <script src="/nav.js"></script>
 </body>
 </html>
