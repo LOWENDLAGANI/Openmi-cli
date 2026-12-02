@@ -188,24 +188,27 @@ Deno.serve(async (req: Request) => {
 
   if (!rpcErr && synced && typeof synced === "object") {
     const s = synced as Record<string, unknown>;
+    const isUltra = Boolean(s.is_ultra);
     const isPaid = Boolean(s.is_paid);
     const paymentLink = safeHttpUrl(s.payment_link, DEFAULT_PAYMENT_LINK);
     return jsonResponse({
       plan: String(s.plan ?? "free"),
+      is_ultra: isUltra,
       is_paid: isPaid,
       has_paid: Boolean(s.has_paid),
+      ultra_until: s.ultra_until ?? null,
       paid_until: s.paid_until ?? null,
       balance: Number(s.balance ?? 0),
       wallet_credit: Number(s.wallet_credit ?? 0),
-      daily_limit: Number(s.daily_limit ?? (isPaid ? 15 : 6)),
+      daily_limit: Number(s.daily_limit ?? (isUltra ? 150 : isPaid ? 15 : 6)),
       daily_tokens_used: Number(s.daily_tokens_used ?? 0),
       daily_token_limit: Number(s.daily_token_limit ?? (isPaid ? 7_000_000 : 2_000_000)),
       daily_quota_used: Number(s.daily_quota_used ?? 0),
-      daily_quota_limit: Number(s.daily_quota_limit ?? (isPaid ? 500_000 : 150_000)),
+      daily_quota_limit: Number(s.daily_quota_limit ?? (isUltra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000)),
       quota_wallet: Number(s.quota_wallet ?? 0),
       coin_quota_units: coinQuotaUnits,
       total_tokens_used: Number(s.total_tokens_used ?? 0),
-      max_steps: Number(s.max_steps ?? (isPaid ? 70 : 40)),
+      max_steps: Number(s.max_steps ?? (isUltra ? 700 : isPaid ? 70 : 40)),
       pass_15_coin_cost: pass15CoinCost,
       pass_30_coin_cost: pass30CoinCost,
       ai_enabled: aiEnabled,
@@ -229,19 +232,21 @@ Deno.serve(async (req: Request) => {
   }
 
   if (existing) {
-    const isPaid = existing.plan === "paid";
+    const isUltra = existing.plan === "ultra";
+    const isPaid = isUltra || existing.plan === "paid";
     return jsonResponse({
       balance: Number(existing.balance),
       plan: String(existing.plan),
       wallet_credit: 0,
-      daily_limit: isPaid ? 15 : 6,
+      daily_limit: isUltra ? 150 : isPaid ? 15 : 6,
       daily_tokens_used: 0,
       daily_token_limit: isPaid ? 7_000_000 : 2_000_000,
       daily_quota_used: 0,
-      daily_quota_limit: isPaid ? 500_000 : 150_000,
+      daily_quota_limit: isUltra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000,
       quota_wallet: 0,
       coin_quota_units: 100_000,
-      max_steps: isPaid ? 70 : 40,
+      max_steps: isUltra ? 700 : isPaid ? 70 : 40,
+      is_ultra: isUltra,
       is_paid: isPaid,
       payment_link: DEFAULT_PAYMENT_LINK,
       pay_url: envPayUrl || DEFAULT_PAYMENT_LINK,
@@ -256,11 +261,12 @@ Deno.serve(async (req: Request) => {
     daily_tokens_used: 0,
     daily_token_limit: 2_000_000,
     daily_quota_used: 0,
-    daily_quota_limit: 150_000,
+    daily_quota_limit: 1_000_000,
     quota_wallet: 0,
     coin_quota_units: 100_000,
     max_steps: 40,
     plan: "free",
+    is_ultra: false,
     is_paid: false,
     payment_link: DEFAULT_PAYMENT_LINK,
     pay_url: envPayUrl || DEFAULT_PAYMENT_LINK,

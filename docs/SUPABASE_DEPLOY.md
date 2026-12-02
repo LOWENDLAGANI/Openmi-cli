@@ -55,7 +55,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
-Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / `paid_daily_quota` (tokens per UTC day), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (tokens banked per Coin), plus `pass_15_coin_cost` / `pass_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
+Billing is configured in `app_settings`, not via env vars: `free_daily_quota` / `paid_daily_quota` / `ultra_daily_quota` (tokens per UTC day; defaults 1M / 5M / 10M), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (tokens banked per Coin), plus `pass_15_coin_cost` / `pass_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase.
 

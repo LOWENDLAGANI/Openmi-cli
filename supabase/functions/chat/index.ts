@@ -11,7 +11,7 @@
 //
 // Billing model (single token quota meter):
 //   - Every turn costs ceil((input + output) * model token_multiplier) units.
-//   - Daily quota: Free 150k units, Paid 500k units, reset 00:00 UTC, no rollover.
+//   - Daily quota: Free 1M units, Paid 5M units, Ultra 10M units, reset 00:00 UTC, no rollover.
 //   - `quota_wallet` holds non-expiring overage units (1 Coin = 100k units) and is
 //     charged only after the daily quota is exhausted.
 //   - Charging happens once, on completion, in `finally` / stream `cancel()` / `req.signal`

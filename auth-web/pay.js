@@ -148,7 +148,7 @@ function renderPlans(plans, paymentLink, paused) {
       ${passCta}
       <p class="plan-lead">Everything in Free, and:</p>
       ${renderFeatureList([
-        "Over 3.3× higher daily quota",
+        "5× higher daily quota (5M tokens/day)",
         "Extended 70 turns per prompt",
         "All Paid-only frontier models",
         `+${activePass.upfront_credit} upfront Wallet Coins`,
@@ -162,9 +162,9 @@ function renderPlans(plans, paymentLink, paused) {
     <article class="plan-card">
       <div class="plan-head">
         <h2 class="plan-title">Ultra</h2>
-        <span class="plan-tag">10× everything</span>
+        <span class="plan-tag">Max power</span>
       </div>
-      <p class="plan-subtitle">10× quota and turns for heavy autonomous sessions</p>
+      <p class="plan-subtitle">10M daily quota and 10× turns for heavy autonomous sessions</p>
       <div class="plan-price-row">
         <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
         <span class="plan-period">/ ${ultra30.days} days</span>
@@ -172,7 +172,7 @@ function renderPlans(plans, paymentLink, paused) {
       ${ultraCta}
       <p class="plan-lead">Everything in Paid Pass, and:</p>
       ${renderFeatureList([
-        "10× daily quota (33× Free)",
+        "10M daily quota (2× Paid, 10× Free)",
         "10× turns per prompt (700 turns)",
         `10× upfront Wallet Coins (+${ultra30.upfront_credit} Coins)`,
         "Priority access to all frontier models",
@@ -196,7 +196,7 @@ function renderPlans(plans, paymentLink, paused) {
       <a href="/dashboard" class="btn btn-secondary plan-cta">Open dashboard</a>
       <p class="plan-lead">Included in Free:</p>
       ${renderFeatureList([
-        "Daily quota resets 00:00 UTC",
+        "1M daily token quota (resets 00:00 UTC)",
         "40 turns per prompt",
         "Free-tier coding models included",
         "Non-expiring Wallet Coins backup tank",
@@ -529,7 +529,7 @@ async function loadPayments() {
       paidPill.className = "active-pill is-free";
     }
 
-    const qLimit = Number(c.daily_quota_limit ?? (c.is_paid ? 500000 : 150000));
+    const qLimit = Number(c.daily_quota_limit ?? (c.is_ultra ? 10000000 : c.is_paid ? 5000000 : 1000000));
     const qUsed = Number(c.daily_quota_used ?? 0);
     const qRem = Math.max(0, qLimit - qUsed);
     const remPct = qLimit > 0 ? Math.max(0, Math.min(100, Math.round((qRem / qLimit) * 100))) : 100;

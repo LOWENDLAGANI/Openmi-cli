@@ -935,7 +935,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
     );
     if !status.is_paid {
         out.push_str(&format!(
-            "\nUpgrade to Paid (500k/day, 70 turns) or Ultra (5M/day, 700 turns): {}",
+            "\nUpgrade to Paid (5M/day, 70 turns) or Ultra (10M/day, 700 turns): {}",
             status.effective_upgrade_url()
         ));
     }

@@ -162,15 +162,15 @@ impl CreditStatus {
         })
     }
 
-    /// Effective daily token quota (defaults: 150k Free, 500k Paid, 5M Ultra).
+    /// Effective daily token quota (defaults: 1M Free, 5M Paid, 10M Ultra).
     /// A value of `0` disables the quota gate.
     pub fn effective_daily_quota_limit(&self) -> i64 {
         self.daily_quota_limit.unwrap_or(if self.is_ultra() {
-            5_000_000
+            10_000_000
         } else if self.is_paid {
-            500_000
+            5_000_000
         } else {
-            150_000
+            1_000_000
         })
     }
 
@@ -542,22 +542,28 @@ mod tests {
             Some("https://www.openmi.space/provider")
         );
 
-        assert_eq!(legacy_credit.effective_daily_quota_limit(), 150_000);
+        assert_eq!(legacy_credit.effective_daily_quota_limit(), 1_000_000);
         assert_eq!(legacy_credit.effective_coin_quota_units(), 100_000);
 
         let paid_credit: CreditStatus = serde_json::from_str(
-            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"daily_quota_used":275000,"daily_quota_limit":500000,"quota_wallet":80000,"max_steps":70,"provider_url":"https://www.openmi.space/provider"}"#,
+            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"daily_quota_used":275000,"daily_quota_limit":5000000,"quota_wallet":80000,"max_steps":70,"provider_url":"https://www.openmi.space/provider"}"#,
         )
         .unwrap();
         assert_eq!(paid_credit.daily_tokens_used, 1_250_000);
         assert_eq!(paid_credit.effective_daily_token_limit(), 7_000_000);
-        assert_eq!(paid_credit.effective_daily_quota_limit(), 500_000);
-        assert_eq!(paid_credit.quota_remaining(), 225_000 + 80_000);
+        assert_eq!(paid_credit.effective_daily_quota_limit(), 5_000_000);
+        assert_eq!(paid_credit.quota_remaining(), 4_725_000 + 80_000);
         assert_eq!(paid_credit.effective_max_steps(), 70);
         assert_eq!(
             paid_credit.effective_provider_url().as_deref(),
             Some("https://www.openmi.space/provider")
         );
+
+        let ultra_credit: CreditStatus = serde_json::from_str(
+            r#"{"balance":150,"plan":"ultra","is_ultra":true,"is_paid":true}"#,
+        )
+        .unwrap();
+        assert_eq!(ultra_credit.effective_daily_quota_limit(), 10_000_000);
 
         assert_eq!(format_token_count(500), "500");
         assert_eq!(format_token_count(12_500), "12.5k");

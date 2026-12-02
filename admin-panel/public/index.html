@@ -295,13 +295,19 @@
         <div class="field">
           <label for="free-daily-tokens">Free Daily Quota (tokens)</label>
           <input id="free-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>150000</code> tokens/day. Billed tokens = (input + output) × model multiplier. 0 = unlimited.</span>
+          <span class="field-help">Default: <code>1000000</code> tokens/day (1M). Billed tokens = (input + output) × model multiplier. 0 = unlimited.</span>
         </div>
 
         <div class="field">
           <label for="paid-daily-tokens">Paid Daily Quota (tokens)</label>
           <input id="paid-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>500000</code> tokens/day. 0 = unlimited.</span>
+          <span class="field-help">Default: <code>5000000</code> tokens/day (5M). 0 = unlimited.</span>
+        </div>
+
+        <div class="field">
+          <label for="ultra-daily-tokens">Ultra Daily Quota (tokens)</label>
+          <input id="ultra-daily-tokens" type="number" min="0" step="10000" class="input mono" />
+          <span class="field-help">Default: <code>10000000</code> tokens/day (10M). 0 = unlimited.</span>
         </div>
 
         <div class="field">

@@ -129,7 +129,7 @@ function renderCredits(c) {
   const wallet = Number(c.wallet_credit ?? 0);
   const tokensUsed = Number(c.daily_tokens_used ?? 0);
   const quotaUsed = Number(c.daily_quota_used ?? 0);
-  const quotaLimit = Number(c.daily_quota_limit ?? (isPaid ? 500_000 : 150_000));
+  const quotaLimit = Number(c.daily_quota_limit ?? (c.is_ultra ? 10_000_000 : isPaid ? 5_000_000 : 1_000_000));
   const quotaWallet = Number(c.quota_wallet ?? 0);
   const coinUnits = Number(c.coin_quota_units ?? 100_000);
   const totalTokens = Number(c.total_tokens_used ?? tokensUsed);

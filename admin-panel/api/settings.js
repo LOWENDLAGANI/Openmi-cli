@@ -120,8 +120,9 @@ function formatSettings(row, supabaseUrl) {
     paid_daily_credits: typeof row?.paid_daily_credits === "number" ? row.paid_daily_credits : 15,
     free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 2000000,
     paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 7000000,
-    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 150000,
-    paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 500000,
+    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 1000000,
+    paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 5000000,
+    ultra_daily_quota: typeof row?.ultra_daily_quota === "number" ? row.ultra_daily_quota : 10000000,
     coin_quota_units: typeof row?.coin_quota_units === "number" ? row.coin_quota_units : 100000,
     default_token_multiplier:
       typeof row?.default_token_multiplier === "number" ? row.default_token_multiplier : 1.0,
@@ -291,7 +292,7 @@ export default async function handler(req, res) {
         }
         patch.paid_daily_token_limit = Math.floor(v);
       }
-      for (const key of ["free_daily_quota", "paid_daily_quota"]) {
+      for (const key of ["free_daily_quota", "paid_daily_quota", "ultra_daily_quota"]) {
         if (body[key] !== undefined) {
           const v = Number(body[key]);
           if (!Number.isFinite(v) || v < 0) {

@@ -115,8 +115,9 @@ function renderSettings(s) {
   $("llm-default-model").value = s.llm_default_model || "";
   $("free-daily-credits").value = s.free_daily_credits ?? 6;
   $("paid-daily-credits").value = s.paid_daily_credits ?? 15;
-  $("free-daily-tokens").value = s.free_daily_quota ?? 150000;
-  $("paid-daily-tokens").value = s.paid_daily_quota ?? 500000;
+  $("free-daily-tokens").value = s.free_daily_quota ?? 1000000;
+  $("paid-daily-tokens").value = s.paid_daily_quota ?? 5000000;
+  $("ultra-daily-tokens").value = s.ultra_daily_quota ?? 10000000;
   $("coin-quota-units").value = s.coin_quota_units ?? 100000;
   $("default-token-multiplier").value = s.default_token_multiplier ?? 1.0;
   $("free-max-steps").value = s.free_max_steps ?? 40;
@@ -519,9 +520,11 @@ function renderUsers() {
     const activeModelInfo = u.active_model
       ? `<div class="mono">${escapeHtml(u.active_model)}</div><div class="hint">${fmtMinsLeft(u.pass_expires_at)}</div>`
       : `<span class="hint">—</span>`;
-    const tokenCap = u.is_paid
-      ? (state.settings?.paid_daily_quota ?? 500000)
-      : (state.settings?.free_daily_quota ?? 150000);
+    const tokenCap = u.plan === "ultra" || u.is_ultra
+      ? (state.settings?.ultra_daily_quota ?? 10000000)
+      : u.is_paid
+        ? (state.settings?.paid_daily_quota ?? 5000000)
+        : (state.settings?.free_daily_quota ?? 1000000);
     const tokensUsed = Number(u.daily_quota_used ?? u.daily_tokens_used ?? 0);
     const totalTokens = Number(u.total_tokens_used || tokensUsed);
     const fmtTok = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n));
@@ -966,6 +969,7 @@ $("save-provider-btn").addEventListener("click", async () => {
       paid_daily_credits: Number($("paid-daily-credits").value),
       free_daily_quota: Number($("free-daily-tokens").value),
       paid_daily_quota: Number($("paid-daily-tokens").value),
+      ultra_daily_quota: Number($("ultra-daily-tokens").value),
       coin_quota_units: Math.max(1, Math.floor(Number($("coin-quota-units").value) || 100000)),
       default_token_multiplier: Math.max(0, Number($("default-token-multiplier").value) || 1),
       free_max_steps: Number($("free-max-steps").value),
