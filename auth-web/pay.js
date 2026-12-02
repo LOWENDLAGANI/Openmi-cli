@@ -43,7 +43,9 @@ const DEFAULT_PLANS = [
   },
 ];
 
-const CHECK_ICON = `<svg class="plan-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECK_ICON = `<svg class="plan-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+const STAR_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+const ARROW_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -96,7 +98,7 @@ function daysUntil(iso) {
 
 function renderFeatureList(items) {
   return `<ul class="plan-features">${items
-    .map((text) => `<li>${CHECK_ICON}<span>${text}</span></li>`)
+    .map((html) => `<li>${CHECK_ICON}<span>${html}</span></li>`)
     .join("")}</ul>`;
 }
 
@@ -121,7 +123,9 @@ function renderPlans(plans, paymentLink, paused) {
   const activePass = is15Day ? pass15 : pass30;
   const currState = getCurrencyState();
   const passPrice = formatFromMyr(activePass.price_myr, currState.currency);
+  const passPerDay = formatFromMyr(activePass.price_myr / activePass.days, currState.currency);
   const ultraPrice = formatFromMyr(ultra30.price_myr, currState.currency);
+  const ultraPerDay = formatFromMyr(ultra30.price_myr / ultra30.days, currState.currency);
   const freePriceRaw = formatFromMyr(0, currState.currency).text;
   const freePriceText = freePriceRaw.replace(/([.,]00)(?=\s|$)/, "");
 
@@ -162,7 +166,7 @@ function renderPlans(plans, paymentLink, paused) {
 
   const passCta = paused
     ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
-    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-featured plan-cta" data-select-plan="${escapeHtml(activePass.id)}">Buy ${activePass.days}-day pass</a>`;
+    : `<a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-featured plan-cta" data-select-plan="${escapeHtml(activePass.id)}">Get ${activePass.days}-day Paid Pass ${ARROW_ICON}</a>`;
 
   const ultraCta = paused
     ? `<button type="button" class="btn btn-secondary plan-cta" disabled>Checkout paused</button>`
@@ -170,90 +174,97 @@ function renderPlans(plans, paymentLink, paused) {
 
   const freeCard = `
     <article class="plan-card">
-      <div class="plan-head">
-        <h2 class="plan-title">Free</h2>
-      </div>
-      <p class="plan-subtitle">Try Openmi in your terminal with a daily token quota.</p>
-      <div class="plan-price-block">
-        <div class="plan-price-row">
-          <span class="plan-price">${escapeHtml(freePriceText)}</span>
-          <span class="plan-period">/ forever</span>
+      <div class="plan-top-spacer">Best for trying Openmi</div>
+      <div class="plan-inner">
+        <div class="plan-head">
+          <h2 class="plan-title">Free</h2>
         </div>
-        <p class="plan-price-sub">Free daily reset at 00:00 UTC</p>
+        <p class="plan-subtitle">Everyday terminal edits with a daily quota that resets every 24h.</p>
+        <div class="plan-price-block">
+          <div class="plan-price-row">
+            <span class="plan-price">${escapeHtml(freePriceText)}</span>
+            <span class="plan-period">/ forever</span>
+          </div>
+          <p class="plan-price-sub">Resets daily at 00:00 UTC</p>
+        </div>
+        <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
+        <hr class="plan-divider" />
+        <p class="plan-lead">Includes:</p>
+        ${renderFeatureList([
+          "<strong>1M</strong> daily token quota",
+          "<strong>40</strong> turns per prompt",
+          "Free-tier coding models",
+          "BYOK (bring your own API keys)",
+        ])}
+        <p class="plan-footnote">No card needed</p>
       </div>
-      <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
-      <hr class="plan-divider" />
-      <p class="plan-lead">Includes:</p>
-      ${renderFeatureList([
-        "1M daily token quota (resets 00:00 UTC)",
-        "40 turns per prompt",
-        "Free-tier coding models",
-        "Non-expiring Wallet Coins backup tank",
-        "BYOK (bring your own API keys)",
-      ])}
-      <p class="plan-footnote">No card needed</p>
     </article>
   `;
 
   const passPriceSub = !is15Day && savingsFormatted
-    ? `<p class="plan-price-sub is-saving">Saves ${escapeHtml(savingsFormatted)} vs two 15-day passes</p>`
-    : `<p class="plan-price-sub">Short-term pass · one-time checkout</p>`;
+    ? `<p class="plan-price-sub is-saving">~${escapeHtml(passPerDay.text)}/day · saves ${escapeHtml(savingsFormatted)} vs two 15d passes</p>`
+    : `<p class="plan-price-sub">~${escapeHtml(passPerDay.text)}/day · one-time checkout</p>`;
 
   const passCard = `
     <article class="plan-card is-popular">
-      <div class="plan-head">
-        <span class="plan-kicker">Most popular</span>
-        <h2 class="plan-title">Paid Pass</h2>
-      </div>
-      <p class="plan-subtitle">Higher daily quota and all frontier coding models.</p>
-      <div class="plan-price-block">
-        <div class="plan-price-row">
-          <span class="plan-price">${escapeHtml(passPrice.text)}</span>
-          <span class="plan-period">/ ${activePass.days} days</span>
+      <div class="plan-top-band">${STAR_ICON} Recommended · Best for daily coding</div>
+      <div class="plan-inner">
+        <div class="plan-head">
+          <h2 class="plan-title">Paid Pass</h2>
         </div>
-        ${passPriceSub}
+        <p class="plan-subtitle">5× the daily quota and every frontier coding model for daily work.</p>
+        <div class="plan-price-block">
+          <div class="plan-price-row">
+            <span class="plan-price">${escapeHtml(passPrice.text)}</span>
+            <span class="plan-period">/ ${activePass.days} days</span>
+          </div>
+          ${passPriceSub}
+        </div>
+        ${passCta}
+        <hr class="plan-divider" />
+        <p class="plan-lead">Everything in Free, plus:</p>
+        ${renderFeatureList([
+          "<strong>5M</strong> daily token quota (5× Free)",
+          "<strong>70</strong> turns per prompt",
+          "<strong>All</strong> paid-only frontier models",
+          `<strong>+${activePass.upfront_credit}</strong> upfront Wallet Coins`,
+          "Stacks onto your active pass end date",
+        ])}
+        <p class="plan-footnote">One-time payment · never auto-renews</p>
       </div>
-      ${passCta}
-      <hr class="plan-divider" />
-      <p class="plan-lead">Everything in Free, plus:</p>
-      ${renderFeatureList([
-        "5M daily token quota (5× Free)",
-        "70 turns per prompt",
-        "All paid-only frontier models",
-        `+${activePass.upfront_credit} upfront Wallet Coins`,
-        "Stacks onto your active pass end date",
-      ])}
-      <p class="plan-footnote">One-time payment · never auto-renews</p>
     </article>
   `;
 
   const ultraPriceSub = is15Day
-    ? `<p class="plan-price-sub">Available as a 30-day pass only</p>`
-    : `<p class="plan-price-sub">One-time 30-day pass</p>`;
+    ? `<p class="plan-price-sub">~${escapeHtml(ultraPerDay.text)}/day · 30-day pass only</p>`
+    : `<p class="plan-price-sub">~${escapeHtml(ultraPerDay.text)}/day · one-time 30-day pass</p>`;
 
   const ultraCard = `
     <article class="plan-card">
-      <div class="plan-head">
-        <h2 class="plan-title">Ultra</h2>
-      </div>
-      <p class="plan-subtitle">Maximum quota and turns for heavy autonomous sessions.</p>
-      <div class="plan-price-block">
-        <div class="plan-price-row">
-          <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
-          <span class="plan-period">/ ${ultra30.days} days</span>
+      <div class="plan-top-spacer">Best for heavy autonomous runs</div>
+      <div class="plan-inner">
+        <div class="plan-head">
+          <h2 class="plan-title">Ultra</h2>
         </div>
-        ${ultraPriceSub}
+        <p class="plan-subtitle">Maximum daily quota and 700-turn ceilings for long agent loops.</p>
+        <div class="plan-price-block">
+          <div class="plan-price-row">
+            <span class="plan-price">${escapeHtml(ultraPrice.text)}</span>
+            <span class="plan-period">/ ${ultra30.days} days</span>
+          </div>
+          ${ultraPriceSub}
+        </div>
+        ${ultraCta}
+        <hr class="plan-divider" />
+        <p class="plan-lead">Everything in Paid Pass, plus:</p>
+        ${renderFeatureList([
+          "<strong>10M</strong> daily token quota (2× Paid Pass)",
+          "<strong>700</strong> turns per prompt (10× Paid Pass)",
+          `<strong>+${ultra30.upfront_credit}</strong> upfront Wallet Coins`,
+          "Priority access to all frontier models",
+        ])}
+        <p class="plan-footnote">One-time payment · stacks onto active pass</p>
       </div>
-      ${ultraCta}
-      <hr class="plan-divider" />
-      <p class="plan-lead">Everything in Paid Pass, plus:</p>
-      ${renderFeatureList([
-        "10M daily token quota (2× Paid Pass)",
-        "700 turns per prompt (10× Paid Pass)",
-        `+${ultra30.upfront_credit} upfront Wallet Coins (10× Paid Pass)`,
-        "Priority access to all frontier models",
-      ])}
-      <p class="plan-footnote">One-time payment · stacks onto active pass</p>
     </article>
   `;
 

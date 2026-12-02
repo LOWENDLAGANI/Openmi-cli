@@ -43,13 +43,12 @@
       background: var(--bg);
     }
 
-    /* Top header matching reference */
+    /* Top header — flat surface, zero blur */
     .pay-topbar {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
     }
 
@@ -78,7 +77,7 @@
     .pay-brand .brand-mark {
       width: 30px;
       height: 30px;
-      border-radius: 999px;
+      border-radius: 6px;
       font-size: 14px;
     }
 
@@ -92,7 +91,7 @@
     .pay-close-btn {
       width: 36px;
       height: 36px;
-      border-radius: var(--radius-sm);
+      border-radius: 6px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
@@ -101,7 +100,7 @@
       text-decoration: none;
       font-size: 18px;
       line-height: 1;
-      transition: background 0.14s ease, border-color 0.14s ease;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
     }
 
     .pay-close-btn:hover {
@@ -109,14 +108,20 @@
       border-color: #c2c2c8;
     }
 
-    /* Main container */
+    /* Main container — generous spacing between logical sections */
     .pay-shell {
       max-width: 1060px;
       margin: 0 auto;
       padding: 24px 20px 64px;
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 36px;
+    }
+
+    .pay-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
 
     .pay-utility-bar {
@@ -125,6 +130,7 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      margin-bottom: -16px;
     }
 
     /* Pricing header & top-level duration switch */
@@ -134,19 +140,19 @@
       justify-content: space-between;
       gap: 20px;
       flex-wrap: wrap;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .pricing-heading-group {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      max-width: 560px;
+      max-width: 540px;
     }
 
     .pricing-title {
       margin: 0;
-      font-size: 28px;
+      font-size: 30px;
       font-weight: 700;
       letter-spacing: -0.03em;
       color: var(--ink);
@@ -167,30 +173,31 @@
       gap: 6px;
     }
 
+    /* Matched corners: outer 10px - padding 4px = inner 6px */
     .billing-switch {
       display: inline-flex;
       align-items: center;
       padding: 4px;
-      border-radius: 12px;
+      border-radius: 10px;
       background: var(--chrome-soft);
       border: 1px solid var(--border-strong);
       gap: 4px;
     }
 
     .billing-switch-btn {
-      border: 0;
+      border: 1px solid transparent;
       background: transparent;
       color: var(--ink-secondary);
       font-family: var(--font-sans);
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
-      padding: 8px 14px;
-      border-radius: 8px;
+      padding: 7px 14px;
+      border-radius: 6px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      transition: background 0.14s ease, color 0.14s ease;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
     }
 
     .billing-switch-btn:hover {
@@ -200,13 +207,17 @@
     .billing-switch-btn.is-active {
       background: var(--surface);
       color: var(--ink);
-      border: 1px solid var(--border);
+      border-color: var(--border-strong);
     }
 
     .billing-save-note {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ok);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--lime-ink);
+      background: var(--lime-soft);
+      border: 1px solid var(--lime-border);
+      padding: 1px 7px;
+      border-radius: 999px;
     }
 
     .billing-switch-caption {
@@ -215,51 +226,71 @@
       color: var(--ink-muted);
     }
 
-    /* Plans grid — Free -> Paid Pass (highlighted) -> Ultra */
+    /* Plans grid — Free -> Paid Pass (easy pick) -> Ultra */
     .plans-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
+      gap: 14px;
       align-items: stretch;
     }
 
     .plan-card {
-      background: #fafafa;
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 26px 24px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 18px;
-      box-shadow: none;
     }
 
     .plan-card.is-popular {
       background: var(--surface);
       border: 2px solid var(--ink);
-      box-shadow: none;
+    }
+
+    .plan-top-band {
+      background: var(--ink);
+      color: var(--pink);
+      padding: 8px 22px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .plan-top-spacer {
+      height: 33px;
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .plan-inner {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
     }
 
     .plan-head {
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
       gap: 4px;
-      min-height: 44px;
-    }
-
-    .plan-kicker {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: var(--pink-ink);
-      line-height: 1.2;
     }
 
     .plan-title {
       margin: 0;
-      font-size: 18px;
+      font-size: 19px;
       font-weight: 650;
       letter-spacing: -0.02em;
       color: var(--ink-secondary);
@@ -282,8 +313,8 @@
     .plan-price-block {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 4px 0 2px;
+      gap: 5px;
+      padding: 2px 0;
     }
 
     .plan-price-row {
@@ -295,7 +326,7 @@
 
     .plan-price {
       font-family: var(--font-sans);
-      font-size: 46px;
+      font-size: 42px;
       font-weight: 750;
       letter-spacing: -0.045em;
       color: var(--ink);
@@ -304,11 +335,11 @@
     }
 
     .plan-card.is-popular .plan-price {
-      font-size: 48px;
+      font-size: 46px;
     }
 
     .plan-period {
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--ink-muted);
       font-weight: 500;
     }
@@ -327,13 +358,14 @@
 
     .plan-cta {
       width: 100%;
-      height: 46px;
-      border-radius: 10px;
-      font-size: 14.5px;
+      height: 44px;
+      border-radius: 8px;
+      font-size: 14px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 7px;
       text-decoration: none;
     }
 
@@ -357,7 +389,7 @@
 
     .plan-lead {
       margin: 0;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--ink-secondary);
     }
@@ -368,11 +400,11 @@
 
     .plan-features {
       list-style: none;
-      margin: -6px 0 0;
+      margin: -4px 0 0;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 10px;
     }
 
     .plan-features li {
@@ -388,9 +420,14 @@
       color: var(--ink);
     }
 
+    .plan-features strong {
+      font-weight: 650;
+      color: var(--ink);
+    }
+
     .plan-check {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       flex-shrink: 0;
       margin-top: 2px;
       color: var(--ink-muted);
@@ -410,7 +447,7 @@
 
     /* Reassurance strip below plans */
     .reassurance-bar {
-      margin-top: 16px;
+      margin-top: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -419,7 +456,7 @@
       padding: 12px 16px;
       border-radius: 12px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
     }
 
     .reassurance-item {
@@ -434,7 +471,7 @@
     .reassurance-icon {
       width: 15px;
       height: 15px;
-      color: var(--ink);
+      color: var(--ink-muted);
       flex-shrink: 0;
     }
 
@@ -469,8 +506,8 @@
 
     .compare-table-wrap {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
@@ -485,7 +522,7 @@
 
     .compare-table th,
     .compare-table td {
-      padding: 12px 16px;
+      padding: 11px 16px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
@@ -494,7 +531,7 @@
       font-size: 13px;
       font-weight: 650;
       color: var(--ink-secondary);
-      background: #fafafa;
+      background: var(--surface-subtle);
       border-bottom: 1px solid var(--border-strong);
       white-space: nowrap;
     }
@@ -506,12 +543,13 @@
     }
 
     .compare-table thead th.col-featured {
-      color: var(--ink);
-      background: #f5f5f7;
+      color: var(--pink-ink);
+      background: var(--pink-soft);
+      border-bottom: 2px solid var(--pink-border);
     }
 
     .compare-table td.col-featured {
-      background: #fafafa;
+      background: var(--pink-soft);
       font-weight: 600;
       color: var(--ink);
     }
@@ -521,13 +559,13 @@
     }
 
     .compare-table tr.compare-group td {
-      padding: 10px 16px;
-      font-size: 11.5px;
+      padding: 9px 16px;
+      font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--ink-muted);
-      background: #fafafa;
+      background: var(--surface-subtle);
     }
 
     .compare-table td:first-child {
@@ -548,8 +586,8 @@
     .balance-card {
       background: var(--surface);
       border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: 18px 22px;
+      border-radius: 12px;
+      padding: 16px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -630,7 +668,7 @@
     }
 
     .tier-badge.is-paid {
-      background: var(--lime);
+      background: var(--lime-soft);
       color: var(--lime-ink);
       border: 1px solid var(--lime-border);
     }
@@ -644,19 +682,22 @@
     /* Section cards (Receipt & Signed-out) */
     .pay-card {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px 22px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 16px 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
 
     .pay-card h2 {
       margin: 0;
-      font-size: 15.5px;
+      font-size: 15px;
       font-weight: 650;
       letter-spacing: -0.015em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
     }
 
     .form-row {
@@ -935,7 +976,6 @@
       inset: 0;
       z-index: 100;
       background: rgba(20, 20, 23, 0.55);
-      backdrop-filter: blur(4px);
       display: grid;
       place-items: center;
       padding: 16px;
@@ -946,9 +986,8 @@
       max-width: 460px;
       background: var(--surface);
       border: 1.5px solid var(--border-strong);
-      border-radius: 18px;
+      border-radius: 14px;
       padding: 24px;
-      box-shadow: 0 20px 50px rgba(20, 20, 23, 0.2);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -987,8 +1026,8 @@
       margin: 12px 0;
       padding: 12px;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface-2, rgba(255, 255, 255, 0.04));
+      border-radius: 6px;
+      background: var(--surface-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1017,21 +1056,12 @@
       Checkout and receipt uploads are temporarily paused by the operator.
     </div>
 
-    <!-- Link to dedicated Receipt page -->
-    <div class="pay-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
-      <div>
-        <h2 style="margin:0;">Already paid on Sociabuzz?</h2>
-        <p class="muted" style="margin:4px 0 0;">Upload your proof of payment or check your submission history on the Receipt page.</p>
-      </div>
-      <a href="/receipt" class="btn btn-secondary" style="width:auto;padding:0 18px;">Upload Receipt →</a>
-    </div>
-
-    <!-- Plans showcase (visible to everyone, synced with live backend when signed in) -->
+    <!-- Group 1: Plans showcase (owns the top of the page) -->
     <section aria-label="Available plans">
       <div class="pricing-header">
         <div class="pricing-heading-group">
           <h1 class="pricing-title">Plans &amp; Billing</h1>
-          <p class="pricing-lead">Start free in your terminal. Buy a one-time pass whenever you want more daily quota and frontier models.</p>
+          <p class="pricing-lead">Start free in your terminal. Pick a one-time Paid Pass when you want 5× daily quota and every frontier model.</p>
         </div>
         <div class="billing-switch-wrap" id="billing-switch-slot"></div>
       </div>
@@ -1040,21 +1070,21 @@
 
       <div class="reassurance-bar" aria-label="Plan guarantees">
         <span class="reassurance-item">
-          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="reassurance-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
           No card needed for Free
         </span>
         <span class="reassurance-item">
-          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="reassurance-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
           One-time payment · never auto-renews
         </span>
         <span class="reassurance-item">
-          <svg class="reassurance-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.8 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="reassurance-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
           Stacks onto your active pass
         </span>
       </div>
     </section>
 
-    <!-- Full feature comparison table -->
+    <!-- Group 2: Full feature comparison table -->
     <section class="compare-section" aria-label="Compare all plans">
       <div class="compare-head">
         <h2 class="compare-title">Compare all plans</h2>
@@ -1066,7 +1096,7 @@
             <tr>
               <th scope="col">Feature</th>
               <th scope="col">Free</th>
-              <th scope="col" class="col-featured">Paid Pass</th>
+              <th scope="col" class="col-featured">Paid Pass (Recommended)</th>
               <th scope="col">Ultra</th>
             </tr>
           </thead>
@@ -1157,48 +1187,68 @@
       </div>
     </section>
 
-    <!-- Signed-out prompt -->
-    <section id="signed-out-view" class="pay-card signed-out-banner hidden">
-      <div>
-        <h2>Sign in to manage your pass</h2>
-        <p class="muted" style="margin:4px 0 0;">View your daily quota, Wallet Coins balance, and active pass end date.</p>
-      </div>
-      <a href="/login?next=/pay" class="btn btn-secondary">Sign in to account →</a>
-    </section>
+    <!-- Group 3: Account status & Sociabuzz receipt upload -->
+    <div class="pay-group">
+      <!-- Signed-out prompt -->
+      <section id="signed-out-view" class="pay-card signed-out-banner hidden">
+        <div>
+          <h2>Sign in to manage your pass</h2>
+          <p class="muted" style="margin:4px 0 0;">View your daily quota, Wallet Coins balance, and active pass end date.</p>
+        </div>
+        <a href="/login?next=/pay" class="btn btn-secondary">
+          Sign in to account
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+      </section>
 
-    <!-- Signed-in balance + review status -->
-    <section id="signed-in-view" class="hidden" style="display:flex;flex-direction:column;gap:18px;">
-      <!-- Balance card (matching reference) -->
-      <div class="balance-card">
-        <div class="balance-metrics">
-          <div class="balance-item">
-            <span class="balance-label">Daily Quota</span>
-            <span class="balance-val">
-              <span id="stat-daily">—</span>
-              <span class="balance-unit">left today</span>
-            </span>
+      <!-- Signed-in balance + review status -->
+      <section id="signed-in-view" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="balance-card">
+          <div class="balance-metrics">
+            <div class="balance-item">
+              <span class="balance-label">Daily Quota</span>
+              <span class="balance-val">
+                <span id="stat-daily">—</span>
+                <span class="balance-unit">left today</span>
+              </span>
+            </div>
+            <div class="balance-divider" aria-hidden="true"></div>
+            <div class="balance-item">
+              <span class="balance-label">Coins Wallet</span>
+              <span class="balance-val" id="stat-wallet">—</span>
+            </div>
+            <div class="balance-divider" aria-hidden="true"></div>
+            <div class="balance-item">
+              <span class="balance-label">Tier</span>
+              <span class="tier-badge is-free" id="stat-tier">—</span>
+            </div>
           </div>
-          <div class="balance-divider" aria-hidden="true"></div>
-          <div class="balance-item">
-            <span class="balance-label">Coins Wallet</span>
-            <span class="balance-val" id="stat-wallet">—</span>
-          </div>
-          <div class="balance-divider" aria-hidden="true"></div>
-          <div class="balance-item">
-            <span class="balance-label">Tier</span>
-            <span class="tier-badge is-free" id="stat-tier">—</span>
-          </div>
+
+          <span class="active-pill is-free" id="stat-paid-until">Free tier · resets 00:00 UTC</span>
         </div>
 
-        <span class="active-pill is-free" id="stat-paid-until">Free tier · resets 00:00 UTC</span>
-      </div>
+        <!-- Operator review notification banner -->
+        <div id="review-notice-banner" class="hidden" role="status" style="padding:14px 16px;border-radius:12px;border:1px solid var(--warn-border);background:var(--warn-bg);color:var(--ink);">
+          <div style="font-weight:700;margin-bottom:4px;" id="review-notice-title">Payment received, pending operator review</div>
+          <div style="font-size:14px;color:var(--ink-secondary);line-height:1.5;" id="review-notice-body"></div>
+        </div>
+      </section>
 
-      <!-- Operator review notification banner (shown when a payment is flagged for manual review) -->
-      <div id="review-notice-banner" class="hidden" role="status" style="padding:14px 16px;border-radius:12px;border:1px solid rgba(245,158,11,0.45);background:rgba(245,158,11,0.10);color:var(--ink-primary);">
-        <div style="font-weight:700;margin-bottom:4px;" id="review-notice-title">Payment received, pending operator review</div>
-        <div style="font-size:14px;color:var(--ink-secondary);line-height:1.5;" id="review-notice-body"></div>
+      <!-- Link to dedicated Receipt page (grouped cleanly with billing utilities) -->
+      <div class="pay-card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+        <div>
+          <h2>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-muted);" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>
+            Already paid on Sociabuzz?
+          </h2>
+          <p class="muted" style="margin:4px 0 0;">Upload your proof of payment or check your submission history on the Receipt page.</p>
+        </div>
+        <a href="/receipt" class="btn btn-secondary" style="width:auto;padding:0 16px;display:inline-flex;align-items:center;gap:6px;">
+          Upload Receipt
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
       </div>
-    </section>
+    </div>
 
     <div data-adsterra-banner></div>
     <footer style="margin-top:8px;padding-top:16px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-muted);">

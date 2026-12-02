@@ -626,9 +626,9 @@ export function mountCountrySelector(containerEl, onChange) {
   root.className = "country-picker";
   root.innerHTML = `
     <button type="button" class="country-picker-btn" aria-haspopup="listbox" aria-expanded="false" title="Select country &amp; currency">
-      <span class="country-picker-flag" data-role="flag"></span>
+      <svg class="country-picker-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
       <span class="country-picker-code" data-role="code"></span>
-      <span class="country-picker-caret" aria-hidden="true">▾</span>
+      <svg class="country-picker-caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <div class="country-picker-popover hidden" role="dialog" aria-label="Select country and currency">
       <div class="country-picker-header">
@@ -646,7 +646,6 @@ export function mountCountrySelector(containerEl, onChange) {
   containerEl.appendChild(root);
 
   const btn = root.querySelector(".country-picker-btn");
-  const flagEl = root.querySelector('[data-role="flag"]');
   const codeEl = root.querySelector('[data-role="code"]');
   const popover = root.querySelector(".country-picker-popover");
   const searchInput = root.querySelector(".country-picker-search");
@@ -657,7 +656,6 @@ export function mountCountrySelector(containerEl, onChange) {
   let isOpen = false;
 
   function renderButton(info) {
-    flagEl.textContent = info.flag;
     codeEl.textContent = `${info.countryCode} · ${info.currency}`;
     modeLabel.textContent = info.isManual ? "Manual selection" : "Auto-detected";
     resetBtn.classList.toggle("hidden", !info.isManual);

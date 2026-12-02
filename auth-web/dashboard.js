@@ -140,10 +140,14 @@ function renderCredits(c) {
   // Tier badges & CTA
   const tierText = isPaid ? "PAID" : "FREE";
   const tierClass = isPaid ? "badge badge-paid" : "badge badge-free";
-  $("sidebar-tier").textContent = tierText;
-  $("sidebar-tier").className = tierClass;
-  $("metric-tier-badge").textContent = tierText;
-  $("metric-tier-badge").className = tierClass;
+  if ($("sidebar-tier")) {
+    $("sidebar-tier").textContent = tierText;
+    $("sidebar-tier").className = tierClass;
+  }
+  if ($("metric-tier-badge")) {
+    $("metric-tier-badge").textContent = tierText;
+    $("metric-tier-badge").className = tierClass;
+  }
   $("btn-upgrade-cta").textContent = isPaid ? "Extend Pass" : "Upgrade Pass";
 
   const paidNote = isPaid && c.paid_until ? `Paid until ${fmtDate(c.paid_until)}` : "Free tier · 00:00 UTC reset";
@@ -459,13 +463,14 @@ $("model-search").addEventListener("input", renderModels);
 
 $("btn-refresh").addEventListener("click", async () => {
   const btn = $("btn-refresh");
+  const label = $("btn-refresh-label") || btn;
   btn.disabled = true;
-  btn.textContent = "Refreshing…";
+  label.textContent = "Refreshing…";
   try {
     await loadDashboard();
   } finally {
     btn.disabled = false;
-    btn.textContent = "Refresh";
+    label.textContent = "Refresh";
   }
 });
 
