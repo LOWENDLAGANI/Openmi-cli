@@ -130,6 +130,12 @@ code, .mono {
   letter-spacing: -0.02em;
 }
 
+.brand-mark svg {
+  width: 68%;
+  height: 68%;
+  display: block;
+}
+
 .brand h1 {
   margin: 0;
   font-size: 16px;

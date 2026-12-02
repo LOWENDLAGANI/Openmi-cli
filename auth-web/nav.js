@@ -67,11 +67,17 @@
       return `<a href="${tab.href}" class="${cls}"${aria}>${tab.label}</a>`;
     }).join("");
 
+    const LOGO_SVG =
+      `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">` +
+        `<path fill-rule="evenodd" d="M54.3 11.2A37.5 38.8 0 1 0 54.3 88.8A37.5 38.8 0 1 0 54.3 11.2ZM54.3 23.4A21.7 26.6 0 1 1 54.3 76.6A21.7 26.6 0 1 1 54.3 23.4Z"/>` +
+        `<rect x="8" y="36.2" width="78" height="13.8"/>` +
+      `</svg>`;
+
     const topbarHtml =
       `<header class="openmi-topbar">` +
         `<div class="openmi-topbar-inner">` +
           `<a href="/" class="openmi-brand" aria-label="Openmi Home">` +
-            `<span class="openmi-brand-mark" aria-hidden="true">O</span>` +
+            `<span class="openmi-brand-mark" aria-hidden="true">${LOGO_SVG}</span>` +
             `<span class="openmi-brand-title">Openmi</span>` +
           `</a>` +
           `<nav class="openmi-nav" aria-label="Mobile navigation">${pillsHtml}</nav>` +
@@ -95,7 +101,7 @@
         `<aside class="openmi-sidebar" aria-label="Primary navigation">` +
           `<div class="openmi-sidebar-top">` +
             `<a href="/" class="openmi-brand openmi-side-brand" aria-label="Openmi Home">` +
-              `<span class="openmi-brand-mark" aria-hidden="true">O</span>` +
+              `<span class="openmi-brand-mark" aria-hidden="true">${LOGO_SVG}</span>` +
               `<div>` +
                 `<div class="openmi-brand-title">Openmi</div>` +
                 `<div class="openmi-brand-sub">CLI &amp; Console</div>` +
