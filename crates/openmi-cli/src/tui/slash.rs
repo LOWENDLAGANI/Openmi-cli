@@ -42,7 +42,7 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ("/mode", "Change permission mode (or Shift+Tab)"),
     (
         "/quota",
-        "Check daily token quota, overage tank, and Wallet Coins",
+        "Check quota balance, active pass bundle, and Wallet Coins",
     ),
     ("/balance", "Check your Wallet Coins & overage tank"),
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
@@ -359,7 +359,7 @@ macro_rules! help_steps {
             "=== STEP-BY-STEP TUTORIAL (HOW TO USE OPENMI) ===\n",
             "  Step 1. Sign in & check quota\n",
             "    - Run `openmi login` in your terminal if not signed in yet.\n",
-            "    - Inside TUI, run `/quota` to see your plan, daily token quota, overage tank, and Wallet Coins.\n",
+            "    - Inside TUI, run `/quota` to see your plan, quota balance, active pass, and Wallet Coins.\n",
             "  Step 2. Pick a project folder and model\n",
             "    - Run `/folder` to browse to a project (or `/folder <path>`).\n",
             "    - Run `/model` to open the picker (Up/Down or j/k, Enter to select),\n",
@@ -410,7 +410,7 @@ macro_rules! help_commands {
             "  /mcp [status|restart [server]]  Check status or restart configured MCP tool servers\n",
             "\n",
             "Account & Info\n",
-            "  /quota (or /balance, /credits)  Refresh plan tier, daily token quota, overage tank, and Wallet Coins\n",
+            "  /quota (or /balance, /credits)  Refresh plan tier, quota balance, active pass, and Wallet Coins\n",
             "  /upgrade                        Open the Paid pass / billing page in your browser\n",
             "  /version                        Show the installed Openmi CLI version and platform\n",
             "  /help [topic]                   Show this command list (or /help steps|modes|keys|mcp|cli)\n",
@@ -474,7 +474,7 @@ macro_rules! help_cli {
             "  openmi [--resume [ID]]               Launch TUI (or resume latest/specific session)\n",
             "  openmi run \"<prompt>\" [--json] [-y]  Run a single headless prompt turn\n",
             "  openmi models [--json]               List available models\n",
-            "  openmi quota [--json]                Check daily token quota, Wallet Coins, and active pass\n",
+            "  openmi quota [--json]                Check quota balance, Wallet Coins, and active pass\n",
             "  openmi mcp list [--json]             List configured MCP servers and tools\n",
             "  openmi update [--check]              Check for or install CLI updates\n"
         )

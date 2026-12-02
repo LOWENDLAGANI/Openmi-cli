@@ -168,7 +168,7 @@
       <div class="panel-head">
         <div>
           <h2 id="payments-heading">Payment Receipts Queue</h2>
-          <p class="panel-desc">Verify Sociabuzz receipts uploaded on <code>/pay</code>. Approving stacks <code>paid_until</code> (+15d / +30d), adds upfront wallet credit, and tops up today's daily allowance immediately.</p>
+          <p class="panel-desc">Verify Sociabuzz receipts uploaded on <code>/pay</code>. Approving stacks <code>paid_until</code> (+15d / +30d), credits the pass bundle or PAYG units, and adds upfront Wallet Coins.</p>
         </div>
       </div>
 
@@ -301,39 +301,33 @@
         </div>
 
         <div class="field">
-          <label for="free-daily-credits">Free Daily Credits (00:00 UTC)</label>
-          <input id="free-daily-credits" type="number" min="0" step="1" class="input mono" />
-          <span class="field-help">Default: <code>6</code> credits/day (no rollover).</span>
+          <label for="free-starter-quota">Free Starter Quota (one-time units)</label>
+          <input id="free-starter-quota" type="number" min="0" step="50000" class="input mono" />
+          <span class="field-help">Default: <code>1000000</code> (1M) one-time units granted into <code>quota_wallet</code> on signup (free models only, no daily reset).</span>
         </div>
 
         <div class="field">
-          <label for="paid-daily-credits">Paid Daily Credits (00:00 UTC)</label>
-          <input id="paid-daily-credits" type="number" min="0" step="1" class="input mono" />
-          <span class="field-help">Default: <code>15</code> credits/day while pass is active.</span>
+          <label for="pass-15-quota">15-Day Pass Bundle (units)</label>
+          <input id="pass-15-quota" type="number" min="0" step="100000" class="input mono" />
+          <span class="field-help">Default: <code>2500000</code> (2.5M) weighted units for 15-day Paid Pass.</span>
         </div>
 
         <div class="field">
-          <label for="free-daily-tokens">Free Daily Quota (tokens)</label>
-          <input id="free-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>1000000</code> tokens/day (1M). Billed tokens = (input + output) × model multiplier. 0 = unlimited.</span>
+          <label for="pass-30-quota">30-Day Pass Bundle (units)</label>
+          <input id="pass-30-quota" type="number" min="0" step="100000" class="input mono" />
+          <span class="field-help">Default: <code>5000000</code> (5M) weighted units for 30-day Paid Pass.</span>
         </div>
 
         <div class="field">
-          <label for="paid-daily-tokens">Paid Daily Quota (tokens)</label>
-          <input id="paid-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>5000000</code> tokens/day (5M). 0 = unlimited.</span>
+          <label for="ultra-30-quota">30-Day Ultra Bundle (units)</label>
+          <input id="ultra-30-quota" type="number" min="0" step="100000" class="input mono" />
+          <span class="field-help">Default: <code>15000000</code> (15M) weighted units for 30-day Ultra Pass.</span>
         </div>
 
         <div class="field">
-          <label for="ultra-daily-tokens">Ultra Daily Quota (tokens)</label>
-          <input id="ultra-daily-tokens" type="number" min="0" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>10000000</code> tokens/day (10M). 0 = unlimited.</span>
-        </div>
-
-        <div class="field">
-          <label for="coin-quota-units">Coin → Token Quota (tokens per Coin)</label>
+          <label for="coin-quota-units">Coin → PAYG Quota (units per Coin / RM 1)</label>
           <input id="coin-quota-units" type="number" min="1" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>100000</code> overage tokens banked per Wallet Coin.</span>
+          <span class="field-help">Default: <code>250000</code> never-expiring PAYG units per Coin (RM 1).</span>
         </div>
 
         <div class="field">
@@ -521,7 +515,7 @@
       <div class="panel-head">
         <div>
           <h2 id="users-heading">Users, Passes &amp; Credits</h2>
-          <p class="panel-desc">Manage daily balance, non-expiring wallet credits, and Paid pass windows (<code>paid_until</code>).</p>
+          <p class="panel-desc">Manage quota wallet, non-expiring Wallet Coins, and Paid/Ultra pass windows (<code>paid_until</code>).</p>
         </div>
         <div class="panel-head-actions">
           <input id="user-search" type="search" class="input input-search" placeholder="Filter by email or ID…" />
@@ -534,10 +528,10 @@
           <input id="new-user-email" type="email" class="input" placeholder="user@example.com" autocomplete="off" />
           <input id="new-user-password" type="password" class="input" placeholder="Password (min 6 chars)" autocomplete="new-password" />
           <select id="new-user-plan" class="select">
-            <option value="free">free (6/day)</option>
+            <option value="free">free (1M starter)</option>
             <option value="paid">paid (30d pass)</option>
           </select>
-          <input id="new-user-credits" type="number" min="0" step="1" class="input mono" placeholder="Daily credits" value="6" />
+          <input id="new-user-credits" type="number" min="0" step="1" class="input mono" placeholder="Legacy balance" value="6" />
           <button type="button" class="btn btn-primary" id="create-user-submit">Create</button>
         </div>
       </div>
@@ -548,7 +542,7 @@
             <tr>
               <th>User</th>
               <th>Pass Window</th>
-              <th>Daily / Coins</th>
+              <th>Balance / Coins</th>
               <th>Active Model</th>
               <th class="col-actions">Actions</th>
             </tr>

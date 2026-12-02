@@ -21,7 +21,7 @@ pub enum CliError {
     #[error("{0}")]
     Auth(#[from] AuthError),
 
-    #[error("You've reached your daily token quota. Upgrade your Openmi pass (`openmi upgrade`) or convert Wallet Coins to overage quota to continue.")]
+    #[error("Your quota balance is exhausted. Top up PAYG units, upgrade your Openmi pass (`openmi upgrade`), or convert Wallet Coins to continue.")]
     OutOfCredits,
 
     #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`openmi upgrade`) for higher limits, or break the task into smaller steps.")]

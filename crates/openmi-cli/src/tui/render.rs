@@ -257,22 +257,20 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let mut right_spans: Vec<Span<'_>> = Vec::new();
     let mut right_len: usize = 0;
     if let Some(cs) = &app.credit_status {
-        if cs.effective_daily_quota_limit() > 0 {
-            let rem = cs.quota_remaining();
-            let s = if narrow {
-                format!(" {} q ", openmi_core::format_token_count(rem))
-            } else {
-                format!(" {} tokens ", openmi_core::format_token_count(rem))
-            };
-            let span = Span::styled(
-                s,
-                Style::default()
-                    .fg(if rem > 0 { SUCCESS } else { DANGER })
-                    .add_modifier(Modifier::BOLD),
-            );
-            right_len += span.width();
-            right_spans.push(span);
-        }
+        let rem = cs.quota_remaining();
+        let s = if narrow {
+            format!(" {} q ", openmi_core::format_token_count(rem))
+        } else {
+            format!(" {} units ", openmi_core::format_token_count(rem))
+        };
+        let span = Span::styled(
+            s,
+            Style::default()
+                .fg(if rem > 0 { SUCCESS } else { DANGER })
+                .add_modifier(Modifier::BOLD),
+        );
+        right_len += span.width();
+        right_spans.push(span);
         if cs.wallet_credit > 0 {
             let prefix = if right_spans.is_empty() { " " } else { "· " };
             let s = if narrow {
@@ -1217,7 +1215,7 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
     let inner_width = popup_area.width.saturating_sub(4).max(1);
     let inner_height = popup_area.height.saturating_sub(4) as usize;
     let header_line = Line::from(Span::styled(
-        "Pick an AI model (cost is charged per turn from your daily token quota):",
+        "Pick an AI model (cost is charged per turn from your quota balance):",
         Style::default().fg(MUTED),
     ));
     let header_rows = Paragraph::new(header_line.clone())

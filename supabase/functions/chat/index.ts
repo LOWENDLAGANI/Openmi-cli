@@ -954,11 +954,13 @@ Deno.serve(async (req: Request) => {
         const used = Number(res.daily_quota_used ?? 0);
         const limit = Number(res.daily_quota_limit ?? 0);
         const isPaid = Boolean(res.is_paid);
-        const resetHint = isPaid ? "" : " Free quota resets at 00:00 UTC.";
+        const msg = isPaid
+          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} units used, 0 PAYG units left). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
+          : `Quota balance exhausted (0 units remaining). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
         return jsonResponse(
           {
             error: "daily_quota_exceeded",
-            message: `Quota exhausted (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} units used, 0 PAYG units left).${resetHint} Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`,
+            message: msg,
             daily_quota_used: used,
             daily_quota_limit: limit,
             pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),

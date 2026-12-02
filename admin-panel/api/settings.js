@@ -124,7 +124,8 @@ function formatSettings(row, supabaseUrl) {
     paid_daily_credits: typeof row?.paid_daily_credits === "number" ? row.paid_daily_credits : 15,
     free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 150000,
     paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 5000000,
-    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 150000,
+    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 0,
+    free_starter_quota: typeof row?.free_starter_quota === "number" ? row.free_starter_quota : 1000000,
     paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 5000000,
     ultra_daily_quota: typeof row?.ultra_daily_quota === "number" ? row.ultra_daily_quota : 15000000,
     pass_15_quota: typeof row?.pass_15_quota === "number" ? row.pass_15_quota : 2500000,
@@ -305,6 +306,7 @@ export default async function handler(req, res) {
       }
       for (const key of [
         "free_daily_quota",
+        "free_starter_quota",
         "paid_daily_quota",
         "ultra_daily_quota",
         "pass_15_quota",

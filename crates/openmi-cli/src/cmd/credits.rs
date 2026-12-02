@@ -127,19 +127,14 @@ pub async fn execute(
             );
         } else {
             println!("Plan:          {tier}");
-            let quota_cap = status.effective_daily_quota_limit();
-            if quota_cap > 0 {
-                println!(
-                    "Free Daily:    {} / {} units used (resets 00:00 UTC)",
-                    openmi_core::format_token_count(status.daily_quota_used),
-                    openmi_core::format_token_count(quota_cap)
-                );
-            } else {
-                println!("Free Daily:    0 units (PAYG mode)");
-            }
         }
+        let wallet_hint = if !status.is_paid && !status.has_paid {
+            "one-time free starter · free models only"
+        } else {
+            "never expires · 250k units / RM 1"
+        };
         println!(
-            "PAYG Wallet:   {} units (never expires · 250k units / RM 1)",
+            "Quota Wallet:  {} units ({wallet_hint})",
             openmi_core::format_token_count(status.quota_wallet)
         );
         if status.debt_units > 0 {

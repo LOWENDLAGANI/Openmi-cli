@@ -587,7 +587,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 .as_ref()
                                                 .map(|cs| {
                                                     format!(
-                                                        " Charged per turn from your daily quota ({} tokens left today).",
+                                                        " Charged per turn from your quota balance ({} units left).",
                                                         openmi_core::format_token_count(cs.quota_remaining())
                                                     )
                                                 })
@@ -917,34 +917,49 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 fn format_credit_summary(status: &CreditStatus) -> String {
     let tier = status.plan_label();
     let plan_line = if status.is_paid {
-        match status.paid_until.as_deref() {
+        let until = if status.is_ultra() {
+            status
+                .ultra_until
+                .as_deref()
+                .or(status.paid_until.as_deref())
+        } else {
+            status.paid_until.as_deref()
+        };
+        match until {
             Some(u) => format!("{tier} (until {})", u.get(..10).unwrap_or(u)),
             None => tier.to_string(),
         }
     } else {
         tier.to_string()
     };
-    let quota_line = if status.effective_daily_quota_limit() > 0 {
+    let mut out = if status.is_paid {
+        let total = status
+            .pass_quota_total
+            .max(status.effective_daily_quota_limit());
+        let remaining = if status.pass_quota_total > 0 {
+            status.pass_quota_remaining.max(0)
+        } else {
+            (total - status.daily_quota_used).max(0)
+        };
         format!(
-            "{}/{}",
-            openmi_core::format_token_count(status.daily_quota_used),
-            openmi_core::format_token_count(status.effective_daily_quota_limit())
+            "Plan: {plan_line} | Pass bundle: {}/{} units | PAYG wallet: {} | Max turns: {} | Coins: {}",
+            openmi_core::format_token_count(remaining),
+            openmi_core::format_token_count(total),
+            openmi_core::format_token_count(status.quota_wallet),
+            status.effective_max_steps(),
+            status.wallet_credit
         )
     } else {
         format!(
-            "{} (unlimited)",
-            openmi_core::format_token_count(status.daily_quota_used)
+            "Plan: {plan_line} | Quota wallet: {} units | Max turns: {} | Coins: {}",
+            openmi_core::format_token_count(status.quota_wallet),
+            status.effective_max_steps(),
+            status.wallet_credit
         )
     };
-    let mut out = format!(
-        "Plan: {plan_line} | Daily quota: {quota_line} tokens | Overage tank: {} | Max turns: {} | Coins: {}",
-        openmi_core::format_token_count(status.quota_wallet),
-        status.effective_max_steps(),
-        status.wallet_credit
-    );
     if !status.is_paid {
         out.push_str(&format!(
-            "\nUpgrade to Paid (5M/day, 70 turns) or Ultra (10M/day, 700 turns): {}",
+            "\nTop up PAYG (250k units/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
             status.effective_upgrade_url()
         ));
     }
@@ -959,25 +974,25 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             chosen.name()
         );
     }
-    let is_paid = app
+    let can_use_paid = app
         .credit_status
         .as_ref()
-        .map(|cs| cs.is_paid)
+        .map(|cs| cs.can_use_paid_models())
         .unwrap_or(false);
-    if chosen.paid_only && !is_paid {
+    if chosen.paid_only && !can_use_paid {
         let url = app
             .credit_status
             .as_ref()
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Selected {} (x{:.1} tokens) — Paid pass required before prompting. Upgrade: {url}",
+            "Selected {} (x{:.1} units) — Paid pass or PAYG top-up required before prompting. Upgrade: {url}",
             chosen.name(),
             chosen.token_multiplier
         );
     }
     format!(
-        "Switched to {} (x{:.1} tokens per turn). Charged from your daily quota when the turn finishes.",
+        "Switched to {} (x{:.1} units per turn). Charged from your quota balance when the turn finishes.",
         chosen.name(),
         chosen.token_multiplier
     )

@@ -113,11 +113,10 @@ function renderSettings(s) {
 
   $("llm-base-url").value = s.llm_base_url || "";
   $("llm-default-model").value = s.llm_default_model || "";
-  $("free-daily-credits").value = s.free_daily_credits ?? 6;
-  $("paid-daily-credits").value = s.paid_daily_credits ?? 15;
-  $("free-daily-tokens").value = s.free_daily_quota ?? 1000000;
-  $("paid-daily-tokens").value = s.paid_daily_quota ?? 5000000;
-  $("ultra-daily-tokens").value = s.ultra_daily_quota ?? 10000000;
+  $("free-starter-quota").value = s.free_starter_quota ?? 1000000;
+  $("pass-15-quota").value = s.pass_15_quota ?? 2500000;
+  $("pass-30-quota").value = s.pass_30_quota ?? 5000000;
+  $("ultra-30-quota").value = s.ultra_30_quota ?? 15000000;
   $("coin-quota-units").value = s.coin_quota_units ?? 250000;
   $("default-token-multiplier").value = s.default_token_multiplier ?? 1.0;
   $("free-max-steps").value = s.free_max_steps ?? 40;
@@ -136,7 +135,7 @@ function renderSettings(s) {
   $("paid-max-output-tokens").value = s.paid_max_output_tokens ?? 16384;
   $("ip-chat-rpm").value = s.ip_chat_rpm ?? 90;
   $("global-chat-rpm").value = s.global_chat_rpm ?? 600;
-  $("global-daily-token-limit").value = s.global_daily_token_limit ?? 150000000;
+  $("global-daily-token-limit").value = s.global_daily_token_limit ?? 20000000;
   $("payment-link").value = s.payment_link || "https://sociabuzz.com/minetallestmc/tribe";
   $("topup-paused").checked = Boolean(s.topup_paused);
   $("referral-enabled").checked = s.referral_enabled !== false;
@@ -509,7 +508,7 @@ function renderUsers() {
 
   tbody.innerHTML = "";
   for (const u of list) {
-    const dailyVal = u.balance === null ? (state.settings?.free_daily_credits ?? 6) : u.balance;
+    const legacyBalVal = u.balance === null ? 6 : u.balance;
     const walletVal = u.wallet_credit ?? 0;
     const tierBadge = u.banned
       ? `<span class="badge badge-banned">Banned</span>`
@@ -520,15 +519,10 @@ function renderUsers() {
     const activeModelInfo = u.active_model
       ? `<div class="mono">${escapeHtml(u.active_model)}</div><div class="hint">${fmtMinsLeft(u.pass_expires_at)}</div>`
       : `<span class="hint">—</span>`;
-    const tokenCap = u.plan === "ultra" || u.is_ultra
-      ? (state.settings?.ultra_daily_quota ?? 10000000)
-      : u.is_paid
-        ? (state.settings?.paid_daily_quota ?? 5000000)
-        : (state.settings?.free_daily_quota ?? 1000000);
-    const tokensUsed = Number(u.daily_quota_used ?? u.daily_tokens_used ?? 0);
-    const totalTokens = Number(u.total_tokens_used || tokensUsed);
+    const quotaWallet = Number(u.quota_wallet ?? 0);
+    const totalTokens = Number(u.total_tokens_used || 0);
     const fmtTok = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n));
-    const tokenInfo = tokenCap > 0 ? `${fmtTok(tokensUsed)} / ${fmtTok(tokenCap)} q` : `${fmtTok(tokensUsed)} q`;
+    const walletInfo = `Wallet: ${fmtTok(quotaWallet)} u`;
     const totalTokenInfo = `${fmtTok(totalTokens)} lifetime`;
 
     const tr = document.createElement("tr");
@@ -562,14 +556,14 @@ function renderUsers() {
       </td>
       <td>
         <div class="credits-cell" style="margin-bottom:4px;">
-          <span class="hint" style="width:42px;">Daily</span>
-          <input type="number" min="0" step="1" class="input mono credits-input" data-balance value="${dailyVal}" />
+          <span class="hint" style="width:42px;">Bal</span>
+          <input type="number" min="0" step="1" class="input mono credits-input" data-balance value="${legacyBalVal}" />
         </div>
         <div class="credits-cell">
           <span class="hint" style="width:42px;">Coins</span>
           <input type="number" min="0" step="1" class="input mono credits-input" data-wallet value="${walletVal}" />
         </div>
-        <div class="hint mono" style="margin-top:4px;">Today: ${escapeHtml(tokenInfo)} · ${escapeHtml(totalTokenInfo)}</div>
+        <div class="hint mono" style="margin-top:4px;">${escapeHtml(walletInfo)} · ${escapeHtml(totalTokenInfo)}</div>
       </td>
       <td>${activeModelInfo}</td>
       <td class="col-actions">
@@ -985,11 +979,10 @@ $("save-provider-btn").addEventListener("click", async () => {
     const payload = {
       llm_base_url: $("llm-base-url").value.trim(),
       llm_default_model: $("llm-default-model").value.trim(),
-      free_daily_credits: Number($("free-daily-credits").value),
-      paid_daily_credits: Number($("paid-daily-credits").value),
-      free_daily_quota: Number($("free-daily-tokens").value),
-      paid_daily_quota: Number($("paid-daily-tokens").value),
-      ultra_daily_quota: Number($("ultra-daily-tokens").value),
+      free_starter_quota: Math.max(0, Math.floor(Number($("free-starter-quota").value) || 0)),
+      pass_15_quota: Math.max(0, Math.floor(Number($("pass-15-quota").value) || 0)),
+      pass_30_quota: Math.max(0, Math.floor(Number($("pass-30-quota").value) || 0)),
+      ultra_30_quota: Math.max(0, Math.floor(Number($("ultra-30-quota").value) || 0)),
       coin_quota_units: Math.max(1, Math.floor(Number($("coin-quota-units").value) || 250000)),
       default_token_multiplier: Math.max(0, Number($("default-token-multiplier").value) || 1),
       free_max_steps: Number($("free-max-steps").value),

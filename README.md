@@ -121,11 +121,11 @@ The default comes from `settings.json` (managed by `/settings`): `auto_approve: 
   - `/new` (alias `/clear`) — start a fresh chat
   - `/init` — create a starter `OPENMI.md` guide tailored to the detected stack
   - `/plan [on|off]` — toggle read-only Plan Mode (explores & proposes a step-by-step plan before editing)
-  - `/compact [focus]` — summarize conversation history to free context & save daily tokens
+  - `/compact [focus]` — summarize conversation history to free context & save quota units
   - `/mode [read-only|ask|trusted|full-access]` — show or change permission mode
   - `/diff` — colored unified diff of the latest checkpointed run
   - `/undo [file|run_id]` — restore exact pre-write bytes (including UTF-8 BOM and CRLF)
-  - `/credits` — refresh plan, daily + wallet credits, and pass status
+  - `/credits` — refresh plan, pass bundle, PAYG wallet, and Wallet Coins status
   - `/upgrade` — open the `/pay` page in your browser
   - `/mcp [status|restart [server]]` — inspect or restart configured stdio MCP servers
   - `/help [steps|commands|modes|keys|mcp|cli]` — full guide or one topic

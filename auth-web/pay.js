@@ -176,25 +176,25 @@ function renderPlans(plans, paymentLink, paused) {
       <div class="plan-head">
         <h2 class="plan-title">Free</h2>
       </div>
-      <p class="plan-subtitle">Try Openmi in your terminal with a daily token quota.</p>
+      <p class="plan-subtitle">Try Openmi in your terminal with a one-time 1M token starter grant.</p>
       <div class="plan-price-block">
         <div class="plan-price-row">
           <span class="plan-price">${escapeHtml(freePriceText)}</span>
-          <span class="plan-period">/ forever</span>
+          <span class="plan-period">/ one-time</span>
         </div>
-        <p class="plan-price-sub">Free daily reset at 00:00 UTC</p>
+        <p class="plan-price-sub">One-time signup grant · no daily reset</p>
       </div>
       <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
       <hr class="plan-divider" />
       <p class="plan-lead">Includes:</p>
       ${renderFeatureList([
-        "150,000 units/day (resets 00:00 UTC)",
+        "1,000,000 starter units (one-time, no reset)",
         "40 turns per prompt",
-        "openmi-default (GPT-4o Mini)",
+        "Free coding models (openmi-default & GPT-4o Mini)",
         "PAYG wallet top-up ready (250k units / RM 1)",
         "BYOK (bring your own API keys)",
       ])}
-      <p class="plan-footnote">No card needed · email verification required</p>
+      <p class="plan-footnote">No card needed · once drained, top up PAYG or grab a pass</p>
     </article>
   `;
 
@@ -568,20 +568,25 @@ async function loadPayments() {
     tierEl.className = `tier-badge ${isPaid ? "is-paid" : "is-free"}`;
 
     const paidPill = $("stat-paid-until");
+    const quotaWallet = Number(c.quota_wallet ?? 0);
+    const hasPaid = Boolean(c.has_paid);
     if (isPaid && c.paid_until) {
       const dLeft = daysUntil(c.paid_until);
       paidPill.textContent = `Active until ${fmtDate(c.paid_until)}${dLeft > 0 ? ` (${dLeft} days left)` : ""}`;
       paidPill.className = "active-pill";
+    } else if (hasPaid && quotaWallet > 0) {
+      paidPill.textContent = "PAYG Wallet · never expires";
+      paidPill.className = "active-pill";
     } else {
-      paidPill.textContent = "Free tier · resets 00:00 UTC";
+      paidPill.textContent = "Free starter · one-time 1M grant";
       paidPill.className = "active-pill is-free";
     }
 
-    const qLimit = Number(c.daily_quota_limit ?? (c.is_ultra ? 10000000 : c.is_paid ? 5000000 : 1000000));
-    const qUsed = Number(c.daily_quota_used ?? 0);
-    const qRem = Math.max(0, qLimit - qUsed);
-    const remPct = qLimit > 0 ? Math.max(0, Math.min(100, Math.round((qRem / qLimit) * 100))) : 100;
-    $("stat-daily").textContent = `${remPct}%`;
+    const fmtUnits = (n) =>
+      n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}k` : String(n);
+    const passRem = isPaid ? Math.max(0, Number(c.pass_quota_remaining ?? 0)) : 0;
+    const totalRem = passRem + Math.max(0, quotaWallet);
+    $("stat-daily").textContent = `${fmtUnits(totalRem)} units`;
     const coins = Number(c.wallet_credit ?? 0);
     $("stat-wallet").textContent = `${coins} ${coins === 1 ? "Coin" : "Coins"}`;
 

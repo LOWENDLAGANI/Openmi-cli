@@ -167,7 +167,7 @@ enum Commands {
         api_url: Option<String>,
     },
 
-    /// Show current Openmi daily token quota, overage tank, Wallet Coins, and plan.
+    /// Show current Openmi quota balance, active pass bundle, Wallet Coins, and plan.
     #[command(aliases = ["quota", "balance"])]
     Credits {
         /// Emit raw JSON instead of human-readable text.

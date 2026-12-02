@@ -126,8 +126,10 @@ function renderCredits(c) {
     window.OpenmiAds?.mountAll();
   }
   const wallet = Number(c.wallet_credit ?? 0);
+  const hasPaid = Boolean(c.has_paid);
+  const starterQuota = Number(c.free_starter_quota ?? 1_000_000);
   const quotaUsed = Number(c.daily_quota_used ?? 0);
-  const quotaLimit = Number(c.daily_quota_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 150_000));
+  const quotaLimit = Number(c.daily_quota_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 0));
   const passRemaining = Number(c.pass_quota_remaining ?? Math.max(0, quotaLimit - quotaUsed));
   const passTotal = Number(c.pass_quota_total ?? quotaLimit);
   const quotaWallet = Number(c.quota_wallet ?? 0);
@@ -138,8 +140,8 @@ function renderCredits(c) {
   renderServiceStatus(c.ai_enabled !== false);
 
   // Tier badges & CTA
-  const tierText = isUltra ? "ULTRA" : isPaid ? "PAID" : quotaWallet > 0 ? "PAYG" : "FREE";
-  const tierClass = isPaid || quotaWallet > 0 ? "badge badge-paid" : "badge badge-free";
+  const tierText = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "PAYG" : "FREE";
+  const tierClass = isPaid || (hasPaid && quotaWallet > 0) ? "badge badge-paid" : "badge badge-free";
   $("sidebar-tier").textContent = tierText;
   $("sidebar-tier").className = tierClass;
   $("metric-tier-badge").textContent = tierText;
@@ -149,62 +151,70 @@ function renderCredits(c) {
   const activeUntil = isUltra && c.ultra_until ? c.ultra_until : c.paid_until;
   const paidNote = isPaid && activeUntil
     ? `${isUltra ? "Ultra" : "Pass"} until ${fmtDate(activeUntil)}`
-    : quotaWallet > 0
-      ? `PAYG (${fmtTokens(quotaWallet)} units) · Free 150k/day`
-      : "Free tier · 150k units/day (00:00 UTC)";
+    : hasPaid && quotaWallet > 0
+      ? `PAYG (${fmtTokens(quotaWallet)} units · never expires)`
+      : `Free starter · ${fmtTokens(quotaWallet)} units left`;
   $("sidebar-paid-until").textContent = paidNote;
 
-  // PAYG wallet & reset / expiry info
+  // Quota wallet & overage debt info
   $("metric-quota-wallet").textContent = debtUnits > 0
     ? `-${fmtTokens(debtUnits)} debt`
     : quotaWallet > 0
       ? `${fmtTokens(quotaWallet)} units`
       : "0 units";
-  const resetIn = fmtCountdown(c.next_reset_at);
   $("metric-reset-countdown").textContent = debtUnits > 0
     ? `Overage debt (${fmtTokens(debtUnits)} units) — top up to settle`
     : isPaid
       ? "Never-expiring PAYG wallet · covers pass overages automatically"
-      : resetIn
-        ? `Never-expiring PAYG wallet · Free pool resets in ${resetIn}`
-        : "Never-expiring PAYG wallet (250k units / RM 1)";
+      : hasPaid
+        ? "Never-expiring PAYG wallet (250k units / RM 1) · all models unlocked"
+        : "One-time 1M free starter grant · free models only (no daily reset)";
 
-  // Active Pass Bundle or Free Daily Allowance
-  const poolLimit = isPaid ? Math.max(0, passTotal) : Math.max(0, quotaLimit);
-  const poolRemaining = isPaid ? Math.max(0, passRemaining) : Math.max(0, quotaLimit - quotaUsed);
-  if (poolLimit > 0) {
+  // Active Pass Bundle or Unified Starter / PAYG Wallet
+  if (isPaid && passTotal > 0) {
+    const poolLimit = Math.max(0, passTotal);
+    const poolRemaining = Math.max(0, passRemaining);
     const remainingPct = Math.max(0, Math.min(100, Math.round((poolRemaining / poolLimit) * 100)));
     $("metric-daily-tokens").textContent = `${fmtTokens(poolRemaining)} / ${fmtTokens(poolLimit)}`;
     $("metric-token-pct").textContent = `${remainingPct}%`;
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${remainingPct}%`;
     tokBar.className = `progress-fill${remainingPct === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
-    if (isPaid) {
-      $("metric-token-sub").textContent =
-        poolRemaining === 0
-          ? quotaWallet > 0
-            ? "Pass bundle used — drawing seamlessly from PAYG wallet"
-            : "Pass bundle exhausted — top up PAYG (RM 5 = 1.25M units) or renew pass"
-          : `Pass bundle remaining · valid until ${fmtDate(activeUntil)}`;
-    } else {
-      $("metric-token-sub").textContent =
-        poolRemaining === 0
-          ? quotaWallet > 0
-            ? "Free daily quota used — drawing seamlessly from PAYG wallet"
-            : "Free daily quota used — resets 00:00 UTC or top up PAYG"
-          : "Free daily allowance remaining · resets 00:00 UTC";
-    }
+    $("metric-token-sub").textContent =
+      poolRemaining === 0
+        ? quotaWallet > 0
+          ? "Pass bundle used — drawing seamlessly from PAYG wallet"
+          : "Pass bundle exhausted — top up PAYG (RM 5 = 1.25M units) or renew pass"
+        : `Pass bundle remaining · valid until ${fmtDate(activeUntil)}`;
+  } else if (!hasPaid) {
+    const cap = Math.max(1, starterQuota);
+    const rem = Math.max(0, quotaWallet);
+    const remainingPct = Math.max(0, Math.min(100, Math.round((rem / cap) * 100)));
+    $("metric-daily-tokens").textContent = `${fmtTokens(rem)} / ${fmtTokens(cap)}`;
+    $("metric-token-pct").textContent = `${remainingPct}%`;
+    const tokBar = $("bar-daily-tokens");
+    tokBar.style.width = `${remainingPct}%`;
+    tokBar.className = `progress-fill${rem === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
+    $("metric-token-sub").textContent =
+      rem === 0
+        ? "One-time free starter quota finished — top up PAYG (RM 5 = 1.25M units) or grab a pass"
+        : "One-time free starter quota remaining · free models only (no daily reset)";
   } else {
     $("metric-daily-tokens").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} PAYG` : "0 units";
     $("metric-token-pct").textContent = quotaWallet > 0 ? "PAYG" : "0%";
-    $("bar-daily-tokens").style.width = quotaWallet > 0 ? "100%" : "0%";
-    $("metric-token-sub").textContent = "PAYG mode — billed directly from your never-expiring wallet";
+    const tokBar = $("bar-daily-tokens");
+    tokBar.style.width = quotaWallet > 0 ? "100%" : "0%";
+    tokBar.className = `progress-fill${quotaWallet === 0 ? " is-danger" : ""}`;
+    $("metric-token-sub").textContent =
+      quotaWallet > 0
+        ? "PAYG mode — billed directly from your never-expiring wallet"
+        : "PAYG wallet empty — top up RM 5 (1.25M units) or grab a pass";
   }
 
   // Wallet & turns
   $("metric-max-steps").textContent = `${maxSteps} turns`;
   if ($("metric-pass-duration")) {
-    $("metric-pass-duration").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} PAYG` : "0 PAYG";
+    $("metric-pass-duration").textContent = quotaWallet > 0 ? `${fmtTokens(quotaWallet)} units` : "0 units";
   }
   $("metric-wallet-line").textContent = `Promo Coins: ${wallet} ${wallet === 1 ? "Coin" : "Coins"} (1 Coin = ${fmtTokens(coinUnits)} units) · ${paidNote}`;
 
@@ -319,26 +329,29 @@ function renderLedger(rows) {
     referral_bonus: { label: "Invite Bonus", cls: "badge-paid" },
     coin_convert: { label: "Plan Convert", cls: "badge-paid" },
     payment_convert: { label: "Payment -> Coins", cls: "badge-paid" },
-    token_charge: { label: "Quota Overage", cls: "badge-free" },
-    quota_topup: { label: "Coin -> Quota", cls: "badge-paid" },
+    token_charge: { label: "Turn Charge", cls: "badge-free" },
+    quota_topup: { label: "PAYG Top-Up", cls: "badge-paid" },
+    starter_bonus: { label: "Starter Bonus", cls: "badge-paid" },
   };
 
   const fmtDelta = (n) => {
     const v = Number(n) || 0;
-    if (v > 0) return `<span style="color:var(--ok);font-weight:600;">+${v}</span>`;
-    if (v < 0) return `<span style="color:var(--ink-secondary);">${v}</span>`;
+    if (v > 0) return `<span style="color:var(--ok);font-weight:600;">+${v.toLocaleString("en-US")}</span>`;
+    if (v < 0) return `<span style="color:var(--ink-secondary);">${v.toLocaleString("en-US")}</span>`;
     return `<span style="color:var(--ink-muted);">0</span>`;
   };
 
   tbody.innerHTML = rows
     .map((r) => {
       const k = kindLabels[r.kind] || { label: r.kind || "Event", cls: "badge-free" };
+      const unitDelta = r.unit_delta ?? r.daily_delta ?? 0;
+      const coinDelta = r.coin_delta ?? r.wallet_delta ?? 0;
       return `
         <tr>
           <td class="mono" style="white-space:nowrap;">${escapeHtml(fmtDateTime(r.created_at))}</td>
           <td><span class="badge ${k.cls}">${escapeHtml(k.label)}</span></td>
-          <td class="mono">${fmtDelta(r.daily_delta)}</td>
-          <td class="mono">${fmtDelta(r.wallet_delta)}</td>
+          <td class="mono">${fmtDelta(unitDelta)}</td>
+          <td class="mono">${fmtDelta(coinDelta)}</td>
           <td>${escapeHtml(r.note || r.reference || "—")}</td>
         </tr>
       `;
@@ -374,7 +387,7 @@ async function loadDashboard() {
       }),
       supabase
         .from("credit_ledger")
-        .select("kind, daily_delta, wallet_delta, reference, note, created_at")
+        .select("kind, daily_delta, wallet_delta, coin_delta, unit_delta, reference, note, created_at")
         .order("created_at", { ascending: false })
         .limit(5),
     ]);

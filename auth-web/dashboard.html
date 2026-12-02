@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="theme-color" content="#FFB5D8" />
-  <meta name="description" content="Openmi Console — view your daily token quota, overage wallet, model availability, and CLI activity." />
+  <meta name="description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
   <title>Dashboard — Openmi</title>
   <link rel="canonical" href="https://www.openmi.space/dashboard" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Openmi" />
   <meta property="og:title" content="Dashboard — Openmi" />
-  <meta property="og:description" content="Openmi Console — view your daily token quota, overage wallet, model availability, and CLI activity." />
+  <meta property="og:description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
   <meta property="og:url" content="https://www.openmi.space/dashboard" />
   <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="Openmi CLI — Fast Rust coding agent for your terminal" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Dashboard — Openmi" />
-  <meta name="twitter:description" content="Openmi Console — view your daily token quota, overage wallet, model availability, and CLI activity." />
+  <meta name="twitter:description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
   <meta name="twitter:image" content="https://www.openmi.space/og-image.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -68,7 +68,7 @@
             <span class="badge badge-free" id="sidebar-tier">FREE</span>
           </div>
           <div class="account-row">
-            <span class="brand-sub" id="sidebar-paid-until">Daily reset 00:00 UTC</span>
+            <span class="brand-sub" id="sidebar-paid-until">One-time 1M starter</span>
             <button type="button" class="link-btn" id="btn-signout">Sign out</button>
           </div>
         </div>
@@ -95,7 +95,7 @@
       <section id="signed-out-section" class="signed-out-card hidden">
         <div>
           <h2>Sign in to view your usage &amp; quotas</h2>
-          <p>Check your daily quota remaining, backup overage status, wallet coins, and credit ledger.</p>
+          <p>Check your quota balance, PAYG wallet, Wallet Coins, and credit ledger.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a href="/login?next=/dashboard" class="btn btn-primary">Sign in to Console</a>
@@ -107,21 +107,21 @@
         <div class="metrics-grid">
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Daily Quota Remaining</span>
+              <span class="metric-label">Quota Remaining</span>
               <span class="badge badge-free" id="metric-tier-badge">FREE</span>
             </div>
             <div class="metric-value mono" id="metric-daily-tokens">—</div>
             <div class="progress-track"><div class="progress-fill" id="bar-daily-tokens" style="width:0%"></div></div>
-            <div class="metric-sub" id="metric-token-sub">Resets at 00:00 UTC</div>
+            <div class="metric-sub" id="metric-token-sub">One-time 1M free starter grant</div>
           </article>
 
           <article class="metric-card">
             <div class="metric-head">
-              <span class="metric-label">Backup Overage Tank</span>
+              <span class="metric-label">Quota Wallet</span>
               <span class="metric-label mono" id="metric-token-pct">100%</span>
             </div>
             <div class="metric-value mono" id="metric-quota-wallet">—</div>
-            <div class="metric-sub" id="metric-reset-countdown">Non-expiring backup tank · resets 00:00 UTC</div>
+            <div class="metric-sub" id="metric-reset-countdown">Never-expiring PAYG &amp; starter balance</div>
           </article>
 
           <article class="metric-card">
@@ -137,9 +137,9 @@
         <div class="pass-strip" id="active-pass-strip">
           <div class="pass-strip-left">
             <div class="pass-strip-title">
-              <span>Backup Overage Tank</span>
+              <span>PAYG Quota Wallet</span>
             </div>
-            <div class="pass-strip-sub" id="pass-status-desc">Automatically used only after your daily quota reaches 0%.</div>
+            <div class="pass-strip-sub" id="pass-status-desc">Automatically covers turns when no active pass bundle remains.</div>
           </div>
           <a href="/pay" class="btn btn-secondary btn-sm">Manage Passes</a>
         </div>
@@ -290,7 +290,7 @@
               <tr>
                 <th>Time</th>
                 <th>Event</th>
-                <th>Daily Δ</th>
+                <th>Units Δ</th>
                 <th>Coins Δ</th>
                 <th>Details</th>
               </tr>

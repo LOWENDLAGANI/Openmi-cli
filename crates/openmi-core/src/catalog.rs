@@ -111,6 +111,8 @@ pub struct CreditStatus {
     #[serde(default)]
     pub is_paid: bool,
     #[serde(default)]
+    pub has_paid: bool,
+    #[serde(default)]
     pub paid_until: Option<String>,
     #[serde(default)]
     pub ultra_until: Option<String>,
@@ -142,13 +144,18 @@ impl CreditStatus {
         self.plan.eq_ignore_ascii_case("ultra")
     }
 
+    /// True when the user can prompt `paid_only` models (active pass or paid PAYG balance).
+    pub fn can_use_paid_models(&self) -> bool {
+        self.is_paid || (self.has_paid && self.quota_wallet > 0)
+    }
+
     /// Uppercase plan tier label (`ULTRA`, `PAID`, `PAYG`, or `FREE`).
     pub fn plan_label(&self) -> &'static str {
         if self.is_ultra() {
             "ULTRA"
         } else if self.is_paid {
             "PAID"
-        } else if self.quota_wallet > 0 {
+        } else if self.has_paid && self.quota_wallet > 0 {
             "PAYG"
         } else {
             "FREE"
@@ -168,29 +175,29 @@ impl CreditStatus {
             })
     }
 
-    /// Effective daily/bundle token cap (defaults: 150k Free/day, 5M Paid bundle, 15M Ultra bundle).
+    /// Effective bundle token cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
     pub fn effective_daily_token_limit(&self) -> i64 {
         self.daily_token_limit.unwrap_or(if self.is_ultra() {
             15_000_000
         } else if self.is_paid {
             5_000_000
         } else {
-            150_000
+            0
         })
     }
 
-    /// Effective quota cap (defaults: 150k Free/day, 5M Paid bundle, 15M Ultra bundle).
+    /// Effective bundle quota cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
     pub fn effective_daily_quota_limit(&self) -> i64 {
         self.daily_quota_limit.unwrap_or(if self.is_ultra() {
             15_000_000
         } else if self.is_paid {
             5_000_000
         } else {
-            150_000
+            0
         })
     }
 
-    /// Billable units still available (pass bundle or free daily + PAYG wallet).
+    /// Billable units still available (active pass bundle + unified starter/PAYG wallet).
     pub fn quota_remaining(&self) -> i64 {
         let pool = if self.is_paid && self.pass_quota_total > 0 {
             self.pass_quota_remaining.max(0)
@@ -550,19 +557,22 @@ mod tests {
         assert_eq!(byok_model.provider_name.as_deref(), Some("OpenAI"));
 
         let legacy_credit: CreditStatus = serde_json::from_str(
-            r#"{"balance":6,"plan":"free","pay_url":"https://www.openmi.space/pay"}"#,
+            r#"{"balance":6,"plan":"free","quota_wallet":1000000,"pay_url":"https://www.openmi.space/pay"}"#,
         )
         .unwrap();
         assert_eq!(legacy_credit.wallet_credit, 0);
         assert!(!legacy_credit.is_paid);
+        assert!(!legacy_credit.can_use_paid_models());
+        assert_eq!(legacy_credit.plan_label(), "FREE");
+        assert_eq!(legacy_credit.quota_remaining(), 1_000_000);
         assert_eq!(legacy_credit.effective_max_steps(), 40);
-        assert_eq!(legacy_credit.effective_daily_token_limit(), 150_000);
+        assert_eq!(legacy_credit.effective_daily_token_limit(), 0);
         assert_eq!(
             legacy_credit.effective_provider_url().as_deref(),
             Some("https://www.openmi.space/provider")
         );
 
-        assert_eq!(legacy_credit.effective_daily_quota_limit(), 150_000);
+        assert_eq!(legacy_credit.effective_daily_quota_limit(), 0);
         assert_eq!(legacy_credit.effective_coin_quota_units(), 250_000);
 
         let paid_credit: CreditStatus = serde_json::from_str(

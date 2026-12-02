@@ -54,7 +54,7 @@
           <h2>1. Information We Collect</h2>
           <ul>
             <li><strong>Account &amp; Authentication Data:</strong> Your email address, authentication identifiers, and CLI device-login sessions managed through Supabase Auth.</li>
-            <li><strong>Usage &amp; Quota Telemetry:</strong> Daily token quota usage, daily input/output token counts, lifetime AI token totals, overage quota-wallet balances, credit and Wallet Coin ledger entries, and referral/invite code activity.</li>
+            <li><strong>Usage &amp; Quota Telemetry:</strong> Pass bundle and PAYG wallet usage, input/output token counts, lifetime AI token totals, credit and Wallet Coin ledger entries, and referral/invite code activity.</li>
             <li><strong>Payment Verification Records:</strong> Paid passes are processed externally through <strong>Sociabuzz</strong>. We do <em>not</em> collect or store your credit card numbers or banking credentials. When you submit payment proof on <code>/pay</code>, we store your Sociabuzz transaction reference, optional supporter note, and uploaded receipt file (PNG, JPEG, WEBP, or PDF up to 5 MB) solely to verify and activate your pass.</li>
             <li><strong>BYOK (Bring Your Own Key) Configuration:</strong> If you configure your own third-party AI provider API keys via <code>/provider</code> or your local CLI configuration, those keys are used only to authenticate requests to your chosen provider.</li>
             <li><strong>Browser Storage:</strong> We use essential authentication session storage and local preferences (such as your selected country/currency display preference in <code>localStorage</code>). We do not use third-party advertising trackers.</li>
@@ -70,7 +70,7 @@
           <h2>3. How We Use Information</h2>
           <ul>
             <li>Authenticate your account and pair CLI devices via <code>openmi login</code>.</li>
-            <li>Enforce daily credit limits, token quotas, overage quota balances, and referral anti-abuse rules.</li>
+            <li>Enforce starter quota limits, pass bundles, PAYG wallet balances, and referral anti-abuse rules.</li>
             <li>Verify Sociabuzz payment receipts and activate 15-day or 30-day Paid Passes and Wallet Coins.</li>
             <li>Maintain service reliability, prevent fraud or abuse, and troubleshoot technical issues.</li>
           </ul>

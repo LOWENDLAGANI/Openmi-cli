@@ -1031,7 +1031,7 @@
       <div class="pricing-header">
         <div class="pricing-heading-group">
           <h1 class="pricing-title">Plans &amp; Billing</h1>
-          <p class="pricing-lead">Start free in your terminal. Buy a one-time pass whenever you want more daily quota and frontier models.</p>
+          <p class="pricing-lead">Start free in your terminal with 1M one-time starter tokens. Top up PAYG or buy a one-time pass whenever you want more quota and frontier models.</p>
         </div>
         <div class="billing-switch-wrap" id="billing-switch-slot"></div>
       </div>
@@ -1075,10 +1075,10 @@
               <td colspan="4">Usage &amp; limits</td>
             </tr>
             <tr>
-              <td>Daily token quota</td>
-              <td>1M / day</td>
-              <td class="col-featured">5M / day</td>
-              <td>10M / day</td>
+              <td>Token quota</td>
+              <td>1M (one-time)</td>
+              <td class="col-featured">2.5M (15d) / 5M (30d)</td>
+              <td>15M (30d)</td>
             </tr>
             <tr>
               <td>Turns per prompt</td>
@@ -1087,10 +1087,10 @@
               <td>700</td>
             </tr>
             <tr>
-              <td>Daily quota reset</td>
-              <td>00:00 UTC</td>
-              <td class="col-featured">00:00 UTC</td>
-              <td>00:00 UTC</td>
+              <td>Quota type</td>
+              <td>One-time starter (no reset)</td>
+              <td class="col-featured">Duration bundle</td>
+              <td>Duration bundle</td>
             </tr>
             <tr class="compare-group">
               <td colspan="4">Models &amp; workflow</td>
@@ -1123,8 +1123,8 @@
               <td colspan="4">Wallet &amp; billing</td>
             </tr>
             <tr>
-              <td>Non-expiring Wallet Coins tank</td>
-              <td>Included</td>
+              <td>Non-expiring PAYG wallet</td>
+              <td>Top-up ready</td>
               <td class="col-featured">Included</td>
               <td>Included</td>
             </tr>
@@ -1136,7 +1136,7 @@
             </tr>
             <tr>
               <td>Billing model</td>
-              <td>Always free</td>
+              <td>Free signup grant</td>
               <td class="col-featured">One-time pass</td>
               <td>One-time pass</td>
             </tr>
@@ -1161,7 +1161,7 @@
     <section id="signed-out-view" class="pay-card signed-out-banner hidden">
       <div>
         <h2>Sign in to manage your pass</h2>
-        <p class="muted" style="margin:4px 0 0;">View your daily quota, Wallet Coins balance, and active pass end date.</p>
+        <p class="muted" style="margin:4px 0 0;">View your quota balance, Wallet Coins, and active pass end date.</p>
       </div>
       <a href="/login?next=/pay" class="btn btn-secondary">Sign in to account →</a>
     </section>
@@ -1172,10 +1172,10 @@
       <div class="balance-card">
         <div class="balance-metrics">
           <div class="balance-item">
-            <span class="balance-label">Daily Quota</span>
+            <span class="balance-label">Quota Balance</span>
             <span class="balance-val">
               <span id="stat-daily">—</span>
-              <span class="balance-unit">left today</span>
+              <span class="balance-unit">remaining</span>
             </span>
           </div>
           <div class="balance-divider" aria-hidden="true"></div>
