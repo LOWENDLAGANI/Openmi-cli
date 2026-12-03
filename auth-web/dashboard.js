@@ -379,8 +379,6 @@ async function loadModels() {
 
 async function loadDashboard() {
   setError("");
-  await loadModels();
-
   if (!currentSession?.access_token) {
     renderServiceStatus(true);
     return;
@@ -488,7 +486,8 @@ function applyAuth(session) {
   $("sidebar-signin-btn").classList.toggle("hidden", signedIn);
   $("signed-out-section").classList.toggle("hidden", signedIn);
   $("usage-section").classList.toggle("hidden", !signedIn);
-  $("activity").classList.toggle("hidden", !signedIn);
+  // Recent activity, model availability and invite panels are hidden from the frontend.
+  $("activity").classList.add("hidden");
 
   if (signedIn) {
     $("sidebar-email").textContent = session.user.email || session.user.id;

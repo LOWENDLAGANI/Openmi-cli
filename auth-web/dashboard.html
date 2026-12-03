@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="theme-color" content="#FFB5D8" />
-  <meta name="description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
+  <meta name="description" content="Openmi Console — view your quota balance, active pass bundle, and PAYG wallet." />
   <title>Dashboard — Openmi</title>
   <link rel="canonical" href="https://www.openmi.space/dashboard" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Openmi" />
   <meta property="og:title" content="Dashboard — Openmi" />
-  <meta property="og:description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
+  <meta property="og:description" content="Openmi Console — view your quota balance, active pass bundle, and PAYG wallet." />
   <meta property="og:url" content="https://www.openmi.space/dashboard" />
   <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="Openmi CLI — Fast Rust coding agent for your terminal" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Dashboard — Openmi" />
-  <meta name="twitter:description" content="Openmi Console — view your quota balance, active pass bundle, PAYG wallet, model availability, and CLI activity." />
+  <meta name="twitter:description" content="Openmi Console — view your quota balance, active pass bundle, and PAYG wallet." />
   <meta name="twitter:image" content="https://www.openmi.space/og-image.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -45,8 +45,6 @@
         <nav class="side-nav">
           <div class="side-nav-label">Console</div>
           <a href="/dashboard" class="side-link is-active">Overview</a>
-          <a href="#models" class="side-link">Model Availability</a>
-          <a href="#activity" class="side-link">Usage &amp; Ledger</a>
 
           <div class="side-nav-label" style="margin-top:8px;">Account</div>
           <a href="/provider" class="side-link">Providers (BYOK)</a>
@@ -95,7 +93,7 @@
       <section id="signed-out-section" class="signed-out-card hidden">
         <div>
           <h2>Sign in to view your usage &amp; quotas</h2>
-          <p>Check your quota remaining, PAYG status, Rewards balance, and recent activity.</p>
+          <p>Check your quota remaining, PAYG status, and Rewards balance.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a href="/login?next=/dashboard" class="btn btn-primary">Sign in to Console</a>
@@ -205,7 +203,7 @@
         </section>
 
         <!-- Invite & Earn Rewards (Referral Commission) -->
-        <section class="panel" id="referral-panel" aria-labelledby="referral-heading">
+        <section class="panel hidden" id="referral-panel" aria-labelledby="referral-heading">
           <div class="panel-head">
             <div>
               <h2 id="referral-heading">Invite Friends &amp; Earn Rewards</h2>
@@ -252,7 +250,7 @@
       </section>
 
       <!-- Live Model Availability -->
-      <section class="panel" id="models" aria-labelledby="models-heading">
+      <section class="panel hidden" id="models" aria-labelledby="models-heading">
         <div class="panel-head">
           <div>
             <h2 id="models-heading">Model Availability</h2>
