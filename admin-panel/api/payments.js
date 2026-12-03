@@ -242,6 +242,7 @@ export default async function handler(req, res) {
           reference: reqRow.reference,
           paidUntil: result?.paid_until || null,
           creditGranted: result?.credit_granted || 0,
+          unitsGranted: result?.units_granted || 0,
           decisionNote: reqRow.decision_note || "",
         });
         if (decision === "approved" && reqRow.plan_id !== "wallet-topup") {

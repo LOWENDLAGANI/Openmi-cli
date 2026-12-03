@@ -396,6 +396,7 @@ export async function notifyPaymentReview({
   reference,
   paidUntil,
   creditGranted,
+  unitsGranted,
   decisionNote,
 }) {
   const planLabel =
@@ -406,49 +407,57 @@ export async function notifyPaymentReview({
         : planId === "pass-15"
           ? "15-day Paid Pass"
           : planId === "wallet-topup"
-            ? "Wallet Coins Top-up"
+            ? "PAYG Quota Top-Up"
             : planId;
 
   const coins = Math.max(0, Math.floor(Number(creditGranted) || 0));
+  const units = Math.max(0, Math.floor(Number(unitsGranted) || 0));
+  const isPaygTopup = decision === "converted" || planId === "wallet-topup";
 
-  if (decision === "converted" || (decision === "approved" && (planId === "wallet-topup" || coins > 0))) {
-    const isWalletOnly = decision === "converted" || planId === "wallet-topup";
+  if (!isPaygTopup && decision === "approved" && coins > 0) {
     return await notifyCoinsReceived({
       userId,
       coins,
-      source:
-        decision === "converted"
-          ? "Payment Converted to Coins"
-          : planId === "wallet-topup"
-            ? "Wallet Top-up Approved"
-            : "Payment Approval Bonus",
+      source: "Payment Approval Bonus",
       reference,
       note: decisionNote
         ? `Operator note: ${decisionNote}`
-        : isWalletOnly
-          ? `Your payment (${reference}) has been credited as Wallet Coins.`
-          : `Your payment (${reference}) has been approved and your ${planLabel} is now active!`,
-      paidUntil: isWalletOnly ? null : paidUntil,
-      planLabel: isWalletOnly ? null : planLabel,
-      subjectOverride:
-        decision === "converted"
-          ? `Your Openmi payment was converted to +${coins} ${pluralCoins(coins)}`
-          : planId === "wallet-topup"
-            ? null
-            : `Your Openmi ${planLabel} is now active (+${coins} ${pluralCoins(coins)})!`,
-      headlineOverride:
-        decision === "converted"
-          ? `Your payment was converted to +${coins} ${pluralCoins(coins)}!`
-          : planId === "wallet-topup"
-            ? `Your wallet top-up (+${coins} ${pluralCoins(coins)}) is approved!`
-            : `Your ${planLabel} is active with +${coins} bonus ${pluralCoins(coins)}!`,
+        : `Your payment (${reference}) has been approved and your ${planLabel} is now active!`,
+      paidUntil,
+      planLabel,
+      subjectOverride: `Your Openmi ${planLabel} is now active (+${coins} ${pluralCoins(coins)})!`,
+      headlineOverride: `Your ${planLabel} is active with +${coins} bonus ${pluralCoins(coins)}!`,
     });
   }
 
   const email = await getUserEmailById(userId);
   if (!email) return;
 
-  const noteLine = decisionNote ? `\nOperator note: ${decisionNote}` : "";
+  const noteLine = decisionNote ? `Operator note: ${decisionNote}` : "";
+
+  if (isPaygTopup && (decision === "converted" || decision === "approved")) {
+    return await sendUserEmail({
+      to: email,
+      subject:
+        decision === "converted"
+          ? "Your Openmi payment was converted to PAYG quota units!"
+          : "Your Openmi PAYG top-up is approved!",
+      text: [
+        `Hi,`,
+        ``,
+        decision === "converted"
+          ? `Your payment (ref: ${reference}) has been converted into never-expiring PAYG quota units.`
+          : `Your PAYG top-up (ref: ${reference}) has been approved and credited to your account.`,
+        units > 0 ? `Units Added: +${units.toLocaleString("en-US")} units` : "",
+        noteLine,
+        ``,
+        `View your balance anytime at https://www.openmi.space/pay`,
+        `— Openmi Team`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    });
+  }
 
   if (decision === "approved") {
     return await sendUserEmail({
@@ -458,8 +467,9 @@ export async function notifyPaymentReview({
         `Hi,`,
         ``,
         `Your payment (ref: ${reference}) has been approved and your ${planLabel} is now active!`,
+        units > 0 ? `Bundle Added: +${units.toLocaleString("en-US")} units` : "",
         paidUntil ? `Active until: ${fmtDateUtc(paidUntil)}` : "",
-        noteLine.trim(),
+        noteLine,
         ``,
         `View your balance anytime at https://www.openmi.space/pay`,
         `— Openmi Team`,

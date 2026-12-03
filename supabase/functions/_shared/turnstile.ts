@@ -17,7 +17,14 @@ export async function verifyTurnstileToken(
 ): Promise<TurnstileResult> {
   const secret = (Deno.env.get("TURNSTILE_SECRET_KEY") ?? "").trim();
   if (!secret) {
-    return { ok: true };
+    if ((Deno.env.get("TURNSTILE_BYPASS_DEV") ?? "").trim().toLowerCase() === "true") {
+      return { ok: true };
+    }
+    console.error("TURNSTILE_SECRET_KEY is not configured");
+    return {
+      ok: false,
+      message: "Verification service is temporarily unavailable. Please try again later.",
+    };
   }
 
   const cleanToken = typeof token === "string" ? token.trim() : "";

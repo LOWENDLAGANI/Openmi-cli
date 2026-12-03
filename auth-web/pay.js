@@ -641,6 +641,10 @@ $("receipt-form")?.addEventListener("submit", async (e) => {
 
   const currState = getCurrencyState();
   const localAmount = Number($("amount-input").value.trim());
+  if (!Number.isFinite(localAmount) || localAmount <= 0) {
+    showStatus("Please enter a valid payment amount greater than 0.", "error");
+    return;
+  }
   const conv = convertFromMyr(1, currState.currency);
   const activeCurr = conv.currency;
   const amountMyr = Math.round(convertToMyr(localAmount, activeCurr) * 100) / 100;
