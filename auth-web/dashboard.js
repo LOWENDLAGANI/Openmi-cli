@@ -318,53 +318,6 @@ function renderModels() {
     .join("");
 }
 
-function renderLedger(rows) {
-  const tbody = $("ledger-tbody");
-  if (!Array.isArray(rows) || rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>`;
-    return;
-  }
-
-  const kindLabels = {
-    hour_charge: { label: "Hour Pass", cls: "badge-free" },
-    hour_refund: { label: "Refund", cls: "badge-paid" },
-    topup: { label: "Pass Top-up", cls: "badge-paid" },
-    admin_grant: { label: "Reward Grant", cls: "badge-paid" },
-    admin_pass: { label: "Pass Update", cls: "badge-paid" },
-    redeem_code: { label: "Promo Code", cls: "badge-paid" },
-    referral_bonus: { label: "Invite Bonus", cls: "badge-paid" },
-    coin_convert: { label: "Plan Convert", cls: "badge-paid" },
-    payment_convert: { label: "Payment -> Rewards", cls: "badge-paid" },
-    token_charge: { label: "Turn Charge", cls: "badge-free" },
-    quota_topup: { label: "PAYG Top-Up", cls: "badge-paid" },
-    starter_bonus: { label: "Starter Bonus", cls: "badge-paid" },
-  };
-
-  const fmtDelta = (n) => {
-    const v = Number(n) || 0;
-    if (v > 0) return `<span style="color:var(--ok);font-weight:600;">+${v.toLocaleString("en-US")}</span>`;
-    if (v < 0) return `<span style="color:var(--ink-secondary);">${v.toLocaleString("en-US")}</span>`;
-    return `<span style="color:var(--ink-muted);">0</span>`;
-  };
-
-  tbody.innerHTML = rows
-    .map((r) => {
-      const k = kindLabels[r.kind] || { label: r.kind || "Event", cls: "badge-free" };
-      const unitDelta = r.unit_delta ?? r.daily_delta ?? 0;
-      const coinDelta = r.coin_delta ?? r.wallet_delta ?? 0;
-      return `
-        <tr>
-          <td class="mono" style="white-space:nowrap;">${escapeHtml(fmtDateTime(r.created_at))}</td>
-          <td><span class="badge ${k.cls}">${escapeHtml(k.label)}</span></td>
-          <td class="mono">${fmtDelta(unitDelta)}</td>
-          <td class="mono">${fmtDelta(coinDelta)}</td>
-          <td>${escapeHtml(r.note || r.reference || "—")}</td>
-        </tr>
-      `;
-    })
-    .join("");
-}
-
 async function loadModels() {
   try {
     const resp = await fetch(MODELS_ENDPOINT);
@@ -385,16 +338,9 @@ async function loadDashboard() {
   }
 
   try {
-    const [creditsResp, ledgerRes] = await Promise.all([
-      fetch(CREDITS_ENDPOINT, {
-        headers: { Authorization: `Bearer ${currentSession.access_token}` },
-      }),
-      supabase
-        .from("credit_ledger")
-        .select("kind, daily_delta, wallet_delta, coin_delta, unit_delta, reference, note, created_at")
-        .order("created_at", { ascending: false })
-        .limit(5),
-    ]);
+    const creditsResp = await fetch(CREDITS_ENDPOINT, {
+      headers: { Authorization: `Bearer ${currentSession.access_token}` },
+    });
 
     const creditsData = await creditsResp.json().catch(() => ({}));
     if (!creditsResp.ok) {
@@ -402,7 +348,6 @@ async function loadDashboard() {
     }
 
     renderCredits(creditsData);
-    renderLedger(ledgerRes.error ? [] : ledgerRes.data || []);
     await loadReferrals();
   } catch (err) {
     setError(`Failed to load account status: ${err.message}`);
@@ -486,8 +431,7 @@ function applyAuth(session) {
   $("sidebar-signin-btn").classList.toggle("hidden", signedIn);
   $("signed-out-section").classList.toggle("hidden", signedIn);
   $("usage-section").classList.toggle("hidden", !signedIn);
-  // Recent activity, model availability and invite panels are hidden from the frontend.
-  $("activity").classList.add("hidden");
+  // Model availability and invite panels are hidden from the frontend.
 
   if (signedIn) {
     $("sidebar-email").textContent = session.user.email || session.user.id;
