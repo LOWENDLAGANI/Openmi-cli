@@ -151,7 +151,7 @@ function renderCredits(c) {
   const paidNote = isPaid && activeUntil
     ? `${isUltra ? "Ultra" : "Pass"} until ${fmtDate(activeUntil)}`
     : hasPaid && quotaWallet > 0
-      ? `${fmtTokens(quotaWallet)} units · never expires`
+      ? `${fmtTokens(quotaWallet)} tokens`
       : quotaWallet > 0
         ? `Free starter · ${fmtTokens(quotaWallet)} units`
         : "Starter quota finished";
@@ -164,10 +164,10 @@ function renderCredits(c) {
   $("metric-reset-countdown").textContent = debtUnits > 0
     ? "Overage balance pending — top up or buy a pass to settle"
     : isPaid
-      ? "Never-expiring Quota backup · covers overages automatically"
+      ? ""
       : hasPaid
-        ? "Never-expiring Quota · all models unlocked"
-        : "One-time free starter · free models only";
+        ? ""
+        : "";
 
   // Quota Remaining — accurate units (and real percentage only when a fixed cap exists)
   const tokBar = $("bar-daily-tokens");
@@ -211,8 +211,8 @@ function renderCredits(c) {
       debtUnits > 0
         ? `Overage debt: ${fmtTokens(debtUnits)} units — top up or buy a pass to settle`
         : hasBalance
-          ? "Quota active — billed directly from your never-expiring balance"
-          : "Quota balance empty — top up or grab a pass to continue";
+          ? ""
+          : "";
   }
 
   // Max turns & Rewards summary
