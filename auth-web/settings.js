@@ -392,10 +392,12 @@ $("btn-refresh").addEventListener("click", async () => {
   }
 });
 
-$("btn-signout").addEventListener("click", async () => {
-  await supabase.auth.signOut();
-  window.location.reload();
-});
+for (const id of ["btn-signout", "btn-account-signout"]) {
+  $(id)?.addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    window.location.reload();
+  });
+}
 
 // Boot: let Supabase process any OAuth callback params before cleaning the URL.
 const { data } = await supabase.auth.getSession();
