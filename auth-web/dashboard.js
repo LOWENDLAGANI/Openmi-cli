@@ -220,7 +220,7 @@ function renderCredits(c) {
   if ($("metric-pass-duration")) {
     $("metric-pass-duration").textContent = "Per prompt";
   }
-  $("metric-wallet-line").textContent = `Rewards: ${wallet} · ${paidNote}`;
+  $("metric-wallet-line").textContent = `Rewards: ${wallet}`;
 
   // Rewards -> Pass conversion panel
   const cost15 = Number(c.pass_15_coin_cost ?? 15);
@@ -258,7 +258,7 @@ function renderCredits(c) {
         `You have ${fmtTokens(debtUnits)} units of pending overage debt from your last turn. Your next top-up or pass purchase settles it automatically.`;
     } else if (hasPaid && quotaWallet > 0) {
       desc.textContent =
-        `You have ${fmtTokens(quotaWallet)} never-expiring Quota units. They cover pass overages automatically and unlock all paid models.`;
+        `You have ${fmtTokens(quotaWallet)} Quota units.`;
     } else if (!hasPaid && quotaWallet > 0) {
       desc.textContent =
         `You have ${fmtTokens(quotaWallet)} / ${fmtTokens(starterQuota)} one-time free starter units remaining (free models only). Top up Quota or grab a pass anytime to unlock all models.`;
