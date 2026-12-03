@@ -1,8 +1,7 @@
 use openmi_core::catalog::CatalogError;
 use openmi_core::{convert_coins_to_quota, convert_wallet_coins_to_pass, fetch_credit_status};
 
-use crate::auth::device_flow::{resolve_api_base_url, DeviceAuthClient};
-use crate::auth::{default_token_store, AuthError, TokenStore};
+use crate::auth::{require_signed_in, AuthError};
 use crate::exit_codes::CliError;
 
 pub async fn execute(
@@ -11,11 +10,7 @@ pub async fn execute(
     convert: Option<String>,
     convert_quota: Option<i64>,
 ) -> Result<(), CliError> {
-    let store = default_token_store()?;
-    let stored = store.load()?.ok_or(AuthError::NotLoggedIn)?;
-    let base_url = resolve_api_base_url(api_url.as_deref(), Some(&stored));
-    let client = DeviceAuthClient::new(&base_url)?;
-    let valid = client.ensure_valid_tokens(&store).await?;
+    let (valid, base_url) = require_signed_in(api_url.as_deref()).await?;
 
     let endpoint = format!("{base_url}/functions/v1/credits");
 

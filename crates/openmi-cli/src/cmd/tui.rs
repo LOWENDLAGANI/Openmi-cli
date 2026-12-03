@@ -26,8 +26,7 @@ use tokio::sync::mpsc;
 use tokio::time::interval;
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::device_flow::{resolve_api_base_url, DeviceAuthClient};
-use crate::auth::{default_token_store, TokenStore};
+use crate::auth::require_signed_in;
 use crate::exit_codes::CliError;
 use crate::session::{build_session_with_options, generate_starter_openmi_md};
 use crate::session_store::{SavedSession, SessionStore};
@@ -74,6 +73,13 @@ fn install_panic_hook() {
 }
 
 pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
+    let (valid, base_url_for_credits) = require_signed_in(opts.api_url.as_deref()).await?;
+    let bearer_for_credits = valid.access_token;
+    let proxy_config = Some(ProxyConfig {
+        endpoint: format!("{base_url_for_credits}/functions/v1/chat"),
+        bearer_token: bearer_for_credits.clone(),
+    });
+
     let user_settings = UserSettings::load_default();
     let mode: PermissionMode = match opts.permission {
         Some(raw) => raw.parse().map_err(CliError::Usage)?,
@@ -82,29 +88,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     let mut workdir = match opts.cwd {
         Some(dir) => dir,
         None => env::current_dir().map_err(anyhow::Error::from)?,
-    };
-
-    let store = default_token_store()?;
-    let stored = store.load()?;
-    let (proxy_config, base_url_for_credits, bearer_for_credits) = if let Some(ref tok) = stored {
-        let base_url = resolve_api_base_url(opts.api_url.as_deref(), Some(tok));
-        let client = DeviceAuthClient::new(&base_url)?;
-        let valid = client.ensure_valid_tokens(&store).await?;
-        let token = valid.access_token;
-        (
-            Some(ProxyConfig {
-                endpoint: format!("{base_url}/functions/v1/chat"),
-                bearer_token: token.clone(),
-            }),
-            Some(base_url),
-            Some(token),
-        )
-    } else {
-        let cfg = opts.api_url.as_deref().map(|explicit| ProxyConfig {
-            endpoint: format!("{}/functions/v1/chat", explicit.trim_end_matches('/')),
-            bearer_token: String::new(),
-        });
-        (cfg, opts.api_url.clone(), None)
     };
 
     let session_store = SessionStore::default_store()?;
@@ -175,11 +158,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
 
     let mut app = TuiApp::new(initial_model, mode, workdir.clone());
     app.settings = user_settings;
-    if proxy_config.is_none() {
-        app.push_system(
-            "Not logged in — run `openmi login` in your terminal, then relaunch `openmi` to chat.",
-        );
-    }
     if let Some(ref saved) = resumed {
         app.hydrate_from_history(&saved.messages);
         app.push_system("Resumed your previous chat. (Note: /undo and /diff checkpoints are per-process and unavailable for turns from earlier sessions.)");
@@ -195,9 +173,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     // Fetch active operator-approved CLI sponsors in background (non-blocking, short timeout).
     {
         let tx = sponsor_tx.clone();
-        let base = base_url_for_credits
-            .clone()
-            .unwrap_or_else(|| "https://umjlmqeghfrfpduhkits.supabase.co".to_string());
+        let base = base_url_for_credits.clone();
         tokio::spawn(async move {
             let ep = format!("{base}/functions/v1/sponsors?track=1");
             if let Ok(sponsors) = fetch_active_sponsors(&ep).await {
@@ -211,15 +187,13 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     // Load the model catalog in the background so display names show up right away.
     {
         let tx = model_tx.clone();
-        let endpoint = base_url_for_credits
-            .as_deref()
-            .map(|b| format!("{b}/functions/v1/models"));
+        let endpoint = format!("{base_url_for_credits}/functions/v1/models");
         let token = bearer_for_credits.clone();
         let cache_path = AppPaths::resolve().ok().map(|p| p.models_cache_file());
         tokio::spawn(async move {
             let models = fetch_models_with_fallback(
-                endpoint.as_deref(),
-                token.as_deref(),
+                Some(endpoint.as_str()),
+                Some(token.as_str()),
                 cache_path.as_deref(),
             )
             .await;
@@ -228,7 +202,9 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     }
 
     // Fetch initial credit/pass status in background so status bar populates right away.
-    if let (Some(base), Some(tok)) = (base_url_for_credits.clone(), bearer_for_credits.clone()) {
+    {
+        let base = base_url_for_credits.clone();
+        let tok = bearer_for_credits.clone();
         let tx = credit_tx.clone();
         tokio::spawn(async move {
             let ep = format!("{base}/functions/v1/credits");
@@ -330,15 +306,12 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                     .as_ref()
                                     .and_then(|cs| cs.effective_provider_url());
                                 if url.is_none() {
-                                    if let (Some(base), Some(tok)) = (
-                                        base_url_for_credits.as_deref(),
-                                        bearer_for_credits.as_deref(),
-                                    ) {
-                                        let ep = format!("{base}/functions/v1/credits");
-                                        if let Ok(status) = fetch_credit_status(&ep, tok).await {
-                                            url = status.effective_provider_url();
-                                            app.credit_status = Some(status);
-                                        }
+                                    let ep = format!("{base_url_for_credits}/functions/v1/credits");
+                                    if let Ok(status) =
+                                        fetch_credit_status(&ep, &bearer_for_credits).await
+                                    {
+                                        url = status.effective_provider_url();
+                                        app.credit_status = Some(status);
                                     }
                                 }
                                 let provider_url = url
@@ -446,9 +419,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                 });
 
                                 if let Some((skill, trailing_args)) = matched_skill {
-                                    if proxy_config.is_none() {
-                                        app.push_error("Not logged in — run `openmi login` in your terminal, then relaunch `openmi`.");
-                                    } else if let Some(mut sess) = session.take() {
+                                    if let Some(mut sess) = session.take() {
                                         pending_updates.apply_to(&mut sess);
                                         let expanded = skill.expand_prompt(trailing_args.as_deref());
                                         let skill_allowed = skill.allowed_tools.clone();
@@ -548,15 +519,14 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             }
                                         }
                                         SlashOutcome::OpenModelSelector => {
-                                            let endpoint = base_url_for_credits
-                                                .as_deref()
-                                                .map(|b| format!("{b}/functions/v1/models"));
+                                            let endpoint =
+                                                format!("{base_url_for_credits}/functions/v1/models");
                                             let cache_path = AppPaths::resolve()
                                                 .ok()
                                                 .map(|p| p.models_cache_file());
                                             let models = fetch_models_with_fallback(
-                                                endpoint.as_deref(),
-                                                bearer_for_credits.as_deref(),
+                                                Some(endpoint.as_str()),
+                                                Some(bearer_for_credits.as_str()),
                                                 cache_path.as_deref(),
                                             )
                                             .await;
@@ -681,18 +651,19 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             }
                                         }
                                         SlashOutcome::RefreshCredits => {
-                                            if let (Some(base), Some(tok)) = (base_url_for_credits.as_deref(), bearer_for_credits.as_deref()) {
-                                                let ep = format!("{base}/functions/v1/credits");
-                                                match fetch_credit_status(&ep, tok).await {
-                                                    Ok(status) => {
-                                                        let summary = format_credit_summary(&status);
-                                                        app.apply_credit_status(status);
-                                                        app.push_system(summary);
-                                                    }
-                                                    Err(err) => app.push_error(format!("Failed to fetch credits: {err}")),
+                                            let ep =
+                                                format!("{base_url_for_credits}/functions/v1/credits");
+                                            match fetch_credit_status(&ep, &bearer_for_credits)
+                                                .await
+                                            {
+                                                Ok(status) => {
+                                                    let summary = format_credit_summary(&status);
+                                                    app.apply_credit_status(status);
+                                                    app.push_system(summary);
                                                 }
-                                            } else {
-                                                app.push_system("Not logged in — run `openmi login` to check credits.");
+                                                Err(err) => app.push_error(format!(
+                                                    "Failed to fetch credits: {err}"
+                                                )),
                                             }
                                         }
                                         SlashOutcome::OpenUpgrade => {
@@ -701,12 +672,17 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 .as_ref()
                                                 .map(|cs| cs.effective_upgrade_url().to_string());
                                             if url.is_none() {
-                                                if let (Some(base), Some(tok)) = (base_url_for_credits.as_deref(), bearer_for_credits.as_deref()) {
-                                                    let ep = format!("{base}/functions/v1/credits");
-                                                    if let Ok(status) = fetch_credit_status(&ep, tok).await {
-                                                        url = Some(status.effective_upgrade_url().to_string());
-                                                        app.apply_credit_status(status);
-                                                    }
+                                                let ep = format!(
+                                                    "{base_url_for_credits}/functions/v1/credits"
+                                                );
+                                                if let Ok(status) =
+                                                    fetch_credit_status(&ep, &bearer_for_credits)
+                                                        .await
+                                                {
+                                                    url = Some(
+                                                        status.effective_upgrade_url().to_string(),
+                                                    );
+                                                    app.apply_credit_status(status);
                                                 }
                                             }
                                             let target = url.unwrap_or_else(|| "https://www.openmi.space/pay".to_string());
@@ -761,8 +737,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             app.should_quit = true;
                                         }
                                     }
-                                } else if proxy_config.is_none() {
-                                    app.push_error("Not logged in — run `openmi login` in your terminal, then relaunch `openmi`.");
                                 } else if let Some(mut sess) = session.take() {
                                     pending_updates.apply_to(&mut sess);
                                     let attachments = crate::tui::mention::load_image_attachments(
@@ -816,10 +790,9 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                 );
                 let _ = session_store.save(&snap);
                 // Refresh credit/pass status in background so status bar updates live.
-                if let (Some(base), Some(tok)) = (
-                    base_url_for_credits.clone(),
-                    bearer_for_credits.clone(),
-                ) {
+                {
+                    let base = base_url_for_credits.clone();
+                    let tok = bearer_for_credits.clone();
                     let tx = credit_tx.clone();
                     tokio::spawn(async move {
                         let ep = format!("{base}/functions/v1/credits");

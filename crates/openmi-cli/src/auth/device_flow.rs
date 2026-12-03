@@ -360,13 +360,32 @@ impl DeviceAuthClient {
     /// Load credentials from `store`, refreshing automatically if expired or near expiry.
     pub async fn ensure_valid_tokens(&self, store: &dyn TokenStore) -> Result<TokenSet, AuthError> {
         let tokens = store.load()?.ok_or(AuthError::NotLoggedIn)?;
+        if tokens.access_token.trim().is_empty() {
+            return Err(AuthError::NotLoggedIn);
+        }
         if tokens.is_expired_within(60) {
             let refreshed = self.refresh_tokens(&tokens).await?;
+            if refreshed.access_token.trim().is_empty() {
+                return Err(AuthError::NotLoggedIn);
+            }
             store.save(&refreshed)?;
             return Ok(refreshed);
         }
         Ok(tokens)
     }
+}
+
+/// Ensure the user is signed in via `openmi login` and return valid tokens alongside the resolved API base URL.
+pub async fn require_signed_in(api_url: Option<&str>) -> Result<(TokenSet, String), AuthError> {
+    let store = crate::auth::default_token_store()?;
+    let stored = store.load()?.ok_or(AuthError::NotLoggedIn)?;
+    if stored.access_token.trim().is_empty() {
+        return Err(AuthError::NotLoggedIn);
+    }
+    let base_url = resolve_api_base_url(api_url, Some(&stored));
+    let client = DeviceAuthClient::new(&base_url)?;
+    let valid = client.ensure_valid_tokens(&store).await?;
+    Ok((valid, base_url))
 }
 
 #[cfg(test)]
@@ -621,5 +640,25 @@ mod tests {
         assert!(raw.starts_with("get /auth/v1/user "));
         assert!(raw.contains("apikey: sb_publishable_test"));
         assert!(raw.contains("authorization: bearer user-jwt"));
+    }
+
+    #[tokio::test]
+    async fn blank_access_token_is_treated_as_not_logged_in() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = FileTokenStore::new(tmp.path().join("credentials.json"));
+        store
+            .save(&TokenSet {
+                access_token: "   ".to_string(),
+                refresh_token: "ref".to_string(),
+                expires_at: now_unix_secs() + 3600,
+                user_id: None,
+                email: None,
+                api_base_url: None,
+            })
+            .unwrap();
+
+        let client = DeviceAuthClient::new("http://127.0.0.1:1").unwrap();
+        let err = client.ensure_valid_tokens(&store).await.unwrap_err();
+        assert!(matches!(err, AuthError::NotLoggedIn));
     }
 }

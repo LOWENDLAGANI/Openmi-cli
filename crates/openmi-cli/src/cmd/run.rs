@@ -8,8 +8,7 @@ use openmi_core::{PermissionMode, ProxyConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::device_flow::{resolve_api_base_url, DeviceAuthClient};
-use crate::auth::{default_token_store, AuthError, TokenStore};
+use crate::auth::require_signed_in;
 use crate::exit_codes::CliError;
 use crate::output::json::SingleJsonRenderer;
 use crate::output::jsonl::JsonlRenderer;
@@ -31,6 +30,12 @@ pub struct RunOptions {
 }
 
 pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
+    let (valid, base_url) = require_signed_in(opts.api_url.as_deref()).await?;
+    let proxy_config = Some(ProxyConfig {
+        endpoint: format!("{base_url}/functions/v1/chat"),
+        bearer_token: valid.access_token,
+    });
+
     let mode: PermissionMode = match opts.permission {
         Some(raw) => raw.parse().map_err(CliError::Usage)?,
         None => UserSettings::load_default().effective_permission_mode(),
@@ -38,26 +43,6 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
     let workdir = match opts.cwd {
         Some(dir) => dir,
         None => env::current_dir().map_err(anyhow::Error::from)?,
-    };
-
-    // Resolve managed proxy config; require login unless an explicit --api-url is provided.
-    let store = default_token_store()?;
-    let stored = store.load()?;
-    let proxy_config = if let Some(ref tok) = stored {
-        let base_url = resolve_api_base_url(opts.api_url.as_deref(), Some(tok));
-        let client = DeviceAuthClient::new(&base_url)?;
-        let valid = client.ensure_valid_tokens(&store).await?;
-        Some(ProxyConfig {
-            endpoint: format!("{base_url}/functions/v1/chat"),
-            bearer_token: valid.access_token,
-        })
-    } else if let Some(explicit) = opts.api_url.as_deref() {
-        Some(ProxyConfig {
-            endpoint: format!("{}/functions/v1/chat", explicit.trim_end_matches('/')),
-            bearer_token: String::new(),
-        })
-    } else {
-        return Err(CliError::Auth(AuthError::NotLoggedIn));
     };
 
     let checkpoints = Arc::new(Mutex::new(CheckpointStore::new()));

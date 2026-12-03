@@ -3,9 +3,12 @@ use std::path::PathBuf;
 
 use openmi_core::{load_merged_mcp_config_with_trust, McpManager, ToolRegistry};
 
+use crate::auth::require_signed_in;
 use crate::exit_codes::CliError;
 
 pub async fn list(cwd: Option<PathBuf>, json: bool) -> Result<(), CliError> {
+    let _ = require_signed_in(None).await?;
+
     let workdir = match cwd {
         Some(dir) => dir,
         None => env::current_dir().map_err(anyhow::Error::from)?,
