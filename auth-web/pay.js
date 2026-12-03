@@ -488,7 +488,7 @@ function renderRequests(requests) {
             : "pill-pending";
       const statusText =
         r.status === "converted"
-          ? `Converted to +${r.credit_granted || 0} coins`
+          ? "Converted to PAYG units"
           : r.status;
       const receiptLink = r.receipt_url
         ? `<a href="${escapeHtml(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="link-btn">View receipt</a>`

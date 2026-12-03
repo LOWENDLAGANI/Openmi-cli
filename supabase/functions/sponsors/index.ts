@@ -179,16 +179,35 @@ Deno.serve(async (req: Request) => {
     if (file.size > MAX_RECEIPT_BYTES) {
       return jsonResponse({ error: "file_too_large", message: "Receipt must be 5 MB or smaller." }, 400);
     }
-    const ext = MIME_TO_EXT[(file.type || "").toLowerCase()];
+    const mime = (file.type || "").toLowerCase();
+    const ext = MIME_TO_EXT[mime];
     if (!ext) {
       return jsonResponse({ error: "invalid_file_type", message: "Receipt must be PNG, JPEG, WEBP, or PDF." }, 400);
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const validSig =
+      bytes.length >= 12 &&
+      ((mime === "image/png" &&
+        bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+        bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) ||
+        (mime === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
+        (mime === "image/webp" &&
+          bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+          bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) ||
+        (mime === "application/pdf" &&
+          bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d));
+    if (!validSig) {
+      return jsonResponse(
+        { error: "invalid_file_signature", message: "File contents do not match the declared image/PDF format." },
+        400,
+      );
+    }
+
     const receiptPath = `sponsors/${crypto.randomUUID()}.${ext}`;
     const { error: uploadErr } = await admin.storage
       .from("receipts")
-      .upload(receiptPath, bytes, { contentType: file.type, upsert: false });
+      .upload(receiptPath, bytes, { contentType: mime, upsert: false });
 
     if (uploadErr) {
       return jsonResponse({ error: "upload_failed", message: uploadErr.message }, 500);

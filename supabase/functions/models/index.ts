@@ -24,8 +24,8 @@ interface ModelInfo {
 
 const DEFAULT_MODELS: ModelInfo[] = [
   { id: "openmi-default", label: "Openmi Default", context_window: 128000, token_multiplier: 1.0, credit_cost: 3, paid_only: false },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, token_multiplier: 0.8, credit_cost: 2, paid_only: false },
-  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, token_multiplier: 8.0, credit_cost: 3, paid_only: false },
+  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, token_multiplier: 1.0, credit_cost: 2, paid_only: false },
+  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, token_multiplier: 8.0, credit_cost: 3, paid_only: true },
   { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, token_multiplier: 10.0, credit_cost: 3, paid_only: true },
 ];
 

@@ -8,6 +8,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit } from "../_shared/upstash.ts";
+import { verifyAuthenticatedUser } from "../_shared/auth.ts";
 
 const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 
@@ -77,42 +78,17 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!bearer) {
-    return jsonResponse({ error: "unauthorized", message: "Missing bearer token" }, 401);
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: userData, error: userErr } = await admin.auth.getUser(bearer);
-  if (userErr || !userData?.user) {
-    return jsonResponse({ error: "unauthorized", message: "Invalid or expired token" }, 401);
+  const auth = await verifyAuthenticatedUser(admin, req);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.error, message: auth.message }, auth.status);
   }
-
-  const userId = userData.user.id;
-  // Enforce email verification for new email/password signups before initializing free-tier quota.
-  const EMAIL_VERIFY_CUTOFF_MS = Date.parse("2026-12-02T00:00:00Z");
-  const createdAtMs = userData.user.created_at ? Date.parse(userData.user.created_at) : 0;
-  const authProvider = String(userData.user.app_metadata?.provider ?? "email");
-  if (
-    authProvider === "email" &&
-    Number.isFinite(createdAtMs) &&
-    createdAtMs >= EMAIL_VERIFY_CUTOFF_MS &&
-    !userData.user.email_confirmed_at
-  ) {
-    return jsonResponse(
-      {
-        error: "email_not_verified",
-        message: "Please confirm your email address to activate your Openmi account.",
-      },
-      403,
-    );
-  }
+  const userId = auth.userId;
 
   if (req.method === "POST") {
     const rlPost = await checkSimpleRateLimit("credits-convert", userId, 10, 60);

@@ -189,6 +189,31 @@ export default async function handler(req, res) {
         if (!/^https:\/\//i.test(requestedBaseUrl)) {
           return sendJson(res, 400, { ok: false, error: "llm_base_url must be an https:// URL." });
         }
+        let parsedProbeUrl;
+        try {
+          parsedProbeUrl = new URL(requestedBaseUrl);
+        } catch {
+          return sendJson(res, 400, { ok: false, error: "Invalid llm_base_url." });
+        }
+        const host = parsedProbeUrl.hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+        const isPrivateHost =
+          !host ||
+          host === "localhost" ||
+          host === "0.0.0.0" ||
+          host === "::" ||
+          host === "::1" ||
+          host.endsWith(".localhost") ||
+          host.endsWith(".local") ||
+          host.endsWith(".internal") ||
+          /^(0|10|127)\./.test(host) ||
+          /^169\.254\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+          /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+          (host.includes(":") && /^(fc|fd|fe80|::ffff:)/.test(host));
+        if (isPrivateHost) {
+          return sendJson(res, 400, { ok: false, error: "Private, loopback, and internal hosts are not allowed." });
+        }
         const suppliedKey = typeof body.llm_api_key === "string" ? body.llm_api_key.trim() : "";
         // Never transmit the stored API key to a different (unsaved) host to prevent key exfiltration.
         if (!suppliedKey && requestedBaseUrl !== savedBaseUrl) {
@@ -203,6 +228,7 @@ export default async function handler(req, res) {
         }
         const t0 = Date.now();
         const probe = await fetch(`${requestedBaseUrl}/models`, {
+          redirect: "manual",
           headers: { Authorization: `Bearer ${key}` },
           signal: AbortSignal.timeout(10000),
         });

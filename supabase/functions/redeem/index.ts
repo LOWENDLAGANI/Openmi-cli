@@ -4,6 +4,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 import { notifyCoinsReceived, notifySettledReferralCoins } from "../_shared/coin_email.ts";
+import { verifyAuthenticatedUser } from "../_shared/auth.ts";
+import { checkSimpleRateLimit } from "../_shared/upstash.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -11,10 +13,10 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    headers: { "Content-Type": "application/json", ...CORS_HEADERS, ...(extraHeaders ?? {}) },
   });
 }
 
@@ -26,21 +28,25 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!bearer) {
-    return jsonResponse({ error: "unauthorized", message: "Missing bearer token" }, 401);
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: userData, error: userErr } = await admin.auth.getUser(bearer);
-  if (userErr || !userData?.user) {
-    return jsonResponse({ error: "unauthorized", message: "Invalid or expired token" }, 401);
+  const auth = await verifyAuthenticatedUser(admin, req);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.error, message: auth.message }, auth.status);
+  }
+  const userData = { user: auth.user };
+
+  const rl = await checkSimpleRateLimit("redeem", auth.userId, 10, 60);
+  if (!rl.allowed) {
+    return jsonResponse(
+      { error: "rate_limited", message: "Too many redeem attempts. Please wait a minute and try again." },
+      429,
+      { "Retry-After": String(rl.resetSecs) },
+    );
   }
 
   let body: Record<string, unknown> = {};

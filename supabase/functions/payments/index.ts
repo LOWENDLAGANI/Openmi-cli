@@ -12,6 +12,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyTurnstileToken } from "../_shared/turnstile.ts";
+import { verifyAuthenticatedUser } from "../_shared/auth.ts";
 
 const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -191,12 +192,6 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: true }, 200);
   }
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!bearer) {
-    return jsonResponse({ error: "unauthorized", message: "Missing bearer token" }, 401);
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!supabaseUrl || !serviceRoleKey) {
@@ -207,12 +202,12 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: userData, error: userErr } = await admin.auth.getUser(bearer);
-  if (userErr || !userData?.user) {
-    return jsonResponse({ error: "unauthorized", message: "Invalid or expired token" }, 401);
+  const auth = await verifyAuthenticatedUser(admin, req);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.error, message: auth.message }, auth.status);
   }
-  const user = userData.user;
-  const userId = user.id;
+  const user = auth.user;
+  const userId = auth.userId;
 
   // Load live billing settings
   let paymentLink = safeHttpUrl(Deno.env.get("PAYMENT_LINK"), DEFAULT_PAYMENT_LINK);

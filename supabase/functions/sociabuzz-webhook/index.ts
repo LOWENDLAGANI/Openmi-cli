@@ -31,29 +31,21 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function hasValidToken(req: Request, payload: Record<string, unknown>, expectedToken: string): boolean {
+const ALLOWED_TOKEN_HEADERS = new Set([
+  "x-sociabuzz-token",
+  "x-webhook-token",
+  "x-callback-token",
+  "authorization",
+]);
+
+function hasValidToken(req: Request, expectedToken: string): boolean {
   const candidates: string[] = [];
 
   for (const [key, val] of req.headers.entries()) {
-    const k = key.toLowerCase();
-    if (
-      k.includes("token") ||
-      k.includes("sociabuzz") ||
-      k.includes("webhook") ||
-      k === "authorization"
-    ) {
+    if (ALLOWED_TOKEN_HEADERS.has(key.toLowerCase())) {
       const cleaned = val.replace(/^Bearer\s+/i, "").trim();
       if (cleaned) candidates.push(cleaned);
     }
-  }
-
-  const url = new URL(req.url);
-  const queryToken = (url.searchParams.get("token") || "").trim();
-  if (queryToken) candidates.push(queryToken);
-
-  for (const key of ["webhook_token", "token", "callback_token"]) {
-    const v = payload[key];
-    if (typeof v === "string" && v.trim()) candidates.push(v.trim());
   }
 
   return candidates.some((c) => timingSafeEqual(c, expectedToken));
@@ -100,16 +92,12 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Invalid JSON payload" }, 400);
   }
 
-  if (!hasValidToken(req, payload, expectedToken)) {
+  if (!hasValidToken(req, expectedToken)) {
     return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
-  // Handle SociaBuzz "Test Notification" pings cleanly.
-  const isTest =
-    payload.is_test === true ||
-    payload.test === true ||
-    String(payload.id || "").toLowerCase().startsWith("test") ||
-    String(payload.supporter || "").toLowerCase() === "test";
+  // Handle explicit SociaBuzz "Test Notification" pings cleanly without dropping real supporters named "Test".
+  const isTest = payload.is_test === true || payload.test === true;
 
   const externalId = pickString(payload, [
     "id",
@@ -190,6 +178,7 @@ Deno.serve(async (req: Request) => {
 
     let creditGranted = 0;
     let walletBalance: number | null = null;
+    let quotaWalletBalance: number | null = null;
     try {
       const [reqLookup, credLookup] = await Promise.all([
         data.payment_request_id
@@ -201,7 +190,7 @@ Deno.serve(async (req: Request) => {
           : Promise.resolve({ data: null }),
         admin
           .from("user_credits")
-          .select("wallet_credit")
+          .select("wallet_credit, quota_wallet")
           .eq("user_id", userId)
           .maybeSingle(),
       ]);
@@ -211,11 +200,16 @@ Deno.serve(async (req: Request) => {
       if (credLookup?.data && typeof credLookup.data.wallet_credit === "number") {
         walletBalance = credLookup.data.wallet_credit;
       }
+      if (credLookup?.data && typeof credLookup.data.quota_wallet === "number") {
+        quotaWalletBalance = credLookup.data.quota_wallet;
+      }
     } catch {
       // non-fatal
     }
 
-    if (isWalletTopup || creditGranted > 0) {
+    const unitsGranted = Math.max(0, Math.floor(Number(data.units_granted ?? 0)));
+
+    if (!isWalletTopup && creditGranted > 0) {
       let accountEmail = "";
       try {
         const { data: userLookup } = await admin.auth.admin.getUserById(userId);
@@ -227,17 +221,13 @@ Deno.serve(async (req: Request) => {
         userId,
         toEmail: accountEmail || supporterEmail || null,
         coins: creditGranted,
-        source: isWalletTopup ? "SociaBuzz PAYG Top-Up" : "SociaBuzz Pass Activation",
+        source: "SociaBuzz Pass Activation",
         reference: externalId,
-        note: isWalletTopup
-          ? `Your SociaBuzz payment (${currency} ${amount ?? ""}) was automatically verified and credited to your PAYG quota wallet.`.trim()
-          : `Your SociaBuzz payment (${currency} ${amount ?? ""}) activated your ${planLabel} with bonus Rewards.`.trim(),
+        note: `Your SociaBuzz payment (${currency} ${amount ?? ""}) activated your ${planLabel} with bonus Rewards.`.trim(),
         newBalance: walletBalance,
-        paidUntil: !isWalletTopup && data.paid_until ? String(data.paid_until) : null,
-        planLabel: !isWalletTopup ? planLabel : null,
-        subjectOverride: isWalletTopup
-          ? "Your Openmi PAYG top-up is credited!"
-          : `Your Openmi ${planLabel} is active (+${creditGranted} Rewards)!`,
+        paidUntil: data.paid_until ? String(data.paid_until) : null,
+        planLabel,
+        subjectOverride: `Your Openmi ${planLabel} is active (+${creditGranted} Rewards)!`,
       });
     } else {
       const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
@@ -248,9 +238,35 @@ Deno.serve(async (req: Request) => {
           if (toEmail) {
             const fromEmail =
               (Deno.env.get("RECEIPT_FROM_EMAIL") || "Openmi Billing <billing@openmi.space>").trim();
-            const paidUntilStr = data.paid_until
+            const paidUntilStr = !isWalletTopup && data.paid_until
               ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
               : "";
+            const subject = isWalletTopup
+              ? "Your Openmi PAYG top-up is credited!"
+              : `Your Openmi ${planLabel} is now active!`;
+            const textLines = isWalletTopup
+              ? [
+                  "Hi,",
+                  "",
+                  `Your SociaBuzz payment (${currency} ${amount ?? ""}, ref: ${externalId}) has been automatically verified and credited to your never-expiring PAYG quota balance!`,
+                  unitsGranted > 0 ? `Units Added: +${unitsGranted.toLocaleString("en-US")} units` : "",
+                  quotaWalletBalance !== null
+                    ? `Current PAYG Balance: ${quotaWalletBalance.toLocaleString("en-US")} units`
+                    : "",
+                  "",
+                  "View your balance anytime at https://www.openmi.space/pay",
+                  "— Openmi Team",
+                ]
+              : [
+                  "Hi,",
+                  "",
+                  `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
+                  unitsGranted > 0 ? `Bundle Added: +${unitsGranted.toLocaleString("en-US")} units` : "",
+                  paidUntilStr ? `Active until: ${paidUntilStr}` : "",
+                  "",
+                  "View your balance anytime at https://www.openmi.space/pay",
+                  "— Openmi Team",
+                ];
             await fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: {
@@ -260,18 +276,8 @@ Deno.serve(async (req: Request) => {
               body: JSON.stringify({
                 from: fromEmail,
                 to: [toEmail],
-                subject: `Your Openmi ${planLabel} is now active!`,
-                text: [
-                  "Hi,",
-                  "",
-                  `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
-                  paidUntilStr ? `Active until: ${paidUntilStr}` : "",
-                  "",
-                  "View your balance anytime at https://www.openmi.space/pay",
-                  "— Openmi Team",
-                ]
-                  .filter(Boolean)
-                  .join("\n"),
+                subject,
+                text: textLines.filter(Boolean).join("\n"),
               }),
             });
           }

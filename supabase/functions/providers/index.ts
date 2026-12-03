@@ -7,6 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit } from "../_shared/upstash.ts";
+import { verifyAuthenticatedUser } from "../_shared/auth.ts";
 import {
   encryptApiKey,
   maskApiKey,
@@ -57,23 +58,17 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: true }, 200);
   }
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!bearer) {
-    return jsonResponse({ error: "unauthorized", message: "Missing bearer token" }, 401);
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: userData, error: userErr } = await admin.auth.getUser(bearer);
-  if (userErr || !userData?.user) {
-    return jsonResponse({ error: "unauthorized", message: "Invalid or expired token" }, 401);
+  const auth = await verifyAuthenticatedUser(admin, req);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.error, message: auth.message }, auth.status);
   }
-  const userId = userData.user.id;
+  const userId = auth.userId;
 
   const rl = await checkSimpleRateLimit("providers", userId, 60, 60);
   if (!rl.allowed) {

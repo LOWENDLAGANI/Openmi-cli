@@ -1095,6 +1095,12 @@ Deno.serve(async (req: Request) => {
   const effectiveRpm = isByok ? Math.max(paidRpm, 60) : (isPaid ? paidRpm : freeRpm);
   const effectiveBurst10s = isByok ? Math.max(paidBurst10s, 15) : (isPaid ? paidBurst10s : freeBurst10s);
   const effectiveConcurrency = isByok ? Math.max(paidMaxConcurrency, 4) : (isPaid ? paidMaxConcurrency : freeMaxConcurrency);
+  const remainingQuotaUnits = isByok
+    ? 0
+    : Math.max(0, Number(passMeta.pass_quota_remaining ?? 0)) + Math.max(0, Number(passMeta.quota_wallet ?? 0));
+  const weightedEstimatedInput = isByok
+    ? 0
+    : Math.max(1, Math.ceil(estimatedInputTokens * Math.max(1, chargeMultiplier)));
 
   const rl = await checkAndAcquireChatLimits({
     userId,
@@ -1107,9 +1113,9 @@ Deno.serve(async (req: Request) => {
     ipRpmLimit: ipChatRpm,
     globalRpmLimit: globalChatRpm,
     globalDailyTokenLimit: isByok ? 0 : globalDailyTokenLimit,
-    estimatedInputTokens: isByok ? 0 : estimatedInputTokens,
+    estimatedInputTokens: weightedEstimatedInput,
     dailyTokensUsed: 0,
-    dailyTokenLimit: 0,
+    dailyTokenLimit: remainingQuotaUnits,
   });
 
   if (!rl.allowed) {
@@ -1123,6 +1129,7 @@ Deno.serve(async (req: Request) => {
     const reasonMessages: Record<string, string> = {
       account_cooldown: `Temporarily paused due to repeated rate-limit violations. Try again in ${rl.retryAfterSecs}s.`,
       concurrency_limit: `Too many concurrent requests active (max ${effectiveConcurrency}). Retrying in ${rl.retryAfterSecs}s.`,
+      daily_token_limit_exceeded: `Not enough remaining quota for concurrent in-flight requests. Wait for active turns to finish or top up at ${upgradeLink}`,
       rate_limited_burst: `Sending requests too quickly. Please wait ${rl.retryAfterSecs}s.`,
       rate_limited_rpm: `Rate limit reached (${effectiveRpm} requests/min). Retrying in ${rl.retryAfterSecs}s.`,
       rate_limited_tpm: `Token throughput limit reached (${(isPaid ? paidTpm : freeTpm).toLocaleString("en-US")} tokens/min). Please wait ${rl.retryAfterSecs}s.`,
@@ -1168,6 +1175,7 @@ Deno.serve(async (req: Request) => {
     try {
       const resp = await fetch(`${candidate.baseUrl}/chat/completions`, {
         method: "POST",
+        redirect: isByok ? "manual" : "follow",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${candidate.apiKey}`,

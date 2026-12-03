@@ -39,9 +39,12 @@ export default async function handler(req, res) {
         return all;
       };
       const since30dIso = new Date(Date.now() - 30 * 86400_000).toISOString();
-      const [requests, allUsers, creditRows, revRows, usageRows, settingsRows] = await Promise.all([
+      const [pendingReqs, decidedReqs, allUsers, creditRows, revRows, usageRows, settingsRows] = await Promise.all([
         supabaseFetch(
-          "/rest/v1/payment_requests?select=*&order=created_at.desc&limit=60",
+          "/rest/v1/payment_requests?select=*&status=eq.pending&order=created_at.asc&limit=200",
+        ),
+        supabaseFetch(
+          "/rest/v1/payment_requests?select=*&status=neq.pending&order=created_at.desc&limit=60",
         ),
         fetchAllAuthUsers(),
         supabaseFetch(
@@ -89,10 +92,8 @@ export default async function handler(req, res) {
         creditMap.set(c.user_id, c);
       }
 
-      const rawList = Array.isArray(requests) ? requests : [];
-      // Sort pending requests first (oldest pending first), then decided newest first.
-      const pending = rawList.filter((r) => r.status === "pending").reverse();
-      const decided = rawList.filter((r) => r.status !== "pending");
+      const pending = Array.isArray(pendingReqs) ? pendingReqs : [];
+      const decided = Array.isArray(decidedReqs) ? decidedReqs : [];
       const ordered = [...pending, ...decided];
 
       const enriched = await Promise.all(
@@ -182,14 +183,14 @@ export default async function handler(req, res) {
           } catch {
             // non-fatal
           }
-          if (isWalletTopup || creditGranted > 0) {
+          if (!isWalletTopup && creditGranted > 0) {
             await notifyCoinsReceived({
               userId: String(result.user_id),
               coins: creditGranted,
-              source: isWalletTopup ? "SociaBuzz Wallet Top-up" : "SociaBuzz Payment Bonus",
+              source: "SociaBuzz Payment Bonus",
               reference: externalId,
               note: `Simulated SociaBuzz payment (${currency} ${amountNum}) verified.`,
-              paidUntil: !isWalletTopup ? result.paid_until || null : null,
+              paidUntil: result.paid_until || null,
             });
           }
           if (!isWalletTopup) {
