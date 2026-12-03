@@ -273,7 +273,9 @@ pub async fn stream_step(
                 return Err(CoreError::Unauthorized);
             }
             if status == 402 {
-                return Err(CoreError::OutOfCredits);
+                return Err(CoreError::OutOfCredits(
+                    crate::session::DEFAULT_OUT_OF_CREDITS_MSG.to_string(),
+                ));
             }
             if status == 429 {
                 let retry_after_hdr = resp
@@ -298,6 +300,10 @@ pub async fn stream_step(
                 let retry_after_body = parsed_json
                     .as_ref()
                     .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()));
+
+                if matches!(err_code, "quota_exhausted" | "debt_owed" | "out_of_credits") {
+                    return Err(CoreError::OutOfCredits(append_upgrade_hint(&err_msg)));
+                }
 
                 let is_transient = matches!(
                     err_code,

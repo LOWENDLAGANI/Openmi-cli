@@ -64,7 +64,6 @@ openmi update --check
 | `--cwd <dir>` | Workspace root (default: current directory) |
 | `--json` | Stream versioned JSONL events (one `AgentEvent` per line) |
 | `-y`, `--yes` | Auto-approve tool prompts in `ask` mode |
-| `--max-steps <n>` | Tool-calling step cap (default `40` Free / `70` Paid, capped by tier); exceeding it exits with code `5` |
 | `--api-url <url>` | Override backend URL |
 
 In `ask` mode without `--yes`: if stdin is a TTY you are prompted `[y/N/a]`; otherwise the tool is denied with a message on stderr.
@@ -177,7 +176,6 @@ Configure stdio MCP servers globally (see Files above) or per-project in `.openm
 | `2` | CLI usage / invalid arguments |
 | `3` | Authentication missing, expired, or revoked |
 | `4` | Quota exhausted (`HTTP 402` / `429`) |
-| `5` | Agent loop-cap exceeded |
 | `130` | Cancelled (`Ctrl-C` / `SIGINT`) |
 
 ## Repository Layout

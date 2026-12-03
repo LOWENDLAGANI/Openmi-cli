@@ -37,6 +37,8 @@ const WORKER_SUBAGENT_TOOLS: &[&str] = &[
     "read_task_output",
 ];
 
+pub const DEFAULT_OUT_OF_CREDITS_MSG: &str = "Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`/upgrade` or `openmi upgrade`), or convert Wallet Coins to continue.";
+
 #[derive(Debug, Error)]
 pub enum CoreError {
     #[error("Turn cancelled.")]
@@ -47,8 +49,8 @@ pub enum CoreError {
     )]
     Unauthorized,
 
-    #[error("Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`/upgrade` or `openmi upgrade`), or convert Wallet Coins to continue.")]
-    OutOfCredits,
+    #[error("{0}")]
+    OutOfCredits(String),
 
     #[error("path guard rejected access: {0}")]
     PathGuard(#[from] PathGuardError),
@@ -1389,7 +1391,52 @@ mod tests {
             .run_turn("bill me", tx, CancellationToken::new())
             .await
             .unwrap_err();
-        assert!(matches!(err, CoreError::OutOfCredits));
+        assert!(matches!(err, CoreError::OutOfCredits(_)));
+
+        // 3. HTTP 429 quota_exhausted & debt_owed -> OutOfCredits (preserving server message)
+        let ep_429_quota = spawn_mock_sse_server(|_| {
+            (
+                429,
+                r#"{"error":"quota_exhausted","message":"Quota balance exhausted (0 units remaining)."}"#
+                    .into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_429_quota,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("bill me again", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        match err {
+            CoreError::OutOfCredits(msg) => assert!(msg.contains("Quota balance exhausted")),
+            other => panic!("expected OutOfCredits, got {other:?}"),
+        }
+
+        let ep_429_debt = spawn_mock_sse_server(|_| {
+            (
+                429,
+                r#"{"error":"debt_owed","message":"Previous turn overage balance must be settled."}"#
+                    .into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_429_debt,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("settle debt", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        match err {
+            CoreError::OutOfCredits(msg) => assert!(msg.contains("overage balance")),
+            other => panic!("expected OutOfCredits, got {other:?}"),
+        }
     }
 
     #[tokio::test]

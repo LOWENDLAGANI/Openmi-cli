@@ -23,12 +23,12 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 15. `20261128000003_fix_admin_set_pass_and_redeem_sync.sql` — admin pass/redeem sync fixes
 16. `20261128000004_wallet_coin_plan_conversion.sql` — wallet Coins → pass conversion and manual payment coin conversion
 17. `20261128000005_cli_sponsors.sql` — CLI sponsor slots
-18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
+18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one token meter** (`ceil((input + output) × model multiplier)`): historical daily quota (Free 150k / Paid 500k; superseded by migrations 25 & 26), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
 19. `20261130000001_sociabuzz_webhook_auto_grant.sql` — SociaBuzz webhook auto-grant, `payment_intents` (`OM-XXXXXX`), `sociabuzz_webhook_events` audit log, and admin plan-override support
 20. `20261130000002_audit_fixes.sql` — adds `p_allow_wallet` consent guard and non-zero `wallet_delta` logging to `record_token_usage`, allows `wallet-topup` intents, and requires an active intent before auto-granting on email fallback
 21. `20261201000001_ultra_plan_tier.sql` — adds the 30-day Ultra tier (`ultra-30`, `ultra_until`, 700 max steps)
-22. `20261202000001_trim_credit_ledger_last_5.sql` — historical ledger trimming trigger (subsequently dropped in migration 24)
-23. `20261202000002_update_daily_quota_limits.sql` — historical daily quota limit update (superseded by migration 24 & 25)
+22. `20261202000001_trim_credit_ledger_last_5.sql` — historical ledger trimming trigger (subsequently dropped in migration 25)
+23. `20261202000002_update_daily_quota_limits.sql` — historical daily quota limit update (superseded by migrations 25 & 26)
 24. `20261202000003_coin_email_notifications.sql` — per-user daily email cap tracking for reward/coin notifications
 25. `20261202000004_unified_quota_and_payg.sql` — **unified quota & PAYG architecture**: duration-based pass bundles (`pass-15` 2.5M / `pass-30` 5M / `ultra-30` 15M), non-expiring PAYG `quota_wallet` (250k units / RM 1), seamless overage & `debt_units` settlement, full `credit_ledger` history, and COGS settings
 26. `20261202000005_one_time_free_starter_quota.sql` — replaces daily resetting free quota with a one-time 1M `free_starter_quota` welcome grant into `quota_wallet`

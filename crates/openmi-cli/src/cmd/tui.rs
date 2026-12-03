@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crossterm::event::{
     DisableBracketedPaste, EnableBracketedPaste, Event, EventStream, KeyCode, KeyEvent,
-    KeyModifiers,
+    KeyEventKind, KeyModifiers,
 };
 use crossterm::execute;
 use crossterm::terminal::{
@@ -284,7 +284,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                         }
                         dirty = true;
                     }
-                    Event::Key(key) => {
+                    Event::Key(key) if key.kind != KeyEventKind::Release => {
                         dirty = true;
                         match handle_key_event(&mut app, key, &mut active_cancel) {
                             KeyAction::None => {}
@@ -1385,8 +1385,8 @@ impl PendingSessionUpdates {
 
 fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String)> {
     match err {
-        openmi_core::CoreError::OutOfCredits => {
-            Some(("out_of_credits".to_string(), err.to_string()))
+        openmi_core::CoreError::OutOfCredits(msg) => {
+            Some(("out_of_credits".to_string(), msg.clone()))
         }
         openmi_core::CoreError::Unauthorized => Some(("unauthorized".to_string(), err.to_string())),
         openmi_core::CoreError::Llm(msg) => Some(("llm_error".to_string(), msg.clone())),
@@ -1406,7 +1406,10 @@ mod tests {
         assert_eq!(code, "llm_error");
         assert_eq!(msg, "Rate limit hit.");
 
-        let (code, msg) = format_tui_turn_error(&openmi_core::CoreError::OutOfCredits).unwrap();
+        let (code, msg) = format_tui_turn_error(&openmi_core::CoreError::OutOfCredits(
+            openmi_core::session::DEFAULT_OUT_OF_CREDITS_MSG.to_string(),
+        ))
+        .unwrap();
         assert_eq!(code, "out_of_credits");
         assert!(msg.contains("/upgrade"));
     }

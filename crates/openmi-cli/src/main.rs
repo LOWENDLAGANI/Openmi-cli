@@ -31,8 +31,7 @@ EXIT CODES:
   1    General error
   2    CLI usage / invalid arguments
   3    Authentication required, expired, or revoked
-  4    Out of token quota (HTTP 402)
-  5    Agent loop-cap exceeded
+  4    Out of token quota (HTTP 402 / 429)
   130  Cancelled (Ctrl-C / SIGINT)
 
 FILES:

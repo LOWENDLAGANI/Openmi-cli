@@ -940,7 +940,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(
           {
             error: "plan_required",
-            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a Quota balance. Top up RM 5 (1.25M units) or buy a pass at ${upgradeLink}`,
+            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a purchased Quota balance. Top up RM 5 (1.25M units) or buy a pass at ${upgradeLink}`,
             upgrade_url: upgradeLink,
             payment_link: dbPaymentLink,
           },

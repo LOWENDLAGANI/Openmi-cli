@@ -152,7 +152,7 @@ async function notifyOperatorEmail(params: {
   if (!apiKey || !toEmail) return;
 
   try {
-    await fetch("https://api.resend.com/emails", {
+    const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -182,8 +182,13 @@ async function notifyOperatorEmail(params: {
         ],
       }),
     });
-  } catch (_) {
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error(`[payments] Resend notification failed (${res.status}): ${errBody.slice(0, 300)}`);
+    }
+  } catch (err) {
     // Mail outages must never fail a receipt submission.
+    console.error("[payments] Resend notification error:", err);
   }
 }
 

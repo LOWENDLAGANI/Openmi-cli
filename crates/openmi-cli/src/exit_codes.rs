@@ -20,8 +20,8 @@ pub enum CliError {
     #[error("{0}")]
     Auth(#[from] AuthError),
 
-    #[error("Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`openmi upgrade`), or convert Wallet Coins to continue.")]
-    OutOfCredits,
+    #[error("{0}")]
+    OutOfCredits(String),
 
     #[error("Cancelled.")]
     Cancelled,
@@ -35,7 +35,7 @@ impl CliError {
         let code = match self {
             CliError::Usage(_) => EXIT_USAGE,
             CliError::Auth(_) => EXIT_AUTH,
-            CliError::OutOfCredits => EXIT_OUT_OF_CREDITS,
+            CliError::OutOfCredits(_) => EXIT_OUT_OF_CREDITS,
             CliError::Cancelled => EXIT_CANCELLED,
             CliError::Other(_) => EXIT_ERROR,
         };
@@ -48,7 +48,7 @@ impl From<CoreError> for CliError {
         match err {
             CoreError::Cancelled => CliError::Cancelled,
             CoreError::Unauthorized => CliError::Auth(AuthError::Revoked),
-            CoreError::OutOfCredits => CliError::OutOfCredits,
+            CoreError::OutOfCredits(msg) => CliError::OutOfCredits(msg),
             other => CliError::Other(other.into()),
         }
     }
@@ -70,7 +70,7 @@ mod tests {
             ExitCode::from(3)
         );
         assert_eq!(
-            CliError::from(CoreError::OutOfCredits).exit_code(),
+            CliError::from(CoreError::OutOfCredits("quota exhausted".into())).exit_code(),
             ExitCode::from(4)
         );
         assert_eq!(
