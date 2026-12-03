@@ -249,9 +249,9 @@ Deno.serve(async (req: Request) => {
                   "Hi,",
                   "",
                   `Your SociaBuzz payment (${currency} ${amount ?? ""}, ref: ${externalId}) has been automatically verified and credited to your never-expiring Quota balance!`,
-                  unitsGranted > 0 ? `Units Added: +${unitsGranted.toLocaleString("en-US")} units` : "",
+                  unitsGranted > 0 ? `Tokens Added: +${unitsGranted.toLocaleString("en-US")} tokens` : "",
                   quotaWalletBalance !== null
-                    ? `Current Quota Balance: ${quotaWalletBalance.toLocaleString("en-US")} units`
+                    ? `Current Quota Balance: ${quotaWalletBalance.toLocaleString("en-US")} tokens`
                     : "",
                   "",
                   "View your balance anytime at https://www.openmi.space/pay",
@@ -261,7 +261,7 @@ Deno.serve(async (req: Request) => {
                   "Hi,",
                   "",
                   `Your SociaBuzz payment (ref: ${externalId}) has been automatically verified and your ${planLabel} is now active!`,
-                  unitsGranted > 0 ? `Bundle Added: +${unitsGranted.toLocaleString("en-US")} units` : "",
+                  unitsGranted > 0 ? `Bundle Added: +${unitsGranted.toLocaleString("en-US")} tokens` : "",
                   paidUntilStr ? `Active until: ${paidUntilStr}` : "",
                   "",
                   "View your balance anytime at https://www.openmi.space/pay",

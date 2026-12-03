@@ -37,7 +37,7 @@ const WORKER_SUBAGENT_TOOLS: &[&str] = &[
     "read_task_output",
 ];
 
-pub const DEFAULT_OUT_OF_CREDITS_MSG: &str = "Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`/upgrade` or `openmi upgrade`), or convert Wallet Coins to continue.";
+pub const DEFAULT_OUT_OF_CREDITS_MSG: &str = "Your quota balance is exhausted. Top up Quota tokens, upgrade your Openmi pass (`/upgrade` or `openmi upgrade`), or convert Wallet Coins to continue.";
 
 #[derive(Debug, Error)]
 pub enum CoreError {

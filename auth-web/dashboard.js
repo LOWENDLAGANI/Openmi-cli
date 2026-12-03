@@ -153,14 +153,14 @@ function renderCredits(c) {
     : hasPaid && quotaWallet > 0
       ? `${fmtTokens(quotaWallet)} tokens`
       : quotaWallet > 0
-        ? `Free starter · ${fmtTokens(quotaWallet)} units`
+        ? `Free starter · ${fmtTokens(quotaWallet)} tokens`
         : "Starter quota finished";
   $("sidebar-paid-until").textContent = paidNote;
 
   // Quota wallet & overage debt
   $("metric-quota-wallet").textContent = debtUnits > 0
-    ? `-${fmtTokens(debtUnits)} units`
-    : `${fmtTokens(quotaWallet)} units`;
+    ? `-${fmtTokens(debtUnits)} tokens`
+    : `${fmtTokens(quotaWallet)} tokens`;
   $("metric-reset-countdown").textContent = debtUnits > 0
     ? "Overage balance pending — top up or buy a pass to settle"
     : isPaid
@@ -169,7 +169,7 @@ function renderCredits(c) {
         ? ""
         : "";
 
-  // Quota Remaining — accurate units (and real percentage only when a fixed cap exists)
+  // Quota Remaining — accurate tokens (and real percentage only when a fixed cap exists)
   const tokBar = $("bar-daily-tokens");
   const tokTrack = tokBar?.parentElement;
   if (isPaid && passTotal > 0) {
@@ -202,14 +202,14 @@ function renderCredits(c) {
         : `${remainingPct}% of one-time free starter · free models only (no daily reset)`;
   } else {
     const hasBalance = quotaWallet > 0;
-    $("metric-daily-tokens").textContent = hasBalance ? `${fmtTokens(quotaWallet)} units` : "0 units";
+    $("metric-daily-tokens").textContent = hasBalance ? `${fmtTokens(quotaWallet)} tokens` : "0 tokens";
     $("metric-token-pct").textContent = debtUnits > 0 ? "Overdue" : hasBalance ? "Active" : "Empty";
     if (tokTrack) tokTrack.style.display = "none";
     tokBar.style.width = "0%";
     tokBar.className = `progress-fill${!hasBalance ? " is-danger" : ""}`;
     $("metric-token-sub").textContent =
       debtUnits > 0
-        ? `Overage debt: ${fmtTokens(debtUnits)} units — top up or buy a pass to settle`
+        ? `Overage debt: ${fmtTokens(debtUnits)} tokens — top up or buy a pass to settle`
         : hasBalance
           ? ""
           : "";
@@ -255,13 +255,13 @@ function renderCredits(c) {
   if (desc) {
     if (debtUnits > 0) {
       desc.textContent =
-        `You have ${fmtTokens(debtUnits)} units of pending overage debt from your last turn. Your next top-up or pass purchase settles it automatically.`;
+        `You have ${fmtTokens(debtUnits)} tokens of pending overage debt from your last turn. Your next top-up or pass purchase settles it automatically.`;
     } else if (hasPaid && quotaWallet > 0) {
       desc.textContent =
-        `You have ${fmtTokens(quotaWallet)} Quota units.`;
+        `You have ${fmtTokens(quotaWallet)} Quota tokens.`;
     } else if (!hasPaid && quotaWallet > 0) {
       desc.textContent =
-        `You have ${fmtTokens(quotaWallet)} / ${fmtTokens(starterQuota)} one-time free starter units remaining (free models only). Top up Quota or grab a pass anytime to unlock all models.`;
+        `You have ${fmtTokens(quotaWallet)} / ${fmtTokens(starterQuota)} one-time free starter tokens remaining (free models only). Top up Quota or grab a pass anytime to unlock all models.`;
     } else {
       desc.textContent = "Top up on /pay for a never-expiring Quota balance or activate a Paid / Ultra pass.";
     }

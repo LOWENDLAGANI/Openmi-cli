@@ -259,9 +259,9 @@ fn render_header(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     if let Some(cs) = &app.credit_status {
         let rem = cs.quota_remaining();
         let s = if narrow {
-            format!(" {} q ", openmi_core::format_token_count(rem))
+            format!(" {} tok ", openmi_core::format_token_count(rem))
         } else {
-            format!(" {} units ", openmi_core::format_token_count(rem))
+            format!(" {} tokens ", openmi_core::format_token_count(rem))
         };
         let span = Span::styled(
             s,

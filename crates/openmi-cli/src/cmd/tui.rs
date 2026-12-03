@@ -557,7 +557,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 .as_ref()
                                                 .map(|cs| {
                                                     format!(
-                                                        " Charged per turn from your quota balance ({} units left).",
+                                                        " Charged per turn from your quota balance ({} tokens left).",
                                                         openmi_core::format_token_count(cs.quota_remaining())
                                                     )
                                                 })
@@ -897,7 +897,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         let total = status.effective_pass_quota_total();
         let remaining = status.effective_pass_quota_remaining();
         format!(
-            "Plan: {plan_line} | Pass bundle: {}/{} units | Quota wallet: {} | Rewards: {}",
+            "Plan: {plan_line} | Pass bundle: {}/{} tokens | Quota wallet: {} | Rewards: {}",
             openmi_core::format_token_count(remaining),
             openmi_core::format_token_count(total),
             openmi_core::format_token_count(status.quota_wallet),
@@ -905,14 +905,14 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         )
     } else {
         format!(
-            "Plan: {plan_line} | Quota wallet: {} units | Rewards: {}",
+            "Plan: {plan_line} | Quota wallet: {} tokens | Rewards: {}",
             openmi_core::format_token_count(status.quota_wallet),
             status.wallet_credit
         )
     };
     if !status.is_paid {
         out.push_str(&format!(
-            "\nTop up Quota (250k units/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
+            "\nTop up Quota (250k tokens/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
             status.effective_upgrade_url()
         ));
     }
@@ -939,13 +939,13 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Selected {} (x{:.1} units) — Paid pass or Quota top-up required before prompting. Upgrade: {url}",
+            "Selected {} (x{:.1} tokens) — Paid pass or Quota top-up required before prompting. Upgrade: {url}",
             chosen.name(),
             chosen.token_multiplier
         );
     }
     format!(
-        "Switched to {} (x{:.1} units per turn). Charged from your quota balance when the turn finishes.",
+        "Switched to {} (x{:.1} tokens per turn). Charged from your quota balance when the turn finishes.",
         chosen.name(),
         chosen.token_multiplier
     )

@@ -924,13 +924,13 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(
           {
             error: "debt_owed",
-            message: `Previous turn overage balance (${debtUnits.toLocaleString("en-US")} units) must be settled before continuing. Top up at least RM ${minRm} (or RM 5 for 1.25M units) or buy a pass at ${upgradeLink}`,
+            message: `Previous turn overage balance (${debtUnits.toLocaleString("en-US")} tokens) must be settled before continuing. Top up at least RM ${minRm} (or RM 5 for 1.25M tokens) or buy a pass at ${upgradeLink}`,
             debt_units: debtUnits,
             quota_wallet: Number(res.quota_wallet ?? 0),
             pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
             upgrade_url: upgradeLink,
             payment_link: dbPaymentLink,
-            topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
+            topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
           },
           429,
         );
@@ -940,7 +940,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(
           {
             error: "plan_required",
-            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a purchased Quota balance. Top up RM 5 (1.25M units) or buy a pass at ${upgradeLink}`,
+            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a purchased Quota balance. Top up RM 5 (1.25M tokens) or buy a pass at ${upgradeLink}`,
             upgrade_url: upgradeLink,
             payment_link: dbPaymentLink,
           },
@@ -954,8 +954,8 @@ Deno.serve(async (req: Request) => {
         const used = passTotal > 0 ? Math.max(0, passTotal - passRemaining) : Number(res.daily_quota_used ?? 0);
         const isPaid = Boolean(res.is_paid);
         const msg = isPaid
-          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${passTotal.toLocaleString("en-US")} units used, 0 Quota units left). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
-          : `Quota balance exhausted (0 units remaining). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
+          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${passTotal.toLocaleString("en-US")} tokens used, 0 Quota tokens left). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
+          : `Quota balance exhausted (0 tokens remaining). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
         return jsonResponse(
           {
             error: "quota_exhausted",
@@ -969,7 +969,7 @@ Deno.serve(async (req: Request) => {
             next_reset_at: res.next_reset_at ?? null,
             upgrade_url: upgradeLink,
             payment_link: dbPaymentLink,
-            topup_hint: `Top up RM 5 (1.25M units) or buy a pass: ${upgradeLink}`,
+            topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
           },
           429,
         );

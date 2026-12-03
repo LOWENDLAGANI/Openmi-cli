@@ -177,7 +177,7 @@ enum Commands {
         #[arg(long, value_name = "PLAN")]
         convert: Option<String>,
 
-        /// Convert Rewards into non-expiring Quota (1 Reward = 250k units).
+        /// Convert Rewards into non-expiring Quota (1 Reward = 250k tokens).
         #[arg(long, value_name = "REWARDS")]
         convert_quota: Option<i64>,
     },

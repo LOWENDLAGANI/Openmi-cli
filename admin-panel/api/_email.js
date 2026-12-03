@@ -148,7 +148,7 @@ export function buildCoinReceivedEmail({
     detailNote ? `Details: ${detailNote}` : "",
     `Date: ${timestampStr}`,
     "",
-    "You can convert Wallet Coins into Quota units or Paid Passes anytime at:",
+    "You can convert Wallet Coins into Quota tokens or Paid Passes anytime at:",
     "https://www.openmi.space/pay",
   ];
   if (hitCapToday) {
@@ -209,7 +209,7 @@ export function buildCoinReceivedEmail({
         </table>
 
         <p style="margin:18px 0 18px;font-size:13.5px;color:#4a4a52;">
-          Your Wallet Coins are ready to use right away. Convert them into Quota units or activate a Paid Pass anytime from your billing dashboard.
+          Your Wallet Coins are ready to use right away. Convert them into Quota tokens or activate a Paid Pass anytime from your billing dashboard.
         </p>
 
         <div style="margin:0 0 8px;">
@@ -440,15 +440,15 @@ export async function notifyPaymentReview({
       to: email,
       subject:
         decision === "converted"
-          ? "Your Openmi payment was converted to Quota units!"
+          ? "Your Openmi payment was converted to Quota tokens!"
           : "Your Openmi Quota top-up is approved!",
       text: [
         `Hi,`,
         ``,
         decision === "converted"
-          ? `Your payment (ref: ${reference}) has been converted into never-expiring Quota units.`
+          ? `Your payment (ref: ${reference}) has been converted into never-expiring Quota tokens.`
           : `Your Quota top-up (ref: ${reference}) has been approved and credited to your account.`,
-        units > 0 ? `Units Added: +${units.toLocaleString("en-US")} units` : "",
+        units > 0 ? `Tokens Added: +${units.toLocaleString("en-US")} tokens` : "",
         noteLine,
         ``,
         `View your balance anytime at https://www.openmi.space/pay`,
@@ -467,7 +467,7 @@ export async function notifyPaymentReview({
         `Hi,`,
         ``,
         `Your payment (ref: ${reference}) has been approved and your ${planLabel} is now active!`,
-        units > 0 ? `Bundle Added: +${units.toLocaleString("en-US")} units` : "",
+        units > 0 ? `Bundle Added: +${units.toLocaleString("en-US")} tokens` : "",
         paidUntil ? `Active until: ${fmtDateUtc(paidUntil)}` : "",
         noteLine,
         ``,

@@ -107,7 +107,7 @@ export function buildCoinReceivedEmail(params: {
     note ? `Details: ${note}` : "",
     `Date: ${timestampStr}`,
     "",
-    "You can convert Wallet Coins into Quota units or Paid Passes anytime at:",
+    "You can convert Wallet Coins into Quota tokens or Paid Passes anytime at:",
     "https://www.openmi.space/pay",
   ];
   if (hitCapToday) {
@@ -171,7 +171,7 @@ export function buildCoinReceivedEmail(params: {
         </table>
 
         <p style="margin:18px 0 18px;font-size:13.5px;color:#4a4a52;">
-          Your Wallet Coins are ready to use right away. Convert them into Quota units or activate a Paid Pass anytime from your billing dashboard.
+          Your Wallet Coins are ready to use right away. Convert them into Quota tokens or activate a Paid Pass anytime from your billing dashboard.
         </p>
 
         <div style="margin:0 0 8px;">

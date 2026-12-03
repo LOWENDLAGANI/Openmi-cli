@@ -181,14 +181,14 @@ function renderPlans(plans, paymentLink, paused) {
       </div>
       <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
       ${renderFeatureList([
-        "1M starter units (one-time)",
+        "1M starter tokens (one-time)",
         "Unlimited turns",
         "Free models & BYOK",
       ])}
     </article>
   `;
 
-  const passBundleLabel = is15Day ? "2.5M units (15d)" : "5M units (30d)";
+  const passBundleLabel = is15Day ? "2.5M tokens (15d)" : "5M tokens (30d)";
 
   const passCard = `
     <article class="plan-card is-popular">
@@ -225,7 +225,7 @@ function renderPlans(plans, paymentLink, paused) {
       </div>
       ${ultraCta}
       ${renderFeatureList([
-        "15M units (30d)",
+        "15M tokens (30d)",
         "Unlimited turns",
         "Priority frontier models",
         "One-time · stacks",
@@ -266,10 +266,10 @@ function renderPlans(plans, paymentLink, paused) {
           const info = formatFromMyr(p.price_myr, currState.currency);
           const priceLabel = info.text;
           const bundleM = ((Number(p.bundle_units) || 0) / 1_000_000).toFixed(1).replace(/\.0$/, "");
-          return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · ${bundleM}M units)</option>`;
+          return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · ${bundleM}M tokens)</option>`;
         })
         .join("") +
-      `<option value="wallet-topup">Quota Top-Up (RM 1 = 250,000 never-expiring units)</option>`;
+      `<option value="wallet-topup">Quota Top-Up (RM 1 = 250,000 never-expiring tokens)</option>`;
     if (prevVal && (prevVal === "wallet-topup" || ordered.some((p) => p.id === prevVal))) {
       planSelect.value = prevVal;
     } else if (urlPlan && (urlPlan === "wallet-topup" || ordered.some((p) => p.id === urlPlan))) {
@@ -488,7 +488,7 @@ function renderRequests(requests) {
             : "pill-pending";
       const statusText =
         r.status === "converted"
-          ? "Converted to Quota units"
+          ? "Converted to Quota tokens"
           : r.status;
       const receiptLink = r.receipt_url
         ? `<a href="${escapeHtml(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="link-btn">View receipt</a>`

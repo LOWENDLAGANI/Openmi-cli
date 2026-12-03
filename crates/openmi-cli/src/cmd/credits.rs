@@ -110,7 +110,7 @@ pub async fn execute(
             let total = status.effective_pass_quota_total();
             let remaining = status.effective_pass_quota_remaining();
             println!(
-                "Pass Bundle:   {} / {} units remaining",
+                "Pass Bundle:   {} / {} tokens remaining",
                 openmi_core::format_token_count(remaining),
                 openmi_core::format_token_count(total)
             );
@@ -120,20 +120,20 @@ pub async fn execute(
         let wallet_hint = if !status.is_paid && !status.has_paid {
             "one-time free starter · free models only"
         } else {
-            "never expires · 250k units / RM 1"
+            "never expires · 250k tokens / RM 1"
         };
         println!(
-            "Quota Wallet:  {} units ({wallet_hint})",
+            "Quota Wallet:  {} tokens ({wallet_hint})",
             openmi_core::format_token_count(status.quota_wallet)
         );
         if status.debt_units > 0 {
             println!(
-                "Overage Debt:  {} units (auto-settled on next top-up or pass)",
+                "Overage Debt:  {} tokens (auto-settled on next top-up or pass)",
                 openmi_core::format_token_count(status.debt_units)
             );
         }
         println!(
-            "Promo Coins:   {} (1 Coin = {} units via `openmi credits --convert-quota N`)",
+            "Promo Coins:   {} (1 Coin = {} tokens via `openmi credits --convert-quota N`)",
             status.wallet_credit,
             openmi_core::format_token_count(status.effective_coin_quota_units())
         );
@@ -165,7 +165,7 @@ pub async fn execute(
             },
         );
         println!(
-            "Top Up / Pass: {} (RM 5 = 1.25M never-expiring Quota units)",
+            "Top Up / Pass: {} (RM 5 = 1.25M never-expiring Quota tokens)",
             status.effective_upgrade_url()
         );
     }
