@@ -620,69 +620,85 @@ Deno.serve(async (req: Request) => {
   let globalChatRpm = 600;
   let globalDailyTokenLimit = 20_000_000;
 
+  let cfg: Record<string, unknown> | null = null;
   try {
-    const { data: cfg } = await admin
+    const { data, error: cfgErr } = await admin
       .from("app_settings")
       .select(
         "ai_enabled, llm_base_url, llm_api_key, llm_default_model, credit_cost, default_token_multiplier, pass_duration_minutes, payment_link, models, free_rpm, paid_rpm, free_burst_10s, paid_burst_10s, free_tpm, paid_tpm, free_max_concurrency, paid_max_concurrency, free_max_input_tokens, paid_max_input_tokens, free_max_output_tokens, paid_max_output_tokens, ip_chat_rpm, global_chat_rpm, global_daily_token_limit",
       )
       .eq("id", 1)
       .maybeSingle();
-    if (cfg) {
-      if (typeof cfg.ai_enabled === "boolean") aiEnabled = cfg.ai_enabled;
-      if (typeof cfg.llm_api_key === "string") dbApiKey = cfg.llm_api_key.trim();
-      if (typeof cfg.llm_base_url === "string") dbBaseUrl = cfg.llm_base_url.trim();
-      if (typeof cfg.llm_default_model === "string") dbDefaultModel = cfg.llm_default_model.trim();
-      if (typeof cfg.credit_cost === "number" && cfg.credit_cost >= 0) dbCreditCost = Math.floor(cfg.credit_cost);
-      if (typeof cfg.default_token_multiplier === "number" && cfg.default_token_multiplier >= 0) {
-        dbTokenMultiplier = cfg.default_token_multiplier;
-      }
-      if (typeof cfg.payment_link === "string" && /^https?:\/\//i.test(cfg.payment_link.trim())) {
-        dbPaymentLink = cfg.payment_link.trim();
-      }
-      if (Array.isArray(cfg.models)) {
-        dbModels = cfg.models as CatalogModel[];
-      }
-      if (typeof cfg.free_rpm === "number" && cfg.free_rpm >= 0) freeRpm = Math.floor(cfg.free_rpm);
-      if (typeof cfg.paid_rpm === "number" && cfg.paid_rpm >= 0) paidRpm = Math.floor(cfg.paid_rpm);
-      if (typeof cfg.free_burst_10s === "number" && cfg.free_burst_10s >= 0) {
-        freeBurst10s = Math.floor(cfg.free_burst_10s);
-      }
-      if (typeof cfg.paid_burst_10s === "number" && cfg.paid_burst_10s >= 0) {
-        paidBurst10s = Math.floor(cfg.paid_burst_10s);
-      }
-      if (typeof cfg.free_tpm === "number" && cfg.free_tpm >= 0) freeTpm = Math.floor(cfg.free_tpm);
-      if (typeof cfg.paid_tpm === "number" && cfg.paid_tpm >= 0) paidTpm = Math.floor(cfg.paid_tpm);
-      if (typeof cfg.free_max_concurrency === "number" && cfg.free_max_concurrency >= 1) {
-        freeMaxConcurrency = Math.floor(cfg.free_max_concurrency);
-      }
-      if (typeof cfg.paid_max_concurrency === "number" && cfg.paid_max_concurrency >= 1) {
-        paidMaxConcurrency = Math.floor(cfg.paid_max_concurrency);
-      }
-      if (typeof cfg.free_max_input_tokens === "number" && cfg.free_max_input_tokens >= 0) {
-        freeMaxInputTokens = Math.floor(cfg.free_max_input_tokens);
-      }
-      if (typeof cfg.paid_max_input_tokens === "number" && cfg.paid_max_input_tokens >= 0) {
-        paidMaxInputTokens = Math.floor(cfg.paid_max_input_tokens);
-      }
-      if (typeof cfg.free_max_output_tokens === "number" && cfg.free_max_output_tokens >= 256) {
-        freeMaxOutputTokens = Math.floor(cfg.free_max_output_tokens);
-      }
-      if (typeof cfg.paid_max_output_tokens === "number" && cfg.paid_max_output_tokens >= 256) {
-        paidMaxOutputTokens = Math.floor(cfg.paid_max_output_tokens);
-      }
-      if (typeof cfg.ip_chat_rpm === "number" && cfg.ip_chat_rpm >= 0) {
-        ipChatRpm = Math.floor(cfg.ip_chat_rpm);
-      }
-      if (typeof cfg.global_chat_rpm === "number" && cfg.global_chat_rpm >= 0) {
-        globalChatRpm = Math.floor(cfg.global_chat_rpm);
-      }
-      if (typeof cfg.global_daily_token_limit === "number" && cfg.global_daily_token_limit >= 0) {
-        globalDailyTokenLimit = Math.floor(cfg.global_daily_token_limit);
-      }
+    if (cfgErr || !data) {
+      return jsonResponse(
+        {
+          error: "settings_unavailable",
+          message: "Service settings are temporarily unavailable. Please try again in a moment.",
+        },
+        503,
+      );
     }
+    cfg = data as Record<string, unknown>;
   } catch (_) {
-    // Fall back to env secrets & defaults if app_settings is not migrated yet.
+    return jsonResponse(
+      {
+        error: "settings_unavailable",
+        message: "Service settings are temporarily unavailable. Please try again in a moment.",
+      },
+      503,
+    );
+  }
+
+  if (typeof cfg.ai_enabled === "boolean") aiEnabled = cfg.ai_enabled;
+  if (typeof cfg.llm_api_key === "string") dbApiKey = cfg.llm_api_key.trim();
+  if (typeof cfg.llm_base_url === "string") dbBaseUrl = cfg.llm_base_url.trim();
+  if (typeof cfg.llm_default_model === "string") dbDefaultModel = cfg.llm_default_model.trim();
+  if (typeof cfg.credit_cost === "number" && cfg.credit_cost >= 0) dbCreditCost = Math.floor(cfg.credit_cost);
+  if (typeof cfg.default_token_multiplier === "number" && cfg.default_token_multiplier >= 0) {
+    dbTokenMultiplier = cfg.default_token_multiplier;
+  }
+  if (typeof cfg.payment_link === "string" && /^https?:\/\//i.test(cfg.payment_link.trim())) {
+    dbPaymentLink = cfg.payment_link.trim();
+  }
+  if (Array.isArray(cfg.models)) {
+    dbModels = cfg.models as CatalogModel[];
+  }
+  if (typeof cfg.free_rpm === "number" && cfg.free_rpm >= 0) freeRpm = Math.floor(cfg.free_rpm);
+  if (typeof cfg.paid_rpm === "number" && cfg.paid_rpm >= 0) paidRpm = Math.floor(cfg.paid_rpm);
+  if (typeof cfg.free_burst_10s === "number" && cfg.free_burst_10s >= 0) {
+    freeBurst10s = Math.floor(cfg.free_burst_10s);
+  }
+  if (typeof cfg.paid_burst_10s === "number" && cfg.paid_burst_10s >= 0) {
+    paidBurst10s = Math.floor(cfg.paid_burst_10s);
+  }
+  if (typeof cfg.free_tpm === "number" && cfg.free_tpm >= 0) freeTpm = Math.floor(cfg.free_tpm);
+  if (typeof cfg.paid_tpm === "number" && cfg.paid_tpm >= 0) paidTpm = Math.floor(cfg.paid_tpm);
+  if (typeof cfg.free_max_concurrency === "number" && cfg.free_max_concurrency >= 1) {
+    freeMaxConcurrency = Math.floor(cfg.free_max_concurrency);
+  }
+  if (typeof cfg.paid_max_concurrency === "number" && cfg.paid_max_concurrency >= 1) {
+    paidMaxConcurrency = Math.floor(cfg.paid_max_concurrency);
+  }
+  if (typeof cfg.free_max_input_tokens === "number" && cfg.free_max_input_tokens >= 0) {
+    freeMaxInputTokens = Math.floor(cfg.free_max_input_tokens);
+  }
+  if (typeof cfg.paid_max_input_tokens === "number" && cfg.paid_max_input_tokens >= 0) {
+    paidMaxInputTokens = Math.floor(cfg.paid_max_input_tokens);
+  }
+  if (typeof cfg.free_max_output_tokens === "number" && cfg.free_max_output_tokens >= 256) {
+    freeMaxOutputTokens = Math.floor(cfg.free_max_output_tokens);
+  }
+  if (typeof cfg.paid_max_output_tokens === "number" && cfg.paid_max_output_tokens >= 256) {
+    paidMaxOutputTokens = Math.floor(cfg.paid_max_output_tokens);
+  }
+  if (typeof cfg.ip_chat_rpm === "number" && cfg.ip_chat_rpm >= 0) {
+    ipChatRpm = Math.floor(cfg.ip_chat_rpm);
+  }
+  if (typeof cfg.global_chat_rpm === "number" && cfg.global_chat_rpm >= 0) {
+    globalChatRpm = Math.floor(cfg.global_chat_rpm);
+  }
+  if (typeof cfg.global_daily_token_limit === "number" && cfg.global_daily_token_limit >= 0) {
+    globalDailyTokenLimit = Math.floor(cfg.global_daily_token_limit);
   }
 
   if (!aiEnabled) {
@@ -840,13 +856,23 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    if (dbModels.length === 0) {
+      return jsonResponse(
+        {
+          error: "catalog_unavailable",
+          message: "Model catalog is not configured. Please try again later or contact support.",
+        },
+        503,
+      );
+    }
+
     // Per-model provider override: each catalog model may carry its own base_url + api_key,
     // falling back to the global provider settings when blank.
-    const catalogEntry = dbModels.find((m) => m.id === requestedModel) ??
-      dbModels.find((m) => m.id === upstreamModel);
-    // Prevent arbitrary model injection & paid_only/credit_cost bypass: when a catalog is configured,
-    // only models explicitly listed in `app_settings.models` (or `openmi-default`) may be invoked.
-    if (dbModels.length > 0 && requestedModel !== "openmi-default" && !catalogEntry) {
+    const catalogEntry = dbModels.find((m) => typeof m.id === "string" && m.id.trim() === requestedModel) ??
+      dbModels.find((m) => typeof m.id === "string" && m.id.trim() === upstreamModel);
+    // Prevent arbitrary model injection & paid_only/credit_cost bypass: only models
+    // explicitly listed in `app_settings.models` (or `openmi-default`) may be invoked.
+    if (requestedModel !== "openmi-default" && !catalogEntry) {
       return jsonResponse(
         {
           error: "invalid_model",
