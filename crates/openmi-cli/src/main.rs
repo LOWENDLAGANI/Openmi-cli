@@ -167,7 +167,7 @@ enum Commands {
         api_url: Option<String>,
     },
 
-    /// Show current Openmi quota balance, active pass bundle, Wallet Coins, and plan.
+    /// Show current Openmi quota balance, active pass bundle, PAYG wallet, Rewards, and plan.
     #[command(aliases = ["quota", "balance"])]
     Credits {
         /// Emit raw JSON instead of human-readable text.
@@ -178,12 +178,12 @@ enum Commands {
         #[arg(long)]
         api_url: Option<String>,
 
-        /// Convert Wallet Coins into a paid pass (pass-15 or pass-30).
+        /// Convert Rewards into a pass bundle (pass-15, pass-30, or ultra-30).
         #[arg(long, value_name = "PLAN")]
         convert: Option<String>,
 
-        /// Convert Wallet Coins into overage token quota (1 Coin = 100k tokens).
-        #[arg(long, value_name = "COINS")]
+        /// Convert Rewards into non-expiring PAYG quota (1 Reward = 250k units).
+        #[arg(long, value_name = "REWARDS")]
         convert_quota: Option<i64>,
     },
 

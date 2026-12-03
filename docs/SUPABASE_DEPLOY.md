@@ -26,6 +26,14 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 18. `20261129000001_token_quota_meter.sql` — **replaces the hourly pass with one token meter** (`ceil((input + output) × model multiplier)`): daily quota (Free 150k / Paid 500k), non-expiring `quota_wallet` overage, `check_turn_quota`, `record_token_usage(p_user_id, p_tokens, p_multiplier)`, and `convert_coin_to_quota`
 19. `20261130000001_sociabuzz_webhook_auto_grant.sql` — SociaBuzz webhook auto-grant, `payment_intents` (`OM-XXXXXX`), `sociabuzz_webhook_events` audit log, and admin plan-override support
 20. `20261130000002_audit_fixes.sql` — adds `p_allow_wallet` consent guard and non-zero `wallet_delta` logging to `record_token_usage`, allows `wallet-topup` intents, and requires an active intent before auto-granting on email fallback
+21. `20261201000001_ultra_plan_tier.sql` — adds the 30-day Ultra tier (`ultra-30`, `ultra_until`, 700 max steps)
+22. `20261202000001_trim_credit_ledger_last_5.sql` — historical ledger trimming trigger (subsequently dropped in migration 24)
+23. `20261202000002_update_daily_quota_limits.sql` — historical daily quota limit update (superseded by migration 24 & 25)
+24. `20261202000003_coin_email_notifications.sql` — per-user daily email cap tracking for reward/coin notifications
+25. `20261202000004_unified_quota_and_payg.sql` — **unified quota & PAYG architecture**: duration-based pass bundles (`pass-15` 2.5M / `pass-30` 5M / `ultra-30` 15M), non-expiring PAYG `quota_wallet` (250k units / RM 1), seamless overage & `debt_units` settlement, full `credit_ledger` history, and COGS settings
+26. `20261202000005_one_time_free_starter_quota.sql` — replaces daily resetting free quota with a one-time 1M `free_starter_quota` welcome grant into `quota_wallet`
+27. `20261202000006_admin_ultra_pass_grant.sql` — adds Ultra pass grant support in `admin_set_pass`
+28. `20261202000007_sync_user_quota_alias.sql` — adds `sync_user_quota(uuid)` alias wrapping `sync_user_daily_credits(uuid)`
 
 ## 2. Configure Edge Function secrets
 
@@ -40,7 +48,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `LLM_BASE_URL` | `chat` | `https://openrouter.ai/api/v1` | OpenAI-compatible `/v1` base URL |
 | `LLM_DEFAULT_MODEL` | `chat` | `openai/gpt-4o-mini` | Upstream model used for `openmi-default` |
 | `OPENMI_MODELS_JSON` | `models` | built-in list | JSON array of models served by `models` |
-| `OPENMI_PAY_URL` | `chat`, `credits` | `https://www.openmi.space/pay` | Top-up link shown when credits run out |
+| `OPENMI_PAY_URL` | `chat`, `credits` | `https://www.openmi.space/pay` | Top-up / pass link shown when quota runs out |
 | `OPENMI_PROVIDER_URL` | `credits` | `https://www.openmi.space/provider` | Web console BYOK `/provider` URL opened from `/model` |
 | `BYOK_ENCRYPTION_KEY` | `providers`, `chat` | — | High-entropy secret used to AES-256-GCM encrypt user BYOK API keys at rest (required for BYOK) |
 | `OPENMI_CLI_VERIFY_URL` | `cli-auth` | `https://www.openmi.space/verify` | Custom web approval URL shown during `openmi login` |
@@ -55,7 +63,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
-Billing is configured in `app_settings`, not via env vars: `free_starter_quota` (one-time welcome grant into `quota_wallet`, default `1000000` units, no daily reset), `pass_15_quota` / `pass_30_quota` / `ultra_30_quota` (duration-based bundles: defaults `2.5M` / `5M` / `15M` units), `global_daily_token_limit` (service-wide daily circuit breaker, default `20M`), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (`250000` PAYG units per Coin / RM 1), plus `pass_15_coin_cost` / `pass_30_coin_cost` / `ultra_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
+Billing is configured in `app_settings`, not via env vars: `free_starter_quota` (one-time welcome grant into `quota_wallet`, default `1000000` units, no daily reset), `pass_15_quota` / `pass_30_quota` / `ultra_30_quota` (duration-based bundles: defaults `2.5M` / `5M` / `15M` units), `global_daily_token_limit` (service-wide daily circuit breaker, default `20M`), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (`250000` PAYG units per Reward / RM 1), plus `pass_15_coin_cost` / `pass_30_coin_cost` / `ultra_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase.
 

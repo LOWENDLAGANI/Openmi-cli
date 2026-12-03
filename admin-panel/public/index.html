@@ -93,7 +93,7 @@
         <strong class="metric-value mono" id="metric-margin-30d">—</strong>
       </div>
       <div class="metric">
-        <span class="metric-label">30-Day Weighted Units</span>
+        <span class="metric-label">30-Day Quota Units</span>
         <strong class="metric-value mono" id="metric-units-30d">—</strong>
       </div>
     </section>
@@ -309,25 +309,25 @@
         <div class="field">
           <label for="pass-15-quota">15-Day Pass Bundle (units)</label>
           <input id="pass-15-quota" type="number" min="0" step="100000" class="input mono" />
-          <span class="field-help">Default: <code>2500000</code> (2.5M) weighted units for 15-day Paid Pass.</span>
+          <span class="field-help">Default: <code>2500000</code> (2.5M) units for 15-day Paid Pass.</span>
         </div>
 
         <div class="field">
           <label for="pass-30-quota">30-Day Pass Bundle (units)</label>
           <input id="pass-30-quota" type="number" min="0" step="100000" class="input mono" />
-          <span class="field-help">Default: <code>5000000</code> (5M) weighted units for 30-day Paid Pass.</span>
+          <span class="field-help">Default: <code>5000000</code> (5M) units for 30-day Paid Pass.</span>
         </div>
 
         <div class="field">
           <label for="ultra-30-quota">30-Day Ultra Bundle (units)</label>
           <input id="ultra-30-quota" type="number" min="0" step="100000" class="input mono" />
-          <span class="field-help">Default: <code>15000000</code> (15M) weighted units for 30-day Ultra Pass.</span>
+          <span class="field-help">Default: <code>15000000</code> (15M) units for 30-day Ultra Pass.</span>
         </div>
 
         <div class="field">
-          <label for="coin-quota-units">Coin → PAYG Quota (units per Coin / RM 1)</label>
+          <label for="coin-quota-units">Reward → PAYG Quota (units per Reward / RM 1)</label>
           <input id="coin-quota-units" type="number" min="1" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>250000</code> never-expiring PAYG units per Coin (RM 1).</span>
+          <span class="field-help">Default: <code>250000</code> never-expiring PAYG units per Reward (RM 1).</span>
         </div>
 
         <div class="field">
@@ -434,8 +434,8 @@
 
         <div class="field field-span-2">
           <label for="global-daily-token-limit">Global Daily Token Circuit Breaker</label>
-          <input id="global-daily-token-limit" type="number" min="0" step="10000000" class="input mono" />
-          <span class="field-help">Default: <code>150000000</code> tokens/day across all users (0 = unlimited). Requires Upstash Redis secrets.</span>
+          <input id="global-daily-token-limit" type="number" min="0" step="1000000" class="input mono" />
+          <span class="field-help">Default: <code>20000000</code> (20M) units/day across all users (0 = unlimited). Requires Upstash Redis secrets.</span>
         </div>
 
         <div class="field field-span-2">
@@ -448,7 +448,7 @@
         </div>
 
         <div class="field">
-          <label for="referral-inviter-coins">Invite Commission — Inviter (Coins)</label>
+          <label for="referral-inviter-coins">Invite Commission — Inviter (Rewards)</label>
           <input id="referral-inviter-coins" type="number" min="0" step="1" class="input mono" value="3" />
           <label style="display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-weight:500;">
             <input id="referral-enabled" type="checkbox" checked />
@@ -457,21 +457,21 @@
         </div>
 
         <div class="field">
-          <label for="referral-invitee-coins">Invite Welcome Bonus — Friend (Coins)</label>
+          <label for="referral-invitee-coins">Invite Welcome Bonus — Friend (Rewards)</label>
           <input id="referral-invitee-coins" type="number" min="0" step="1" class="input mono" value="3" />
           <span class="hint">Granted automatically on the invited user's first Paid pass.</span>
         </div>
 
         <div class="field">
-          <label for="pass-15-coin-cost">15-Day Pass Cost (Wallet Coins)</label>
+          <label for="pass-15-coin-cost">15-Day Pass Cost (Rewards)</label>
           <input id="pass-15-coin-cost" type="number" min="1" step="1" class="input mono" value="15" />
-          <span class="hint">Wallet coins required to convert into a 15-day paid pass.</span>
+          <span class="hint">Rewards required to convert into a 15-day paid pass.</span>
         </div>
 
         <div class="field">
-          <label for="pass-30-coin-cost">30-Day Pass Cost (Wallet Coins)</label>
+          <label for="pass-30-coin-cost">30-Day Pass Cost (Rewards)</label>
           <input id="pass-30-coin-cost" type="number" min="1" step="1" class="input mono" value="29" />
-          <span class="hint">Wallet coins required to convert into a 30-day paid pass.</span>
+          <span class="hint">Rewards required to convert into a 30-day paid pass.</span>
         </div>
       </div>
 
@@ -514,8 +514,8 @@
     <section class="panel" aria-labelledby="users-heading">
       <div class="panel-head">
         <div>
-          <h2 id="users-heading">Users, Passes &amp; Credits</h2>
-          <p class="panel-desc">Manage quota wallet, non-expiring Wallet Coins, and Paid/Ultra pass windows (<code>paid_until</code>).</p>
+          <h2 id="users-heading">Users, Passes &amp; Quota</h2>
+          <p class="panel-desc">Manage quota wallet, non-expiring Rewards, and Paid/Ultra pass windows (<code>paid_until</code>).</p>
         </div>
         <div class="panel-head-actions">
           <input id="user-search" type="search" class="input input-search" placeholder="Filter by email or ID…" />
@@ -532,7 +532,7 @@
             <option value="paid">paid (30d pass)</option>
             <option value="ultra">ultra (30d pass)</option>
           </select>
-          <input id="new-user-credits" type="number" min="0" step="1" class="input mono" placeholder="Legacy balance" value="6" />
+          <input id="new-user-credits" type="number" min="0" step="1" class="input mono" placeholder="Legacy balance" value="0" />
           <button type="button" class="btn btn-primary" id="create-user-submit">Create</button>
         </div>
       </div>
@@ -543,7 +543,7 @@
             <tr>
               <th>User</th>
               <th>Pass Window</th>
-              <th>Balance / Coins</th>
+              <th>Quota / Rewards</th>
               <th>Active Model</th>
               <th class="col-actions">Actions</th>
             </tr>
@@ -558,8 +558,8 @@
     <section class="panel" aria-labelledby="codes-heading">
       <div class="panel-head">
         <div>
-          <h2 id="codes-heading">Coin Giveaway Codes</h2>
-          <p class="panel-desc">Create promo &amp; giveaway codes for Wallet Coins (and optional bonus Paid Pass days). Users redeem them on their Dashboard.</p>
+          <h2 id="codes-heading">Rewards Giveaway Codes</h2>
+          <p class="panel-desc">Create promo &amp; giveaway codes for Rewards (and optional bonus Paid Pass days). Users redeem them on their Dashboard.</p>
         </div>
         <div class="panel-head-actions">
           <button type="button" class="btn btn-secondary" id="refresh-codes-btn">Refresh Codes</button>
@@ -572,7 +572,7 @@
           <input id="code-input" type="text" class="input mono" maxlength="48" placeholder="OPENMI-XXXX-XXXX" />
         </div>
         <div class="field">
-          <label for="code-coins">Coins Reward</label>
+          <label for="code-coins">Rewards Amount</label>
           <input id="code-coins" type="number" min="0" step="1" class="input mono" value="10" required />
         </div>
         <div class="field">
@@ -591,8 +591,8 @@
           <label for="code-tier">Eligible Tier</label>
           <select id="code-tier" class="input">
             <option value="all">Everyone</option>
-            <option value="free">Free tier only</option>
-            <option value="paid">Paid tier only</option>
+            <option value="free">Starter / PAYG only</option>
+            <option value="paid">Active Pass only</option>
           </select>
         </div>
         <div class="field">

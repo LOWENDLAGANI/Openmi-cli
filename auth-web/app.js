@@ -188,7 +188,7 @@ $("email-form").addEventListener("submit", async (e) => {
       } else {
         resetTurnstile("turnstile-signup");
         showStatus(
-          "Account created! Check your email to confirm your address before activating your free quota.",
+          "Account created! Check your email to confirm your address before activating your 1M starter quota.",
           "ok",
         );
       }

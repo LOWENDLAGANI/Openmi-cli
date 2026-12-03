@@ -112,14 +112,8 @@ pub async fn execute(
             } else {
                 println!("Plan:          {tier}");
             }
-            let total = status
-                .pass_quota_total
-                .max(status.effective_daily_quota_limit());
-            let remaining = if status.pass_quota_total > 0 {
-                status.pass_quota_remaining.max(0)
-            } else {
-                (total - status.daily_quota_used).max(0)
-            };
+            let total = status.effective_pass_quota_total();
+            let remaining = status.effective_pass_quota_remaining();
             println!(
                 "Pass Bundle:   {} / {} units remaining",
                 openmi_core::format_token_count(remaining),

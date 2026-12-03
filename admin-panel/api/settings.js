@@ -119,15 +119,7 @@ function formatSettings(row, supabaseUrl) {
     llm_api_key_masked: maskApiKey(apiKey),
     llm_default_model: row?.llm_default_model || "openai/gpt-4o-mini",
     credit_cost: typeof row?.credit_cost === "number" ? row.credit_cost : 3,
-    starter_credits: typeof row?.starter_credits === "number" ? row.starter_credits : 6,
-    free_daily_credits: typeof row?.free_daily_credits === "number" ? row.free_daily_credits : 6,
-    paid_daily_credits: typeof row?.paid_daily_credits === "number" ? row.paid_daily_credits : 15,
-    free_daily_token_limit: typeof row?.free_daily_token_limit === "number" ? row.free_daily_token_limit : 150000,
-    paid_daily_token_limit: typeof row?.paid_daily_token_limit === "number" ? row.paid_daily_token_limit : 5000000,
-    free_daily_quota: typeof row?.free_daily_quota === "number" ? row.free_daily_quota : 0,
     free_starter_quota: typeof row?.free_starter_quota === "number" ? row.free_starter_quota : 1000000,
-    paid_daily_quota: typeof row?.paid_daily_quota === "number" ? row.paid_daily_quota : 5000000,
-    ultra_daily_quota: typeof row?.ultra_daily_quota === "number" ? row.ultra_daily_quota : 15000000,
     pass_15_quota: typeof row?.pass_15_quota === "number" ? row.pass_15_quota : 2500000,
     pass_30_quota: typeof row?.pass_30_quota === "number" ? row.pass_30_quota : 5000000,
     ultra_30_quota: typeof row?.ultra_30_quota === "number" ? row.ultra_30_quota : 15000000,
@@ -275,40 +267,8 @@ export default async function handler(req, res) {
         }
         patch.credit_cost = Math.floor(cost);
       }
-      if (body.free_daily_credits !== undefined) {
-        const v = Number(body.free_daily_credits);
-        if (!Number.isFinite(v) || v < 0) {
-          return sendJson(res, 400, { error: "free_daily_credits must be >= 0" });
-        }
-        patch.free_daily_credits = Math.floor(v);
-        patch.starter_credits = Math.floor(v);
-      }
-      if (body.paid_daily_credits !== undefined) {
-        const v = Number(body.paid_daily_credits);
-        if (!Number.isFinite(v) || v < 0) {
-          return sendJson(res, 400, { error: "paid_daily_credits must be >= 0" });
-        }
-        patch.paid_daily_credits = Math.floor(v);
-      }
-      if (body.free_daily_token_limit !== undefined) {
-        const v = Number(body.free_daily_token_limit);
-        if (!Number.isFinite(v) || v < 0) {
-          return sendJson(res, 400, { error: "free_daily_token_limit must be >= 0" });
-        }
-        patch.free_daily_token_limit = Math.floor(v);
-      }
-      if (body.paid_daily_token_limit !== undefined) {
-        const v = Number(body.paid_daily_token_limit);
-        if (!Number.isFinite(v) || v < 0) {
-          return sendJson(res, 400, { error: "paid_daily_token_limit must be >= 0" });
-        }
-        patch.paid_daily_token_limit = Math.floor(v);
-      }
       for (const key of [
-        "free_daily_quota",
         "free_starter_quota",
-        "paid_daily_quota",
-        "ultra_daily_quota",
         "pass_15_quota",
         "pass_30_quota",
         "ultra_30_quota",

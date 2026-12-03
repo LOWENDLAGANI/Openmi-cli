@@ -9,12 +9,12 @@
 //     data: {"type":"done","finish_reason":"stop"|"tool_calls"|...}
 //     data: {"type":"error","code":"...","message":"..."}
 //
-// Billing model (unified weighted-unit quota + seamless PAYG):
+// Billing model (unified unit quota: duration pass bundles + one-time starter + seamless PAYG):
 //   - Every turn costs ceil((input + output) * model token_multiplier) units.
-//   - Quota tiers: Free 150k daily units (resets 00:00 UTC), Paid pass 5M units,
-//     Ultra pass 15M units.
-//   - `quota_wallet` holds non-expiring PAYG units (1 Coin / RM 1 = 250k units) and is
-//     charged seamlessly after the active pass or free daily quota is exhausted.
+//   - Quota tiers: one-time 1M free starter grant (into quota_wallet, free models only),
+//     15-day Paid pass 2.5M units, 30-day Paid pass 5M units, 30-day Ultra pass 15M units.
+//   - `quota_wallet` holds non-expiring PAYG units (1 Reward / RM 1 = 250k units) and is
+//     charged seamlessly after the active pass bundle is exhausted.
 //   - Charging happens once, on completion, in `finally` / stream `cancel()` / `req.signal`
 //     abort, so Ctrl+C mid-generation still bills the partial output.
 //   - BYOK turns are never metered.
@@ -902,7 +902,7 @@ Deno.serve(async (req: Request) => {
     chargeModelId = upstreamModel || passModelId;
     chargePaidOnly = paidOnly;
 
-    // 4. Gate the turn on the unified quota meter (duration pass bundle / free daily / PAYG wallet).
+    // 4. Gate the turn on the unified quota meter (duration pass bundle / starter / PAYG wallet).
     //    Nothing is charged up front: usage is settled once the turn finishes or is cancelled.
     const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
       p_user_id: userId,
@@ -951,20 +951,21 @@ Deno.serve(async (req: Request) => {
       }
 
       if (status === "quota_exhausted") {
-        const used = Number(res.daily_quota_used ?? 0);
-        const limit = Number(res.daily_quota_limit ?? 0);
+        const passTotal = Number(res.pass_quota_total ?? res.daily_quota_limit ?? 0);
+        const passRemaining = Number(res.pass_quota_remaining ?? 0);
+        const used = passTotal > 0 ? Math.max(0, passTotal - passRemaining) : Number(res.daily_quota_used ?? 0);
         const isPaid = Boolean(res.is_paid);
         const msg = isPaid
-          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} units used, 0 PAYG units left). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
+          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${passTotal.toLocaleString("en-US")} units used, 0 PAYG units left). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
           : `Quota balance exhausted (0 units remaining). Top up RM 5 for 1.25M never-expiring units or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
         return jsonResponse(
           {
-            error: "daily_quota_exceeded",
+            error: "quota_exhausted",
             message: msg,
             daily_quota_used: used,
-            daily_quota_limit: limit,
-            pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
-            pass_quota_total: Number(res.pass_quota_total ?? 0),
+            daily_quota_limit: passTotal,
+            pass_quota_remaining: passRemaining,
+            pass_quota_total: passTotal,
             quota_wallet: Number(res.quota_wallet ?? 0),
             debt_units: Number(res.debt_units ?? 0),
             next_reset_at: res.next_reset_at ?? null,

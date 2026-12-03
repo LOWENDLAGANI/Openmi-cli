@@ -23,7 +23,6 @@ interface PlanDef {
   days: number;
   bundle_units: number;
   upfront_credit: number;
-  daily_credits: number;
 }
 
 const PLANS: PlanDef[] = [
@@ -34,7 +33,6 @@ const PLANS: PlanDef[] = [
     days: 15,
     bundle_units: 2_500_000,
     upfront_credit: 0,
-    daily_credits: 15,
   },
   {
     id: "pass-30",
@@ -43,7 +41,6 @@ const PLANS: PlanDef[] = [
     days: 30,
     bundle_units: 5_000_000,
     upfront_credit: 0,
-    daily_credits: 15,
   },
   {
     id: "ultra-30",
@@ -52,7 +49,6 @@ const PLANS: PlanDef[] = [
     days: 30,
     bundle_units: 15_000_000,
     upfront_credit: 0,
-    daily_credits: 150,
   },
 ];
 
@@ -221,8 +217,7 @@ Deno.serve(async (req: Request) => {
   // Load live billing settings
   let paymentLink = safeHttpUrl(Deno.env.get("PAYMENT_LINK"), DEFAULT_PAYMENT_LINK);
   let topupPaused = /^(on|true|1|paused|yes)$/i.test((Deno.env.get("TOPUP_PAUSED") ?? "").trim());
-  let paidDailyCredits = 15;
-  let freeDailyCredits = 6;
+  let freeStarterQuota = 1_000_000;
   let pass15CoinCost = 15;
   let pass30CoinCost = 29;
   let ultra30CoinCost = 89;
@@ -234,14 +229,13 @@ Deno.serve(async (req: Request) => {
   try {
     const { data: cfg } = await admin
       .from("app_settings")
-      .select("payment_link, topup_paused, paid_daily_credits, free_daily_credits, pass_15_coin_cost, pass_30_coin_cost, ultra_30_coin_cost, coin_quota_units, pass_15_quota, pass_30_quota, ultra_30_quota")
+      .select("payment_link, topup_paused, free_starter_quota, pass_15_coin_cost, pass_30_coin_cost, ultra_30_coin_cost, coin_quota_units, pass_15_quota, pass_30_quota, ultra_30_quota")
       .eq("id", 1)
       .maybeSingle();
     if (cfg) {
       paymentLink = safeHttpUrl(cfg.payment_link, paymentLink);
       if (typeof cfg.topup_paused === "boolean") topupPaused = cfg.topup_paused;
-      if (typeof cfg.paid_daily_credits === "number") paidDailyCredits = cfg.paid_daily_credits;
-      if (typeof cfg.free_daily_credits === "number") freeDailyCredits = cfg.free_daily_credits;
+      if (typeof cfg.free_starter_quota === "number" && cfg.free_starter_quota >= 0) freeStarterQuota = Math.floor(cfg.free_starter_quota);
       if (typeof cfg.pass_15_coin_cost === "number" && cfg.pass_15_coin_cost > 0) pass15CoinCost = Math.floor(cfg.pass_15_coin_cost);
       if (typeof cfg.pass_30_coin_cost === "number" && cfg.pass_30_coin_cost > 0) pass30CoinCost = Math.floor(cfg.pass_30_coin_cost);
       if (typeof cfg.ultra_30_coin_cost === "number" && cfg.ultra_30_coin_cost > 0) ultra30CoinCost = Math.floor(cfg.ultra_30_coin_cost);
@@ -257,7 +251,6 @@ Deno.serve(async (req: Request) => {
   const plans = PLANS.map((p) => ({
     ...p,
     bundle_units: p.id === "pass-15" ? pass15Quota : p.id === "ultra-30" ? ultra30Quota : pass30Quota,
-    daily_credits: p.id === "ultra-30" ? paidDailyCredits * 10 : paidDailyCredits,
     coin_cost: p.id === "pass-15" ? pass15CoinCost : p.id === "ultra-30" ? ultra30CoinCost : pass30CoinCost,
   }));
 
@@ -301,8 +294,7 @@ Deno.serve(async (req: Request) => {
       user: { id: userId, email: user.email ?? "" },
       plans,
       coin_quota_units: coinQuotaUnits,
-      free_daily_credits: freeDailyCredits,
-      paid_daily_credits: paidDailyCredits,
+      free_starter_quota: freeStarterQuota,
       payment_link: paymentLink,
       topup_paused: topupPaused,
       credits: credits ?? null,

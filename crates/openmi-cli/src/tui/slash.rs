@@ -42,9 +42,9 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ("/mode", "Change permission mode (or Shift+Tab)"),
     (
         "/quota",
-        "Check quota balance, active pass bundle, and Wallet Coins",
+        "Check quota balance, active pass bundle, PAYG wallet, and Rewards",
     ),
-    ("/balance", "Check your Wallet Coins & overage tank"),
+    ("/balance", "Check your PAYG quota wallet & Rewards"),
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
     ("/mcp", "Check MCP server status"),
     ("/help", "Show tips & commands"),

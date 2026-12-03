@@ -70,7 +70,7 @@ export function buildCoinReceivedEmail(params: {
 }): { subject: string; text: string; html: string } {
   const coins = Math.max(0, Math.floor(Number(params.coins) || 0));
   const coinWord = pluralCoins(coins);
-  const source = String(params.source || "Wallet Credit").trim();
+  const source = String(params.source || "Rewards").trim();
   const reference = String(params.reference || "").trim();
   const note = String(params.note || "").trim();
   const planLabel = String(params.planLabel || "").trim();

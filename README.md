@@ -107,7 +107,7 @@ The default comes from `settings.json` (managed by `/settings`): `auto_approve: 
 
 ## Interactive TUI Features
 
-- **Layout**: a header line (`✦ Openmi · <model> · <folder>`, a mode/PLAN badge when active, and credits / active pass on the right), the chat transcript with inline tool activity lines, a multiline prompt box, and a footer with key hints. There is no separate tool pane.
+- **Layout**: a header line (`✦ Openmi · <model> · <folder>`, a mode/PLAN badge when active, and quota / active pass on the right), the chat transcript with inline tool activity lines, a multiline prompt box, and a footer with key hints. There is no separate tool pane.
 - **Input**: `Enter` sends, `Shift+Enter` / `Alt+Enter` inserts a newline, `↑`/`↓` browse prompt history, `Tab` completes `/` commands or `@path` mentions.
 - **Scrolling**: `PageUp`/`PageDown` (5 lines) or `Ctrl`/`Alt` + `↑`/`↓` (3 lines). Mouse capture is disabled so the Termux soft keyboard works.
 - **Mode cycling**: `Shift+Tab` cycles `ask → trusted → read-only → ask` (`full-access` only via `/mode full-access`).
@@ -125,7 +125,7 @@ The default comes from `settings.json` (managed by `/settings`): `auto_approve: 
   - `/mode [read-only|ask|trusted|full-access]` — show or change permission mode
   - `/diff` — colored unified diff of the latest checkpointed run
   - `/undo [file|run_id]` — restore exact pre-write bytes (including UTF-8 BOM and CRLF)
-  - `/credits` — refresh plan, pass bundle, PAYG wallet, and Wallet Coins status
+  - `/credits` — refresh plan, pass bundle, PAYG wallet, and Rewards status
   - `/upgrade` — open the `/pay` page in your browser
   - `/mcp [status|restart [server]]` — inspect or restart configured stdio MCP servers
   - `/help [steps|commands|modes|keys|mcp|cli]` — full guide or one topic
@@ -176,7 +176,7 @@ Configure stdio MCP servers globally (see Files above) or per-project in `.openm
 | `1` | General error |
 | `2` | CLI usage / invalid arguments |
 | `3` | Authentication missing, expired, or revoked |
-| `4` | Out of credits (`HTTP 402`) |
+| `4` | Quota exhausted (`HTTP 402` / `429`) |
 | `5` | Agent loop-cap exceeded |
 | `130` | Cancelled (`Ctrl-C` / `SIGINT`) |
 

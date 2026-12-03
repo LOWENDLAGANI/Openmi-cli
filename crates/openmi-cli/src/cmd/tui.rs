@@ -933,16 +933,10 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         tier.to_string()
     };
     let mut out = if status.is_paid {
-        let total = status
-            .pass_quota_total
-            .max(status.effective_daily_quota_limit());
-        let remaining = if status.pass_quota_total > 0 {
-            status.pass_quota_remaining.max(0)
-        } else {
-            (total - status.daily_quota_used).max(0)
-        };
+        let total = status.effective_pass_quota_total();
+        let remaining = status.effective_pass_quota_remaining();
         format!(
-            "Plan: {plan_line} | Pass bundle: {}/{} units | PAYG wallet: {} | Max turns: {} | Coins: {}",
+            "Plan: {plan_line} | Pass bundle: {}/{} units | PAYG wallet: {} | Max turns: {} | Rewards: {}",
             openmi_core::format_token_count(remaining),
             openmi_core::format_token_count(total),
             openmi_core::format_token_count(status.quota_wallet),
@@ -951,7 +945,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         )
     } else {
         format!(
-            "Plan: {plan_line} | Quota wallet: {} units | Max turns: {} | Coins: {}",
+            "Plan: {plan_line} | Quota wallet: {} units | Max turns: {} | Rewards: {}",
             openmi_core::format_token_count(status.quota_wallet),
             status.effective_max_steps(),
             status.wallet_credit

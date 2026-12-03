@@ -3,8 +3,8 @@
 //   GET /functions/v1/credits -> CreditStatus
 //
 // Requires `Authorization: Bearer <supabase_access_token>`.
-// Settles 00:00 UTC daily allowance via `sync_user_daily_credits` and returns
-// daily balance, wallet credit, paid_until window, active hourly pass, and checkout link.
+// Syncs one-time free starter grant and active pass bundle via `sync_user_daily_credits`
+// and returns pass bundle quota, PAYG quota wallet, rewards balance, and checkout links.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit } from "../_shared/upstash.ts";
@@ -217,6 +217,14 @@ Deno.serve(async (req: Request) => {
     const isUltra = Boolean(s.is_ultra);
     const isPaid = Boolean(s.is_paid);
     const paymentLink = safeHttpUrl(s.payment_link, DEFAULT_PAYMENT_LINK);
+    const passQuotaRemaining = Number(s.pass_quota_remaining ?? 0);
+    const passQuotaTotal = Number(s.pass_quota_total ?? 0);
+    const bundleUsed =
+      passQuotaTotal > 0
+        ? Math.max(0, passQuotaTotal - passQuotaRemaining)
+        : Number(s.daily_quota_used ?? 0);
+    const bundleLimit =
+      passQuotaTotal > 0 ? passQuotaTotal : Number(s.daily_quota_limit ?? 0);
     return jsonResponse({
       plan: String(s.plan ?? "free"),
       is_ultra: isUltra,
@@ -226,17 +234,15 @@ Deno.serve(async (req: Request) => {
       paid_until: s.paid_until ?? null,
       balance: Number(s.balance ?? 0),
       wallet_credit: Number(s.wallet_credit ?? 0),
-      daily_limit: Number(s.daily_limit ?? (isUltra ? 150 : isPaid ? 15 : 6)),
+      // Legacy aliases retained for older CLI releases (<= 0.3.13)
       daily_tokens_used: Number(s.daily_tokens_used ?? 0),
-      daily_token_limit: Number(s.daily_token_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 0)),
-      daily_quota_used: Number(s.daily_quota_used ?? 0),
-      daily_quota_limit: Number(s.daily_quota_limit ?? (isUltra ? 15_000_000 : isPaid ? 5_000_000 : 0)),
-      free_daily_quota_used: 0,
-      free_daily_quota_limit: 0,
+      daily_token_limit: bundleLimit,
+      daily_quota_used: bundleUsed,
+      daily_quota_limit: bundleLimit,
       free_starter_quota: Number(s.free_starter_quota ?? freeStarterQuota),
       starter_quota_granted: Boolean(s.starter_quota_granted ?? true),
-      pass_quota_remaining: Number(s.pass_quota_remaining ?? 0),
-      pass_quota_total: Number(s.pass_quota_total ?? 0),
+      pass_quota_remaining: passQuotaRemaining,
+      pass_quota_total: passQuotaTotal,
       quota_wallet: Number(s.quota_wallet ?? 0),
       debt_units: Number(s.debt_units ?? 0),
       payg_mode: Boolean(s.payg_mode),
@@ -276,20 +282,17 @@ Deno.serve(async (req: Request) => {
       balance: Number(existing.balance),
       plan: String(existing.plan),
       wallet_credit: 0,
-      daily_limit: isUltra ? 150 : isPaid ? 15 : 6,
       daily_tokens_used: 0,
-      daily_token_limit: isUltra ? 15_000_000 : isPaid ? 5_000_000 : 0,
+      daily_token_limit: 0,
       daily_quota_used: 0,
-      daily_quota_limit: isUltra ? 15_000_000 : isPaid ? 5_000_000 : 0,
-      free_daily_quota_used: 0,
-      free_daily_quota_limit: 0,
-      free_starter_quota: 1_000_000,
+      daily_quota_limit: 0,
+      free_starter_quota: freeStarterQuota,
       pass_quota_remaining: 0,
       pass_quota_total: 0,
       quota_wallet: 0,
       debt_units: 0,
       payg_mode: true,
-      coin_quota_units: 250_000,
+      coin_quota_units: coinQuotaUnits,
       max_steps: isUltra ? 700 : isPaid ? 70 : 40,
       is_ultra: isUltra,
       is_paid: isPaid,
@@ -300,22 +303,19 @@ Deno.serve(async (req: Request) => {
   }
 
   return jsonResponse({
-    balance: 6,
+    balance: 0,
     wallet_credit: 0,
-    daily_limit: 6,
     daily_tokens_used: 0,
     daily_token_limit: 0,
     daily_quota_used: 0,
     daily_quota_limit: 0,
-    free_daily_quota_used: 0,
-    free_daily_quota_limit: 0,
-    free_starter_quota: 1_000_000,
+    free_starter_quota: freeStarterQuota,
     pass_quota_remaining: 0,
     pass_quota_total: 0,
-    quota_wallet: 1_000_000,
+    quota_wallet: freeStarterQuota,
     debt_units: 0,
     payg_mode: true,
-    coin_quota_units: 250_000,
+    coin_quota_units: coinQuotaUnits,
     max_steps: 40,
     plan: "free",
     is_ultra: false,

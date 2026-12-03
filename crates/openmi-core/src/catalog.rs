@@ -78,32 +78,38 @@ pub struct CreditStatus {
     pub plan: String,
     #[serde(default)]
     pub wallet_credit: i64,
+    /// Legacy field retained for wire compatibility with older servers.
     #[serde(default)]
     pub daily_limit: Option<i64>,
     #[serde(default)]
     pub daily_tokens_used: i64,
     #[serde(default)]
     pub daily_token_limit: Option<i64>,
-    /// Tokens consumed today: ceil((input + output) * model multiplier).
+    /// Legacy bundle units consumed alias: ceil((input + output) * model multiplier).
     #[serde(default)]
     pub daily_quota_used: i64,
     #[serde(default)]
     pub daily_quota_limit: Option<i64>,
-    /// Non-expiring PAYG units, charged automatically after pass/daily quota is exhausted.
+    /// One-time free starter quota granted into `quota_wallet` on signup (default 1,000,000).
+    #[serde(default)]
+    pub free_starter_quota: Option<i64>,
+    #[serde(default)]
+    pub starter_quota_granted: bool,
+    /// Non-expiring PAYG/starter units, charged automatically after pass bundle is exhausted.
     #[serde(default)]
     pub quota_wallet: i64,
-    /// Remaining weighted units in the active duration-based pass bundle.
+    /// Remaining units in the active duration-based pass bundle.
     #[serde(default)]
     pub pass_quota_remaining: i64,
-    /// Total weighted units granted for the active pass window.
+    /// Total units granted for the active pass window.
     #[serde(default)]
     pub pass_quota_total: i64,
-    /// Post-stream overshoot debt in weighted units, auto-deducted on next top-up or pass.
+    /// Post-stream overshoot debt in units, auto-deducted on next top-up or pass.
     #[serde(default)]
     pub debt_units: i64,
     #[serde(default)]
     pub payg_mode: bool,
-    /// Units granted per Coin/RM 1 (centralized default: 250,000).
+    /// Units granted per Reward/Coin / RM 1 (centralized default: 250,000).
     #[serde(default)]
     pub coin_quota_units: Option<i64>,
     #[serde(default)]
@@ -175,7 +181,41 @@ impl CreditStatus {
             })
     }
 
-    /// Effective bundle token cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
+    /// Effective one-time free starter quota (default: 1,000,000 units).
+    pub fn effective_free_starter_quota(&self) -> i64 {
+        self.free_starter_quota
+            .filter(|&v| v >= 0)
+            .unwrap_or(1_000_000)
+    }
+
+    /// Effective total units in the active pass bundle (0 when no active pass).
+    pub fn effective_pass_quota_total(&self) -> i64 {
+        if self.pass_quota_total > 0 {
+            self.pass_quota_total
+        } else if self.is_paid {
+            self.effective_daily_quota_limit()
+        } else {
+            0
+        }
+    }
+
+    /// Effective remaining units in the active pass bundle (0 when no active pass).
+    pub fn effective_pass_quota_remaining(&self) -> i64 {
+        if self.pass_quota_total > 0 {
+            self.pass_quota_remaining.max(0)
+        } else if self.is_paid {
+            let total = self.effective_daily_quota_limit();
+            if total <= 0 {
+                0
+            } else {
+                (total - self.daily_quota_used).max(0)
+            }
+        } else {
+            0
+        }
+    }
+
+    /// Legacy alias: effective bundle token cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
     pub fn effective_daily_token_limit(&self) -> i64 {
         self.daily_token_limit.unwrap_or(if self.is_ultra() {
             15_000_000
@@ -186,7 +226,7 @@ impl CreditStatus {
         })
     }
 
-    /// Effective bundle quota cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
+    /// Legacy alias: effective bundle quota cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
     pub fn effective_daily_quota_limit(&self) -> i64 {
         self.daily_quota_limit.unwrap_or(if self.is_ultra() {
             15_000_000
@@ -199,17 +239,7 @@ impl CreditStatus {
 
     /// Billable units still available (active pass bundle + unified starter/PAYG wallet).
     pub fn quota_remaining(&self) -> i64 {
-        let pool = if self.is_paid && self.pass_quota_total > 0 {
-            self.pass_quota_remaining.max(0)
-        } else {
-            let limit = self.effective_daily_quota_limit();
-            if limit <= 0 {
-                0
-            } else {
-                (limit - self.daily_quota_used).max(0)
-            }
-        };
-        pool + self.quota_wallet.max(0)
+        self.effective_pass_quota_remaining() + self.quota_wallet.max(0)
     }
 
     /// Units granted per Coin / RM 1 (default 250,000).
@@ -594,6 +624,26 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ultra_credit.effective_daily_quota_limit(), 15_000_000);
+        assert_eq!(ultra_credit.effective_pass_quota_total(), 15_000_000);
+
+        let bundle_credit: CreditStatus = serde_json::from_str(
+            r#"{"balance":0,"plan":"paid","is_paid":true,"has_paid":true,"pass_quota_total":2500000,"pass_quota_remaining":1800000,"quota_wallet":500000,"free_starter_quota":1000000,"starter_quota_granted":true}"#,
+        )
+        .unwrap();
+        assert_eq!(bundle_credit.effective_pass_quota_total(), 2_500_000);
+        assert_eq!(bundle_credit.effective_pass_quota_remaining(), 1_800_000);
+        assert_eq!(bundle_credit.quota_remaining(), 2_300_000);
+        assert_eq!(bundle_credit.effective_free_starter_quota(), 1_000_000);
+        assert!(bundle_credit.can_use_paid_models());
+
+        let payg_credit: CreditStatus = serde_json::from_str(
+            r#"{"balance":0,"plan":"free","is_paid":false,"has_paid":true,"quota_wallet":1250000,"payg_mode":true}"#,
+        )
+        .unwrap();
+        assert_eq!(payg_credit.plan_label(), "PAYG");
+        assert!(payg_credit.can_use_paid_models());
+        assert_eq!(payg_credit.effective_pass_quota_total(), 0);
+        assert_eq!(payg_credit.quota_remaining(), 1_250_000);
 
         assert_eq!(format_token_count(500), "500");
         assert_eq!(format_token_count(12_500), "12.5k");

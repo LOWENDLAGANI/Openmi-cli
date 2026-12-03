@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
         : data.plan_id === "pass-30"
           ? "30-day Paid Pass"
           : data.plan_id === "wallet-topup"
-            ? "Wallet Coins Top-up"
+            ? "PAYG Quota Top-Up"
             : "15-day Paid Pass";
 
     let creditGranted = 0;
@@ -227,17 +227,17 @@ Deno.serve(async (req: Request) => {
         userId,
         toEmail: accountEmail || supporterEmail || null,
         coins: creditGranted,
-        source: isWalletTopup ? "SociaBuzz Wallet Top-up" : "SociaBuzz Payment Bonus",
+        source: isWalletTopup ? "SociaBuzz PAYG Top-Up" : "SociaBuzz Pass Activation",
         reference: externalId,
         note: isWalletTopup
-          ? `Your SociaBuzz payment (${currency} ${amount ?? ""}) was automatically verified and credited as Wallet Coins.`.trim()
-          : `Your SociaBuzz payment (${currency} ${amount ?? ""}) activated your ${planLabel} with bonus Wallet Coins.`.trim(),
+          ? `Your SociaBuzz payment (${currency} ${amount ?? ""}) was automatically verified and credited to your PAYG quota wallet.`.trim()
+          : `Your SociaBuzz payment (${currency} ${amount ?? ""}) activated your ${planLabel} with bonus Rewards.`.trim(),
         newBalance: walletBalance,
         paidUntil: !isWalletTopup && data.paid_until ? String(data.paid_until) : null,
         planLabel: !isWalletTopup ? planLabel : null,
         subjectOverride: isWalletTopup
-          ? null
-          : `Your Openmi ${planLabel} is active (+${creditGranted} Wallet Coins)!`,
+          ? "Your Openmi PAYG top-up is credited!"
+          : `Your Openmi ${planLabel} is active (+${creditGranted} Rewards)!`,
       });
     } else {
       const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();

@@ -115,7 +115,7 @@ export function buildCoinReceivedEmail({
 }) {
   const amt = Math.max(0, Math.floor(Number(coins) || 0));
   const coinWord = pluralCoins(amt);
-  const src = String(source || "Wallet Credit").trim();
+  const src = String(source || "Rewards").trim();
   const ref = String(reference || "").trim();
   const detailNote = String(note || "").trim();
   const plan = String(planLabel || "").trim();

@@ -1153,7 +1153,7 @@ $("create-user-submit").addEventListener("click", async () => {
         email: $("new-user-email").value.trim(),
         password: $("new-user-password").value,
         plan: $("new-user-plan").value,
-        balance: Number($("new-user-credits").value) || 6,
+        balance: Number($("new-user-credits").value) || 0,
       }),
     });
     $("new-user-email").value = "";

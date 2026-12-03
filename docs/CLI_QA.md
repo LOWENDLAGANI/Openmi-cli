@@ -4,7 +4,7 @@
 1. Resize terminal to `80x24`.
 2. Run `openmi` (or `openmi tui`).
 3. Verify:
-   - Header (`✦ Openmi · <model> · <folder>`, credits on the right), chat area, prompt box and footer hints (`/ commands · Shift+Tab mode · /folder project · Esc ×2 quit`) render without clipping.
+   - Header (`✦ Openmi · <model> · <folder>`, quota / pass on the right), chat area, prompt box and footer hints (`/ commands · Shift+Tab mode · /folder project · Esc ×2 quit`) render without clipping.
    - In the default `trusted` mode no mode badge is shown; after `Shift+Tab` the header shows `Ask` / `Read-only`.
    - Shrink the terminal (below `60` columns the folder is hidden; below `10x6` "Terminal too small" is shown) and grow it back; verify clean redraw without panic.
 

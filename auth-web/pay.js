@@ -24,7 +24,6 @@ const DEFAULT_PLANS = [
     days: 30,
     bundle_units: 5_000_000,
     upfront_credit: 0,
-    daily_credits: 15,
   },
   {
     id: "pass-15",
@@ -33,7 +32,6 @@ const DEFAULT_PLANS = [
     days: 15,
     bundle_units: 2_500_000,
     upfront_credit: 0,
-    daily_credits: 15,
   },
   {
     id: "ultra-30",
@@ -42,7 +40,6 @@ const DEFAULT_PLANS = [
     days: 30,
     bundle_units: 15_000_000,
     upfront_credit: 0,
-    daily_credits: 150,
   },
 ];
 
@@ -536,24 +533,26 @@ async function loadPayments() {
     }
 
     const c = data.credits || {};
+    const isUltra = Boolean(c.is_ultra);
     const isPaid = Boolean(c.is_paid);
-    const tierEl = $("stat-tier");
-    tierEl.textContent = isPaid ? "PAID" : "FREE";
-    tierEl.className = `tier-badge ${isPaid ? "is-paid" : "is-free"}`;
-
-    const paidPill = $("stat-paid-until");
     const quotaWallet = Number(c.quota_wallet ?? 0);
     const hasPaid = Boolean(c.has_paid);
     const starterQuota = Number(c.free_starter_quota ?? 1_000_000);
-    if (isPaid && c.paid_until) {
-      const dLeft = daysUntil(c.paid_until);
-      paidPill.textContent = `Until ${fmtDate(c.paid_until)}${dLeft > 0 ? ` (${dLeft}d)` : ""}`;
+    const tierEl = $("stat-tier");
+    tierEl.textContent = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "PAYG" : "FREE";
+    tierEl.className = `tier-badge ${isPaid || (hasPaid && quotaWallet > 0) ? "is-paid" : "is-free"}`;
+
+    const paidPill = $("stat-paid-until");
+    const activeUntil = isUltra && c.ultra_until ? c.ultra_until : c.paid_until;
+    if (isPaid && activeUntil) {
+      const dLeft = daysUntil(activeUntil);
+      paidPill.textContent = `Until ${fmtDate(activeUntil)}${dLeft > 0 ? ` (${dLeft}d)` : ""}`;
       paidPill.className = "active-pill";
     } else if (hasPaid && quotaWallet > 0) {
       paidPill.textContent = "PAYG";
       paidPill.className = "active-pill";
     } else {
-      paidPill.textContent = "Free";
+      paidPill.textContent = "Starter";
       paidPill.className = "active-pill is-free";
     }
 
