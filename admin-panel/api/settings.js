@@ -129,8 +129,6 @@ function formatSettings(row, supabaseUrl) {
     cogs_usd_per_million_units:
       typeof row?.cogs_usd_per_million_units === "number" ? Number(row.cogs_usd_per_million_units) : 0.5,
     myr_per_usd: typeof row?.myr_per_usd === "number" ? Number(row.myr_per_usd) : 4.45,
-    free_max_steps: typeof row?.free_max_steps === "number" ? row.free_max_steps : 40,
-    paid_max_steps: typeof row?.paid_max_steps === "number" ? row.paid_max_steps : 70,
     pass_duration_minutes: typeof row?.pass_duration_minutes === "number" ? row.pass_duration_minutes : 60,
     free_rpm: typeof row?.free_rpm === "number" ? row.free_rpm : 30,
     paid_rpm: typeof row?.paid_rpm === "number" ? row.paid_rpm : 60,
@@ -339,20 +337,6 @@ export default async function handler(req, res) {
           return sendJson(res, 400, { error: "default_token_multiplier must be >= 0" });
         }
         patch.default_token_multiplier = Math.round(v * 100) / 100;
-      }
-      if (body.free_max_steps !== undefined) {
-        const v = Number(body.free_max_steps);
-        if (!Number.isFinite(v) || v < 1) {
-          return sendJson(res, 400, { error: "free_max_steps must be >= 1" });
-        }
-        patch.free_max_steps = Math.floor(v);
-      }
-      if (body.paid_max_steps !== undefined) {
-        const v = Number(body.paid_max_steps);
-        if (!Number.isFinite(v) || v < 1) {
-          return sendJson(res, 400, { error: "paid_max_steps must be >= 1" });
-        }
-        patch.paid_max_steps = Math.floor(v);
       }
       if (body.pass_duration_minutes !== undefined) {
         const v = Number(body.pass_duration_minutes);

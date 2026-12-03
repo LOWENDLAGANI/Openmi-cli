@@ -685,12 +685,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 let ep = format!("{base}/functions/v1/credits");
                                                 match fetch_credit_status(&ep, tok).await {
                                                     Ok(status) => {
-                                                        let max_steps = status.effective_max_steps();
-                                                        if let Some(s) = session.as_mut() {
-                                                            s.set_max_steps(max_steps);
-                                                        } else {
-                                                            pending_updates.max_steps = Some(max_steps);
-                                                        }
                                                         let summary = format_credit_summary(&status);
                                                         app.apply_credit_status(status);
                                                         app.push_system(summary);
@@ -853,12 +847,6 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                 dirty = true;
             }
             Some(status) = credit_rx.recv() => {
-                let max_steps = status.effective_max_steps();
-                if let Some(s) = session.as_mut() {
-                    s.set_max_steps(max_steps);
-                } else {
-                    pending_updates.max_steps = Some(max_steps);
-                }
                 app.apply_credit_status(status);
                 dirty = true;
             }
@@ -936,18 +924,16 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         let total = status.effective_pass_quota_total();
         let remaining = status.effective_pass_quota_remaining();
         format!(
-            "Plan: {plan_line} | Pass bundle: {}/{} units | Quota wallet: {} | Max turns: {} | Rewards: {}",
+            "Plan: {plan_line} | Pass bundle: {}/{} units | Quota wallet: {} | Rewards: {}",
             openmi_core::format_token_count(remaining),
             openmi_core::format_token_count(total),
             openmi_core::format_token_count(status.quota_wallet),
-            status.effective_max_steps(),
             status.wallet_credit
         )
     } else {
         format!(
-            "Plan: {plan_line} | Quota wallet: {} units | Max turns: {} | Rewards: {}",
+            "Plan: {plan_line} | Quota wallet: {} units | Rewards: {}",
             openmi_core::format_token_count(status.quota_wallet),
-            status.effective_max_steps(),
             status.wallet_credit
         )
     };
@@ -1381,7 +1367,6 @@ struct PendingSessionUpdates {
     permission_mode: Option<PermissionMode>,
     model: Option<String>,
     reasoning_effort: Option<ReasoningEffort>,
-    max_steps: Option<u32>,
 }
 
 impl PendingSessionUpdates {
@@ -1395,16 +1380,11 @@ impl PendingSessionUpdates {
         if let Some(effort) = self.reasoning_effort.take() {
             session.set_reasoning_effort(effort);
         }
-        if let Some(max_steps) = self.max_steps.take() {
-            session.set_max_steps(max_steps);
-        }
     }
 }
 
 fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String)> {
     match err {
-        // `session.rs` already emitted `AgentEvent::Error { code: "loop_cap", .. }`.
-        openmi_core::CoreError::LoopCapExceeded(_) => None,
         openmi_core::CoreError::OutOfCredits => {
             Some(("out_of_credits".to_string(), err.to_string()))
         }
@@ -1420,8 +1400,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn format_tui_turn_error_deduplicates_loop_cap_and_strips_llm_prefix() {
-        assert!(format_tui_turn_error(&openmi_core::CoreError::LoopCapExceeded(40)).is_none());
+    fn format_tui_turn_error_strips_llm_prefix_and_formats_credits() {
         let (code, msg) =
             format_tui_turn_error(&openmi_core::CoreError::Llm("Rate limit hit.".into())).unwrap();
         assert_eq!(code, "llm_error");
@@ -1438,7 +1417,6 @@ mod tests {
             permission_mode: Some(PermissionMode::Trusted),
             model: Some("openai/gpt-5".to_string()),
             reasoning_effort: Some(ReasoningEffort::High),
-            max_steps: Some(42),
         };
 
         let tmp = std::env::temp_dir().join("openmi-tui-pending-updates-test");

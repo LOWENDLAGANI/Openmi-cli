@@ -1,5 +1,6 @@
 pub mod background;
 pub mod catalog;
+pub mod env_context;
 pub mod events;
 pub mod hooks;
 pub mod llm;
@@ -16,6 +17,7 @@ pub use catalog::{
     fetch_credit_status, fetch_models_with_fallback, format_token_count, ConvertCoinsResult,
     ConvertQuotaResult, CreditStatus, ModelInfo, SponsorAd,
 };
+pub use env_context::{build_runtime_environment_prompt, RuntimePlatform};
 pub use events::{AgentEvent, ControlState, TodoItem, TodoStatus};
 pub use hooks::{HookOutcome, HookRule, HooksConfig};
 pub use llm::{ProxyConfig, ReasoningEffort};

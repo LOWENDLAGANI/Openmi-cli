@@ -10,7 +10,6 @@ pub const EXIT_ERROR: u8 = 1;
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_AUTH: u8 = 3;
 pub const EXIT_OUT_OF_CREDITS: u8 = 4;
-pub const EXIT_LOOP_CAP: u8 = 5;
 pub const EXIT_CANCELLED: u8 = 130;
 
 #[derive(Debug, Error)]
@@ -23,9 +22,6 @@ pub enum CliError {
 
     #[error("Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`openmi upgrade`), or convert Wallet Coins to continue.")]
     OutOfCredits,
-
-    #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`openmi upgrade`) for higher limits, or break the task into smaller steps.")]
-    LoopCap(u32),
 
     #[error("Cancelled.")]
     Cancelled,
@@ -40,7 +36,6 @@ impl CliError {
             CliError::Usage(_) => EXIT_USAGE,
             CliError::Auth(_) => EXIT_AUTH,
             CliError::OutOfCredits => EXIT_OUT_OF_CREDITS,
-            CliError::LoopCap(_) => EXIT_LOOP_CAP,
             CliError::Cancelled => EXIT_CANCELLED,
             CliError::Other(_) => EXIT_ERROR,
         };
@@ -54,7 +49,6 @@ impl From<CoreError> for CliError {
             CoreError::Cancelled => CliError::Cancelled,
             CoreError::Unauthorized => CliError::Auth(AuthError::Revoked),
             CoreError::OutOfCredits => CliError::OutOfCredits,
-            CoreError::LoopCapExceeded(n) => CliError::LoopCap(n),
             other => CliError::Other(other.into()),
         }
     }
@@ -78,10 +72,6 @@ mod tests {
         assert_eq!(
             CliError::from(CoreError::OutOfCredits).exit_code(),
             ExitCode::from(4)
-        );
-        assert_eq!(
-            CliError::from(CoreError::LoopCapExceeded(8)).exit_code(),
-            ExitCode::from(5)
         );
         assert_eq!(
             CliError::from(CoreError::Cancelled).exit_code(),

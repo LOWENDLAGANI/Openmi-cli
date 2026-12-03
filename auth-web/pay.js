@@ -182,7 +182,7 @@ function renderPlans(plans, paymentLink, paused) {
       <a href="/dashboard" class="btn btn-secondary plan-cta">Start free</a>
       ${renderFeatureList([
         "1M starter units (one-time)",
-        "40 turns / prompt",
+        "Unlimited turns",
         "Free models & BYOK",
       ])}
     </article>
@@ -205,7 +205,7 @@ function renderPlans(plans, paymentLink, paused) {
       ${passCta}
       ${renderFeatureList([
         passBundleLabel,
-        "70 turns / prompt",
+        "Unlimited turns",
         "All frontier models",
         "One-time · stacks",
       ])}
@@ -226,7 +226,7 @@ function renderPlans(plans, paymentLink, paused) {
       ${ultraCta}
       ${renderFeatureList([
         "15M units (30d)",
-        "700 turns / prompt",
+        "Unlimited turns",
         "Priority frontier models",
         "One-time · stacks",
       ])}

@@ -224,226 +224,254 @@ pub async fn stream_step(
     }
 
     const MAX_RATE_LIMIT_RETRIES: u8 = 3;
-    let mut attempt: u8 = 0;
+    const MAX_TRANSIENT_RETRIES: u8 = 2;
+    let mut rate_limit_attempt: u8 = 0;
+    let mut transient_attempt: u8 = 0;
 
-    let resp = loop {
-        let send_fut = client
-            .post(&config.endpoint)
-            .bearer_auth(&config.bearer_token)
-            .header("Accept", "text/event-stream")
-            .json(&payload)
-            .send();
+    'outer: loop {
+        let resp = loop {
+            let send_fut = client
+                .post(&config.endpoint)
+                .bearer_auth(&config.bearer_token)
+                .header("Accept", "text/event-stream")
+                .json(&payload)
+                .send();
 
-        let resp = tokio::select! {
-            _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-            res = send_fut => res.map_err(|_| {
-                CoreError::Llm(
-                    "Could not reach the Openmi server. Please check your internet connection and try again."
-                        .to_string(),
-                )
-            })?,
-        };
+            let resp = tokio::select! {
+                _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                res = send_fut => res.map_err(|_| {
+                    CoreError::Llm(
+                        "Could not reach the Openmi server. Please check your internet connection and try again."
+                            .to_string(),
+                    )
+                })?,
+            };
 
-        let status = resp.status().as_u16();
-        if status == 401 {
-            return Err(CoreError::Unauthorized);
-        }
-        if status == 403 {
-            let body_text = resp.text().await.unwrap_or_default();
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
-                let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
-                if err_code == "plan_required" {
-                    let msg = v
-                        .get("message")
-                        .and_then(|m| m.as_str())
-                        .unwrap_or("This model or feature requires a paid Openmi plan.");
-                    return Err(CoreError::Llm(append_upgrade_hint(msg)));
-                }
-                if err_code == "account_banned" || err_code == "email_not_verified" {
-                    let msg = v
-                        .get("message")
-                        .and_then(|m| m.as_str())
-                        .unwrap_or("Account action required before using Openmi.");
-                    return Err(CoreError::Llm(msg.to_string()));
-                }
+            let status = resp.status().as_u16();
+            if status == 401 {
+                return Err(CoreError::Unauthorized);
             }
-            return Err(CoreError::Unauthorized);
-        }
-        if status == 402 {
-            return Err(CoreError::OutOfCredits);
-        }
-        if status == 429 {
-            let retry_after_hdr = resp
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.trim().parse::<u64>().ok());
-            let body = resp.text().await.unwrap_or_default();
-            let parsed_json = serde_json::from_str::<serde_json::Value>(&body).ok();
-            let err_code = parsed_json
-                .as_ref()
-                .and_then(|v| v.get("error").and_then(|e| e.as_str()))
-                .unwrap_or("rate_limited");
-            let err_msg = parsed_json
-                .as_ref()
-                .and_then(|v| v.get("message").and_then(|m| m.as_str()))
-                .map(str::to_string)
-                .unwrap_or_else(|| {
-                    "You've hit a usage or rate limit. Please wait a moment and try again."
-                        .to_string()
-                });
-            let retry_after_body = parsed_json
-                .as_ref()
-                .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()));
+            if status == 403 {
+                let body_text = resp.text().await.unwrap_or_default();
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
+                    let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
+                    if err_code == "plan_required" {
+                        let msg = v
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .unwrap_or("This model or feature requires a paid Openmi plan.");
+                        return Err(CoreError::Llm(append_upgrade_hint(msg)));
+                    }
+                    if err_code == "account_banned" || err_code == "email_not_verified" {
+                        let msg = v
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .unwrap_or("Account action required before using Openmi.");
+                        return Err(CoreError::Llm(msg.to_string()));
+                    }
+                }
+                return Err(CoreError::Unauthorized);
+            }
+            if status == 402 {
+                return Err(CoreError::OutOfCredits);
+            }
+            if status == 429 {
+                let retry_after_hdr = resp
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok());
+                let body = resp.text().await.unwrap_or_default();
+                let parsed_json = serde_json::from_str::<serde_json::Value>(&body).ok();
+                let err_code = parsed_json
+                    .as_ref()
+                    .and_then(|v| v.get("error").and_then(|e| e.as_str()))
+                    .unwrap_or("rate_limited");
+                let err_msg = parsed_json
+                    .as_ref()
+                    .and_then(|v| v.get("message").and_then(|m| m.as_str()))
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        "You've hit a usage or rate limit. Please wait a moment and try again."
+                            .to_string()
+                    });
+                let retry_after_body = parsed_json
+                    .as_ref()
+                    .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()));
 
-            let is_transient = matches!(
-                err_code,
-                "rate_limited_burst"
-                    | "rate_limited_rpm"
-                    | "rate_limited_tpm"
-                    | "concurrency_limit"
-                    | "rate_limited_ip"
-                    | "global_rate_limited"
-            );
+                let is_transient = matches!(
+                    err_code,
+                    "rate_limited_burst"
+                        | "rate_limited_rpm"
+                        | "rate_limited_tpm"
+                        | "concurrency_limit"
+                        | "rate_limited_ip"
+                        | "global_rate_limited"
+                );
 
-            if is_transient && attempt < MAX_RATE_LIMIT_RETRIES {
-                attempt += 1;
-                let wait_secs = retry_after_hdr
-                    .or(retry_after_body)
-                    .unwrap_or(3)
-                    .clamp(1, 15);
+                if is_transient && rate_limit_attempt < MAX_RATE_LIMIT_RETRIES {
+                    rate_limit_attempt += 1;
+                    let wait_secs = retry_after_hdr
+                        .or(retry_after_body)
+                        .unwrap_or(3)
+                        .clamp(1, 15);
+                    tokio::select! {
+                        _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                        _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
+                    }
+                    continue;
+                }
+                return Err(CoreError::Llm(append_upgrade_hint(&err_msg)));
+            }
+            if matches!(status, 502 | 503 | 504) && transient_attempt < MAX_TRANSIENT_RETRIES {
+                transient_attempt += 1;
+                let wait_secs = u64::from(transient_attempt) * 2;
                 tokio::select! {
                     _ = cancel.cancelled() => return Err(CoreError::Cancelled),
                     _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
                 }
                 continue;
             }
-            return Err(CoreError::Llm(append_upgrade_hint(&err_msg)));
-        }
-        if !(200..300).contains(&status) {
-            let body = resp.text().await.unwrap_or_default();
-            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&body) {
-                if let Some(msg) = parsed.get("message").and_then(|m| m.as_str()) {
-                    let friendly = if status >= 500 {
-                        format!(
-                            "The AI service ran into a temporary issue ({msg}). Please try again in a moment."
-                        )
-                    } else {
-                        msg.to_string()
-                    };
-                    return Err(CoreError::Llm(friendly));
+            if !(200..300).contains(&status) {
+                let body = resp.text().await.unwrap_or_default();
+                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&body) {
+                    if let Some(msg) = parsed.get("message").and_then(|m| m.as_str()) {
+                        let friendly = if status >= 500 {
+                            format!(
+                                "The AI service ran into a temporary issue ({msg}). Please try again in a moment."
+                            )
+                        } else {
+                            msg.to_string()
+                        };
+                        return Err(CoreError::Llm(friendly));
+                    }
                 }
-            }
-            if status >= 500 {
+                if status >= 500 {
+                    return Err(CoreError::Llm(format!(
+                        "The AI service is temporarily unavailable (HTTP {status}). Please try again in a moment."
+                    )));
+                }
                 return Err(CoreError::Llm(format!(
-                    "The AI service is temporarily unavailable (HTTP {status}). Please try again in a moment."
+                    "Request failed (HTTP {status}). Please try again."
                 )));
             }
-            return Err(CoreError::Llm(format!(
-                "Request failed (HTTP {status}). Please try again."
-            )));
-        }
-        break resp;
-    };
+            break resp;
+        };
 
-    let mut stream = resp.bytes_stream();
-    let mut buffer = String::new();
-    let mut text = String::new();
-    let mut tool_calls = Vec::new();
-    let mut finish_reason = "stop".to_string();
+        let mut stream = resp.bytes_stream();
+        let mut buffer = String::new();
+        let mut text = String::new();
+        let mut tool_calls = Vec::new();
+        let mut finish_reason = "stop".to_string();
 
-    loop {
-        let next_chunk = tokio::select! {
-            _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-            item = tokio::time::timeout(STREAM_IDLE_TIMEOUT, stream.next()) => {
-                match item {
-                    Ok(chunk) => chunk,
-                    Err(_) => {
-                        return Err(CoreError::Llm(format!(
-                            "upstream stream stalled (no data received for {}s)",
-                            STREAM_IDLE_TIMEOUT.as_secs()
-                        )));
+        loop {
+            let next_chunk = tokio::select! {
+                _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                item = tokio::time::timeout(STREAM_IDLE_TIMEOUT, stream.next()) => {
+                    match item {
+                        Ok(chunk) => chunk,
+                        Err(_) => {
+                            return Err(CoreError::Llm(format!(
+                                "upstream stream stalled (no data received for {}s)",
+                                STREAM_IDLE_TIMEOUT.as_secs()
+                            )));
+                        }
+                    }
+                }
+            };
+
+            let Some(chunk_res) = next_chunk else {
+                break;
+            };
+
+            let bytes = chunk_res.map_err(|e| CoreError::Llm(e.to_string()))?;
+            buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+            while let Some(newline_idx) = buffer.find('\n') {
+                let line = buffer[..newline_idx].trim_end_matches('\r').to_string();
+                buffer.drain(..=newline_idx);
+
+                let Some(data) = line.strip_prefix("data:") else {
+                    continue;
+                };
+                let data = data.trim();
+                if data.is_empty() || data == "[DONE]" {
+                    continue;
+                }
+
+                let Ok(parsed) = serde_json::from_str::<SseChunk>(data) else {
+                    // Skip unknown or malformed SSE frames instead of aborting the step.
+                    continue;
+                };
+
+                match parsed {
+                    SseChunk::ThinkingDelta { text: delta } => {
+                        let _ = event_tx
+                            .send(AgentEvent::ThinkingDelta { text: delta })
+                            .await;
+                    }
+                    SseChunk::TextDelta { text: delta } => {
+                        text.push_str(&delta);
+                        let _ = event_tx.send(AgentEvent::TextDelta { text: delta }).await;
+                    }
+                    SseChunk::ToolCall {
+                        call_id,
+                        tool_name,
+                        arguments,
+                    } => {
+                        let arguments_json = arguments.to_string();
+                        let _ = event_tx
+                            .send(AgentEvent::ToolCallRequested {
+                                call_id: call_id.clone(),
+                                tool_name: tool_name.clone(),
+                                arguments_json: arguments_json.clone(),
+                            })
+                            .await;
+                        tool_calls.push(ToolCall {
+                            call_id,
+                            tool_name,
+                            arguments_json,
+                        });
+                    }
+                    SseChunk::Done {
+                        finish_reason: reason,
+                    } => {
+                        finish_reason = reason;
+                    }
+                    SseChunk::Error { code, message } => {
+                        let lower_msg = message.to_ascii_lowercase();
+                        let is_transient_sse = matches!(
+                            code.as_str(),
+                            "502" | "503" | "504" | "upstream_error" | "overloaded"
+                        ) || lower_msg.contains("temporarily unavailable")
+                            || lower_msg.contains("overloaded")
+                            || lower_msg.contains("bad gateway")
+                            || lower_msg.contains("retry your request");
+
+                        if is_transient_sse
+                            && tool_calls.is_empty()
+                            && transient_attempt < MAX_TRANSIENT_RETRIES
+                        {
+                            transient_attempt += 1;
+                            let wait_secs = u64::from(transient_attempt) * 2;
+                            tokio::select! {
+                                _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                                _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
+                            }
+                            continue 'outer;
+                        }
+                        return Err(CoreError::Llm(format!("{code}: {message}")));
                     }
                 }
             }
-        };
-
-        let Some(chunk_res) = next_chunk else {
-            break;
-        };
-
-        let bytes = chunk_res.map_err(|e| CoreError::Llm(e.to_string()))?;
-        buffer.push_str(&String::from_utf8_lossy(&bytes));
-
-        while let Some(newline_idx) = buffer.find('\n') {
-            let line = buffer[..newline_idx].trim_end_matches('\r').to_string();
-            buffer.drain(..=newline_idx);
-
-            let Some(data) = line.strip_prefix("data:") else {
-                continue;
-            };
-            let data = data.trim();
-            if data.is_empty() || data == "[DONE]" {
-                continue;
-            }
-
-            let Ok(parsed) = serde_json::from_str::<SseChunk>(data) else {
-                // Skip unknown or malformed SSE frames instead of aborting the step.
-                continue;
-            };
-
-            match parsed {
-                SseChunk::ThinkingDelta { text: delta } => {
-                    let _ = event_tx
-                        .send(AgentEvent::ThinkingDelta { text: delta })
-                        .await;
-                }
-                SseChunk::TextDelta { text: delta } => {
-                    text.push_str(&delta);
-                    let _ = event_tx.send(AgentEvent::TextDelta { text: delta }).await;
-                }
-                SseChunk::ToolCall {
-                    call_id,
-                    tool_name,
-                    arguments,
-                } => {
-                    let arguments_json = arguments.to_string();
-                    let _ = event_tx
-                        .send(AgentEvent::ToolCallRequested {
-                            call_id: call_id.clone(),
-                            tool_name: tool_name.clone(),
-                            arguments_json: arguments_json.clone(),
-                        })
-                        .await;
-                    tool_calls.push(ToolCall {
-                        call_id,
-                        tool_name,
-                        arguments_json,
-                    });
-                }
-                SseChunk::Done {
-                    finish_reason: reason,
-                } => {
-                    finish_reason = reason;
-                }
-                SseChunk::Error { code, message } => {
-                    let _ = event_tx
-                        .send(AgentEvent::Error {
-                            code: code.clone(),
-                            message: message.clone(),
-                        })
-                        .await;
-                    return Err(CoreError::Llm(format!("{code}: {message}")));
-                }
-            }
         }
-    }
 
-    Ok(StepResponse {
-        text,
-        tool_calls,
-        finish_reason,
-    })
+        return Ok(StepResponse {
+            text,
+            tool_calls,
+            finish_reason,
+        });
+    }
 }
 
 fn append_upgrade_hint(msg: &str) -> String {

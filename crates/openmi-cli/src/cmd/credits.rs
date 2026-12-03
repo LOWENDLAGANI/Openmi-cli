@@ -138,10 +138,6 @@ pub async fn execute(
             );
         }
         println!(
-            "Max Turns:     {} steps/prompt",
-            status.effective_max_steps()
-        );
-        println!(
             "Promo Coins:   {} (1 Coin = {} units via `openmi credits --convert-quota N`)",
             status.wallet_credit,
             openmi_core::format_token_count(status.effective_coin_quota_units())

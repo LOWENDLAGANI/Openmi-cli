@@ -70,10 +70,6 @@ struct Cli {
     #[arg(long = "output-format")]
     output_format: Option<String>,
 
-    /// Maximum turns/steps in headless `-p/--prompt` mode.
-    #[arg(long = "max-turns", alias = "max-steps")]
-    max_turns: Option<u32>,
-
     /// Auto-approve tool prompts in headless `-p/--prompt` mode.
     #[arg(long = "auto-approve", short = 'y', alias = "yes")]
     auto_approve: bool,
@@ -251,10 +247,6 @@ enum Commands {
         /// Override the managed Openmi API base URL.
         #[arg(long)]
         api_url: Option<String>,
-
-        /// Maximum tool-calling steps/turns before returning loop-cap exit code 5.
-        #[arg(long, alias = "max-turns")]
-        max_steps: Option<u32>,
     },
 }
 
@@ -320,7 +312,6 @@ async fn main() -> ExitCode {
                                 output_format,
                                 yes: cli.auto_approve,
                                 api_url: cli.api_url,
-                                max_steps: cli.max_turns,
                             })
                             .await
                         }
@@ -393,7 +384,6 @@ async fn main() -> ExitCode {
             output_format,
             yes,
             api_url,
-            max_steps,
         }) => match parse_output_format(output_format.as_deref(), json) {
             Ok(fmt) => {
                 let resolved_model = model
@@ -407,7 +397,6 @@ async fn main() -> ExitCode {
                     output_format: fmt,
                     yes,
                     api_url,
-                    max_steps,
                 })
                 .await
             }

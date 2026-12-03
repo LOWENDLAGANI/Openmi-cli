@@ -119,8 +119,6 @@ function renderSettings(s) {
   $("ultra-30-quota").value = s.ultra_30_quota ?? 15000000;
   $("coin-quota-units").value = s.coin_quota_units ?? 250000;
   $("default-token-multiplier").value = s.default_token_multiplier ?? 1.0;
-  $("free-max-steps").value = s.free_max_steps ?? 40;
-  $("paid-max-steps").value = s.paid_max_steps ?? 70;
   $("free-rpm").value = s.free_rpm ?? 30;
   $("paid-rpm").value = s.paid_rpm ?? 60;
   $("free-burst-10s").value = s.free_burst_10s ?? 10;
@@ -1003,8 +1001,6 @@ $("save-provider-btn").addEventListener("click", async () => {
       ultra_30_quota: Math.max(0, Math.floor(Number($("ultra-30-quota").value) || 0)),
       coin_quota_units: Math.max(1, Math.floor(Number($("coin-quota-units").value) || 250000)),
       default_token_multiplier: Math.max(0, Number($("default-token-multiplier").value) || 1),
-      free_max_steps: Number($("free-max-steps").value),
-      paid_max_steps: Number($("paid-max-steps").value),
       free_rpm: Number($("free-rpm").value),
       paid_rpm: Number($("paid-rpm").value),
       free_burst_10s: Number($("free-burst-10s").value),

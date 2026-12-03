@@ -22,10 +22,6 @@ use crate::registry::ToolRegistry;
 use crate::tools::execute_tool;
 use openmi_platform::{atomic_write, PathGuard, PathGuardError};
 
-pub const FREE_DEFAULT_MAX_STEPS: u32 = 40;
-pub const PAID_DEFAULT_MAX_STEPS: u32 = 70;
-pub const DEFAULT_MAX_STEPS: u32 = FREE_DEFAULT_MAX_STEPS;
-
 const EXPLORE_SUBAGENT_TOOLS: &[&str] = &["read_file", "list_dir", "grep", "glob", "web_fetch"];
 const WORKER_SUBAGENT_TOOLS: &[&str] = &[
     "read_file",
@@ -53,9 +49,6 @@ pub enum CoreError {
 
     #[error("Your quota balance is exhausted. Top up Quota units, upgrade your Openmi pass (`/upgrade` or `openmi upgrade`), or convert Wallet Coins to continue.")]
     OutOfCredits,
-
-    #[error("Reached the maximum turn limit ({0} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.")]
-    LoopCapExceeded(u32),
 
     #[error("path guard rejected access: {0}")]
     PathGuard(#[from] PathGuardError),
@@ -165,7 +158,6 @@ pub struct AgentSession {
     ask_user_handler: Arc<dyn AskUserHandler>,
     before_write_hook: Option<BeforeWriteHook>,
     proxy_config: Option<ProxyConfig>,
-    max_steps: u32,
     always_approved_tools: HashSet<String>,
     tool_registry: ToolRegistry,
     todos: Vec<TodoItem>,
@@ -193,7 +185,6 @@ impl AgentSession {
             ask_user_handler: Arc::new(NonInteractiveAskUserHandler),
             before_write_hook: None,
             proxy_config: None,
-            max_steps: DEFAULT_MAX_STEPS,
             always_approved_tools: HashSet::new(),
             tool_registry: ToolRegistry::new(),
             todos: Vec::new(),
@@ -310,10 +301,6 @@ impl AgentSession {
 
     pub fn set_proxy_config(&mut self, config: Option<ProxyConfig>) {
         self.proxy_config = config;
-    }
-
-    pub fn set_max_steps(&mut self, max_steps: u32) {
-        self.max_steps = max_steps.max(1);
     }
 
     pub fn set_system_prompt(&mut self, prompt: Option<String>) {
@@ -456,7 +443,23 @@ impl AgentSession {
     }
 
     fn build_request_messages(&self) -> Vec<Message> {
-        let mut msgs = Vec::with_capacity(self.history.len() + 3);
+        let mut msgs = Vec::with_capacity(self.history.len() + 4);
+        let mcp_tools: Vec<String> = if self.allowed_tools.is_some() {
+            Vec::new()
+        } else {
+            self.tool_registry
+                .specs()
+                .into_iter()
+                .map(|s| s.name)
+                .collect()
+        };
+        let env_prompt = crate::env_context::build_runtime_environment_prompt(
+            self.path_guard.root(),
+            self.permission_mode,
+            self.plan_mode,
+            &mcp_tools,
+        );
+        msgs.push(Message::text(Role::System, env_prompt));
         if let Some(sys) = &self.system_prompt {
             msgs.push(Message::text(Role::System, sys.clone()));
         }
@@ -482,7 +485,7 @@ impl AgentSession {
     /// Run a single turn, streaming `AgentEvent`s to `event_tx` and honoring `cancel`.
     ///
     /// When `proxy_config` is configured, streams from the managed SSE endpoint and executes
-    /// requested tools up to `max_steps`. When unconfigured (e.g. `smoke-test`), runs a local
+    /// requested tools until completion or cancellation. When unconfigured (e.g. `smoke-test`), runs a local
     /// deterministic baseline step.
     pub async fn run_turn(
         &mut self,
@@ -568,7 +571,9 @@ impl AgentSession {
         event_tx: &mpsc::Sender<AgentEvent>,
         cancel: &CancellationToken,
     ) -> Result<(), CoreError> {
-        for step in 1..=self.max_steps {
+        let mut step: u32 = 0;
+        loop {
+            step = step.saturating_add(1);
             if cancel.is_cancelled() {
                 return Err(CoreError::Cancelled);
             }
@@ -863,17 +868,6 @@ impl AgentSession {
                 }
             }
         }
-
-        let _ = event_tx
-            .send(AgentEvent::Error {
-                code: "loop_cap".to_string(),
-                message: format!(
-                    "Reached the maximum turn limit ({} steps). Upgrade your Openmi pass (`/upgrade` or `openmi upgrade`) for higher limits, or break the task into smaller steps.",
-                    self.max_steps
-                ),
-            })
-            .await;
-        Err(CoreError::LoopCapExceeded(self.max_steps))
     }
 
     fn exec_run_background(&mut self, arguments_json: &str) -> Result<String, CoreError> {
@@ -1119,16 +1113,10 @@ impl AgentSession {
             .and_then(|v| v.as_str())
             .unwrap_or("explore")
             .to_ascii_lowercase();
-        let max_turns = args
-            .get("max_turns")
-            .and_then(|v| v.as_u64())
-            .map(|n| (n as u32).clamp(1, self.max_steps.min(30)))
-            .unwrap_or_else(|| 12u32.min(self.max_steps));
 
         let mut child = AgentSession::new(self.path_guard.root(), self.model.clone())?;
         child.subagent_depth = self.subagent_depth + 1;
         child.set_proxy_config(Some(proxy.clone()));
-        child.set_max_steps(max_turns);
         child.set_permission_rules(self.permission_rules.clone());
         child.set_approval_handler(Arc::clone(&self.approval_handler));
         if let Some(hook) = &self.before_write_hook {
@@ -1185,18 +1173,6 @@ impl AgentSession {
                 Ok(format!("[subagent:{subagent_type} summary]\n{summary}"))
             }
             Err(CoreError::Cancelled) => Err(CoreError::Cancelled),
-            Err(CoreError::LoopCapExceeded(n)) => {
-                let partial = child
-                    .history()
-                    .iter()
-                    .rev()
-                    .find(|m| m.role == Role::Assistant && !m.content.trim().is_empty())
-                    .map(|m| m.content.trim().to_string())
-                    .unwrap_or_default();
-                Ok(format!(
-                    "[subagent:{subagent_type} reached max_turns={n}]\n{partial}"
-                ))
-            }
             Err(err) => Err(err),
         }
     }
@@ -1350,7 +1326,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn proxy_sse_streams_tool_call_and_respects_402_and_loop_cap() {
+    async fn proxy_sse_streams_tool_call_and_respects_402() {
         let tmp = tempfile::tempdir().unwrap();
 
         // 1. Tool call write_file + follow-up text delta
@@ -1414,26 +1390,6 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, CoreError::OutOfCredits));
-
-        // 3. Loop cap exceeded
-        let ep_loop = spawn_mock_sse_server(|_| {
-            (
-                200,
-                "data: {\"type\":\"tool_call\",\"call_id\":\"c\",\"tool_name\":\"list_dir\",\"arguments\":{\"path\":\".\"}}\n\n".into(),
-            )
-        })
-        .await;
-        session.set_max_steps(2);
-        session.set_proxy_config(Some(ProxyConfig {
-            endpoint: ep_loop,
-            bearer_token: "tok".to_string(),
-        }));
-        let (tx, _rx) = mpsc::channel(16);
-        let err = session
-            .run_turn("loop forever", tx, CancellationToken::new())
-            .await
-            .unwrap_err();
-        assert!(matches!(err, CoreError::LoopCapExceeded(2)));
     }
 
     #[tokio::test]
@@ -1544,7 +1500,7 @@ mod tests {
             // Parent step 1: invoke explore sub-agent
             0 => (
                 200,
-                "data: {\"type\":\"tool_call\",\"call_id\":\"s1\",\"tool_name\":\"spawn_agent\",\"arguments\":{\"prompt\":\"read notes.txt\",\"subagent_type\":\"explore\",\"max_turns\":4}}\n\n"
+                "data: {\"type\":\"tool_call\",\"call_id\":\"s1\",\"tool_name\":\"spawn_agent\",\"arguments\":{\"prompt\":\"read notes.txt\",\"subagent_type\":\"explore\"}}\n\n"
                     .to_string(),
             ),
             // Child step 1: read_file notes.txt

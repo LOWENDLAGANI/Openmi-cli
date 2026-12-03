@@ -34,6 +34,8 @@ Run all migrations in order (via `supabase db push` or the SQL editor / Manageme
 26. `20261202000005_one_time_free_starter_quota.sql` — replaces daily resetting free quota with a one-time 1M `free_starter_quota` welcome grant into `quota_wallet`
 27. `20261202000006_admin_ultra_pass_grant.sql` — adds Ultra pass grant support in `admin_set_pass`
 28. `20261202000007_sync_user_quota_alias.sql` — adds `sync_user_quota(uuid)` alias wrapping `sync_user_daily_credits(uuid)`
+29. `20261203000001_pre_release_payment_security_fixes.sql` — pre-release payment security fixes
+30. `20261203000002_remove_turn_limits.sql` — removes `free_max_steps`/`paid_max_steps` columns and `max_steps` from `sync_user_daily_credits` and `check_turn_quota`
 
 ## 2. Configure Edge Function secrets
 

@@ -135,7 +135,6 @@ function renderCredits(c) {
   const quotaWallet = Number(c.quota_wallet ?? 0);
   const debtUnits = Number(c.debt_units ?? 0);
   const coinUnits = Number(c.coin_quota_units ?? 250_000);
-  const maxSteps = Number(c.max_steps ?? (isUltra ? 700 : isPaid ? 70 : 40));
 
   renderServiceStatus(c.ai_enabled !== false);
 
@@ -215,7 +214,7 @@ function renderCredits(c) {
   }
 
   // Max turns & Rewards summary
-  $("metric-max-steps").textContent = `${maxSteps} turns`;
+  $("metric-max-steps").textContent = "Unlimited turns";
   if ($("metric-pass-duration")) {
     $("metric-pass-duration").textContent = "Per prompt";
   }

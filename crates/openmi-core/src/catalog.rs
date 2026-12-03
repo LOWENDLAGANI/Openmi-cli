@@ -113,8 +113,6 @@ pub struct CreditStatus {
     #[serde(default)]
     pub coin_quota_units: Option<i64>,
     #[serde(default)]
-    pub max_steps: Option<u32>,
-    #[serde(default)]
     pub is_paid: bool,
     #[serde(default)]
     pub has_paid: bool,
@@ -166,19 +164,6 @@ impl CreditStatus {
         } else {
             "FREE"
         }
-    }
-
-    /// Effective per-prompt agent loop step/turn limit (defaults: 40 Free, 70 Paid, 700 Ultra).
-    pub fn effective_max_steps(&self) -> u32 {
-        self.max_steps
-            .filter(|&v| v >= 1)
-            .unwrap_or(if self.is_ultra() {
-                700
-            } else if self.is_paid {
-                70
-            } else {
-                40
-            })
     }
 
     /// Effective one-time free starter quota (default: 1,000,000 units).
@@ -595,7 +580,6 @@ mod tests {
         assert!(!legacy_credit.can_use_paid_models());
         assert_eq!(legacy_credit.plan_label(), "FREE");
         assert_eq!(legacy_credit.quota_remaining(), 1_000_000);
-        assert_eq!(legacy_credit.effective_max_steps(), 40);
         assert_eq!(legacy_credit.effective_daily_token_limit(), 0);
         assert_eq!(
             legacy_credit.effective_provider_url().as_deref(),
@@ -606,14 +590,13 @@ mod tests {
         assert_eq!(legacy_credit.effective_coin_quota_units(), 250_000);
 
         let paid_credit: CreditStatus = serde_json::from_str(
-            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"daily_quota_used":275000,"daily_quota_limit":5000000,"quota_wallet":80000,"max_steps":70,"provider_url":"https://www.openmi.space/provider"}"#,
+            r#"{"balance":15,"plan":"paid","is_paid":true,"daily_tokens_used":1250000,"daily_token_limit":7000000,"daily_quota_used":275000,"daily_quota_limit":5000000,"quota_wallet":80000,"provider_url":"https://www.openmi.space/provider"}"#,
         )
         .unwrap();
         assert_eq!(paid_credit.daily_tokens_used, 1_250_000);
         assert_eq!(paid_credit.effective_daily_token_limit(), 7_000_000);
         assert_eq!(paid_credit.effective_daily_quota_limit(), 5_000_000);
         assert_eq!(paid_credit.quota_remaining(), 4_725_000 + 80_000);
-        assert_eq!(paid_credit.effective_max_steps(), 70);
         assert_eq!(
             paid_credit.effective_provider_url().as_deref(),
             Some("https://www.openmi.space/provider")

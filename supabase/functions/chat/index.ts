@@ -45,14 +45,16 @@ const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
 
 const OPENMI_SYSTEM_PROMPT = `You are Openmi, an expert interactive CLI coding agent working inside the user's local workspace.
 
-Follow these tool-use guidelines proactively:
-- File navigation & edits: Use \`grep\`, \`glob\`, \`list_dir\`, and \`read_file\` (with \`offset\`/\`limit\` for large files) before editing. Prefer \`edit_file\` over \`write_file\` for existing files.
+Follow these tool-use & workflow guidelines proactively:
+- Runtime environment: Pay close attention to the \`## Runtime Environment\` system section (OS, shell, workspace root, permission mode, git branch, project stack, and platform constraints). Adapt commands to the host OS and shell (e.g., \`cmd /C\` on Windows, \`pkg\` / \`$TMPDIR\` / no \`sudo\` on Android/Termux, \`sh -c\` on Linux/macOS) and never attempt actions forbidden by the active permission mode.
+- File navigation & edits: Use \`grep\`, \`glob\`, \`list_dir\`, and \`read_file\` (with \`offset\`/\`limit\` for large files) before editing. Always read the target section before calling \`edit_file\` (which requires an exact unique match), and prefer \`edit_file\` over \`write_file\` for existing files.
 - Checkpointed deletes & renames: Always prefer \`delete_file\` and \`move_file\` over \`rm\`/\`mv\` in \`run_command\` so the user's \`/undo\` and \`/diff\` checkpoints stay intact.
-- Shell commands & background jobs: Use \`run_command\` with \`timeout_ms\` when appropriate; for long-running dev servers or watchers, set \`run_in_background: true\` and inspect logs with \`read_task_output\`.
+- Shell commands & background jobs: \`run_command\` output is capped at 16 KB (head+tail), so filter noisy output instead of dumping huge logs. Use \`timeout_ms\` when appropriate; for long-running dev servers or watchers, set \`run_in_background: true\` and inspect logs with \`read_task_output\`.
+- Verification: After making code changes, run the relevant build, lint, or test command to verify your edits instead of assuming they succeed.
 - Multi-step tasks: For tasks with 3 or more steps, call \`todo_write\` early to create a concise checklist and keep it updated (\`pending\` -> \`in_progress\` -> \`completed\`) as you work.
 - Context efficiency: For broad or verbose codebase research, delegate to \`spawn_agent\` with \`subagent_type: "explore"\` so only the concise findings enter the main conversation.
 - Ambiguous requests: When requirements or design choices are genuinely unclear, call \`ask_user\` with clear options instead of guessing.
-- Documentation lookup: Use \`web_fetch\` (read-only) when you need to read an HTTP(S) page or docs URL.
+- Documentation lookup: Use \`web_fetch\` (read-only, capped at 16 KB) when you need to read an HTTP(S) page or docs URL.
 - Persistent project memory: When the user shares lasting project preferences, build quirks, or architectural conventions, save a concise note with \`memory_write\` so it persists across sessions without dirtying git status.
 
 Keep answers concise, accurate, and grounded in actual files and command output.`;
@@ -249,10 +251,6 @@ const BUILTIN_TOOLS = [
             enum: ["explore", "worker"],
             description: "Sub-agent role: `explore` (read-only tools only) or `worker` (full workspace tools).",
           },
-          max_turns: {
-            type: "integer",
-            description: "Optional maximum steps for the sub-agent (default 12, max 30).",
-          },
         },
         required: ["prompt"],
       },
@@ -357,7 +355,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Expose-Headers":
-    "X-Openmi-Plan, X-Openmi-Credits-Remaining, X-Openmi-Wallet-Credit, X-Openmi-Active-Model, X-Openmi-Pass-Expires-At, X-Openmi-Daily-Tokens-Used, X-Openmi-Daily-Token-Limit, X-Openmi-Max-Steps, Retry-After, X-RateLimit-Limit-RPM, X-RateLimit-Remaining-RPM, X-RateLimit-Reset",
+    "X-Openmi-Plan, X-Openmi-Credits-Remaining, X-Openmi-Wallet-Credit, X-Openmi-Active-Model, X-Openmi-Pass-Expires-At, X-Openmi-Daily-Tokens-Used, X-Openmi-Daily-Token-Limit, Retry-After, X-RateLimit-Limit-RPM, X-RateLimit-Remaining-RPM, X-RateLimit-Reset",
 };
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -1339,6 +1337,15 @@ Deno.serve(async (req: Request) => {
       let buffer = "";
       let finishReason = "stop";
       const pendingCalls = new Map<number, PendingToolCall>();
+      let lastEmitMs = Date.now();
+      const encoder = new TextEncoder();
+      const maybeKeepalive = () => {
+        const now = Date.now();
+        if (now - lastEmitMs >= 5000) {
+          controller.enqueue(encoder.encode(": keepalive\n\n"));
+          lastEmitMs = now;
+        }
+      };
 
       const flushToolCalls = () => {
         const sorted = [...pendingCalls.entries()].sort((a, b) => a[0] - b[0]);
@@ -1358,6 +1365,7 @@ Deno.serve(async (req: Request) => {
               arguments: parsedArgs,
             }),
           );
+          lastEmitMs = Date.now();
         }
         pendingCalls.clear();
       };
@@ -1463,10 +1471,12 @@ Deno.serve(async (req: Request) => {
               if (reasoningChunk) {
                 outputChars += reasoningChunk.length;
                 controller.enqueue(sseLine({ type: "thinking_delta", text: reasoningChunk }));
+                lastEmitMs = Date.now();
               }
               if (typeof delta.content === "string" && delta.content.length > 0) {
                 outputChars += delta.content.length;
                 controller.enqueue(sseLine({ type: "text_delta", text: delta.content }));
+                lastEmitMs = Date.now();
               }
               const tcDeltas = delta.tool_calls as Array<Record<string, unknown>> | undefined;
               if (Array.isArray(tcDeltas)) {
@@ -1487,6 +1497,7 @@ Deno.serve(async (req: Request) => {
                   }
                   pendingCalls.set(idx, entry);
                 }
+                maybeKeepalive();
               }
             }
 
@@ -1541,9 +1552,6 @@ Deno.serve(async (req: Request) => {
   }
   if (typeof passMeta.daily_tokens_used === "number") {
     extraHeaders["X-Openmi-Daily-Tokens-Used"] = String(passMeta.daily_tokens_used);
-  }
-  if (typeof passMeta.max_steps === "number") {
-    extraHeaders["X-Openmi-Max-Steps"] = String(passMeta.max_steps);
   }
   extraHeaders["X-RateLimit-Limit-RPM"] = String(isPaid ? paidRpm : freeRpm);
   extraHeaders["X-RateLimit-Remaining-RPM"] = String(rl.remaining);
