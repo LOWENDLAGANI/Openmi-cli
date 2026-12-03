@@ -173,7 +173,7 @@ Deno.serve(async (req: Request) => {
         : data.plan_id === "pass-30"
           ? "30-day Paid Pass"
           : data.plan_id === "wallet-topup"
-            ? "PAYG Quota Top-Up"
+            ? "Quota Top-Up"
             : "15-day Paid Pass";
 
     let creditGranted = 0;
@@ -242,16 +242,16 @@ Deno.serve(async (req: Request) => {
               ? new Date(String(data.paid_until)).toUTCString().replace(/:\d\d GMT$/, " UTC")
               : "";
             const subject = isWalletTopup
-              ? "Your Openmi PAYG top-up is credited!"
+              ? "Your Openmi Quota top-up is credited!"
               : `Your Openmi ${planLabel} is now active!`;
             const textLines = isWalletTopup
               ? [
                   "Hi,",
                   "",
-                  `Your SociaBuzz payment (${currency} ${amount ?? ""}, ref: ${externalId}) has been automatically verified and credited to your never-expiring PAYG quota balance!`,
+                  `Your SociaBuzz payment (${currency} ${amount ?? ""}, ref: ${externalId}) has been automatically verified and credited to your never-expiring Quota balance!`,
                   unitsGranted > 0 ? `Units Added: +${unitsGranted.toLocaleString("en-US")} units` : "",
                   quotaWalletBalance !== null
-                    ? `Current PAYG Balance: ${quotaWalletBalance.toLocaleString("en-US")} units`
+                    ? `Current Quota Balance: ${quotaWalletBalance.toLocaleString("en-US")} units`
                     : "",
                   "",
                   "View your balance anytime at https://www.openmi.space/pay",

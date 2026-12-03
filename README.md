@@ -125,7 +125,7 @@ The default comes from `settings.json` (managed by `/settings`): `auto_approve: 
   - `/mode [read-only|ask|trusted|full-access]` — show or change permission mode
   - `/diff` — colored unified diff of the latest checkpointed run
   - `/undo [file|run_id]` — restore exact pre-write bytes (including UTF-8 BOM and CRLF)
-  - `/credits` — refresh plan, pass bundle, PAYG wallet, and Rewards status
+  - `/credits` — refresh plan, pass bundle, Quota wallet, and Rewards status
   - `/upgrade` — open the `/pay` page in your browser
   - `/mcp [status|restart [server]]` — inspect or restart configured stdio MCP servers
   - `/help [steps|commands|modes|keys|mcp|cli]` — full guide or one topic

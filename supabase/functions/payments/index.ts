@@ -366,7 +366,7 @@ Deno.serve(async (req: Request) => {
     if (!plan && !isWalletTopup) {
       return jsonResponse({ error: "invalid_plan", message: "Choose pass-15, pass-30, ultra-30, or wallet-topup." }, 400);
     }
-    const planName = isWalletTopup ? "PAYG Unit Top-up" : plan!.name;
+    const planName = isWalletTopup ? "Quota Top-Up" : plan!.name;
 
     const reference = String(form.get("reference") ?? "").trim();
     if (!reference || reference.length > 120) {

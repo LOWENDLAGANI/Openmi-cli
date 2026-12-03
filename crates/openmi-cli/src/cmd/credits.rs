@@ -174,7 +174,7 @@ pub async fn execute(
             },
         );
         println!(
-            "Top Up / Pass: {} (RM 5 = 1.25M never-expiring PAYG units)",
+            "Top Up / Pass: {} (RM 5 = 1.25M never-expiring Quota units)",
             status.effective_upgrade_url()
         );
     }

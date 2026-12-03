@@ -140,7 +140,7 @@ function renderCredits(c) {
   renderServiceStatus(c.ai_enabled !== false);
 
   // Tier badges & CTA
-  const tierText = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "PAYG" : "FREE";
+  const tierText = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "QUOTA" : "FREE";
   const tierClass = isPaid || (hasPaid && quotaWallet > 0) ? "badge badge-paid" : "badge badge-free";
   $("sidebar-tier").textContent = tierText;
   $("sidebar-tier").className = tierClass;
@@ -152,13 +152,13 @@ function renderCredits(c) {
   const paidNote = isPaid && activeUntil
     ? `${isUltra ? "Ultra" : "Pass"} until ${fmtDate(activeUntil)}`
     : hasPaid && quotaWallet > 0
-      ? "PAYG · never expires"
+      ? "Quota · never expires"
       : quotaWallet > 0
         ? "One-time free starter"
         : "Starter quota finished";
   $("sidebar-paid-until").textContent = paidNote;
 
-  // Compact PAYG status (no raw token/unit counts)
+  // Compact Quota status (no raw token/unit counts)
   $("metric-quota-wallet").textContent = debtUnits > 0
     ? "Overdue"
     : quotaWallet > 0
@@ -167,9 +167,9 @@ function renderCredits(c) {
   $("metric-reset-countdown").textContent = debtUnits > 0
     ? "Overage balance pending — top up or buy a pass to settle"
     : isPaid
-      ? "Never-expiring PAYG backup · covers overages automatically"
+      ? "Never-expiring Quota backup · covers overages automatically"
       : hasPaid
-        ? "Never-expiring PAYG · all models unlocked"
+        ? "Never-expiring Quota · all models unlocked"
         : "One-time free starter · free models only";
 
   // Quota Remaining — percentage only (no raw unit counts)
@@ -178,15 +178,15 @@ function renderCredits(c) {
     const poolRemaining = Math.max(0, passRemaining);
     const remainingPct = Math.max(0, Math.min(100, Math.round((poolRemaining / poolLimit) * 100)));
     $("metric-daily-tokens").textContent = `${remainingPct}%`;
-    $("metric-token-pct").textContent = quotaWallet > 0 ? "PAYG" : "Pass";
+    $("metric-token-pct").textContent = quotaWallet > 0 ? "Quota" : "Pass";
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = `${remainingPct}%`;
     tokBar.className = `progress-fill${remainingPct === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
       poolRemaining === 0
         ? quotaWallet > 0
-          ? "Pass bundle used — drawing seamlessly from PAYG"
-          : "Pass bundle exhausted — top up PAYG or renew pass"
+          ? "Pass bundle used — drawing seamlessly from Quota"
+          : "Pass bundle exhausted — top up Quota or renew pass"
         : `Pass bundle remaining · valid until ${fmtDate(activeUntil)}`;
   } else if (!hasPaid) {
     const cap = Math.max(1, starterQuota);
@@ -199,19 +199,19 @@ function renderCredits(c) {
     tokBar.className = `progress-fill${rem === 0 ? " is-danger" : remainingPct <= 20 ? " is-warn" : ""}`;
     $("metric-token-sub").textContent =
       rem === 0
-        ? "One-time free starter finished — top up PAYG or grab a pass"
+        ? "One-time free starter finished — top up Quota or grab a pass"
         : "One-time free starter · free models only (no daily reset)";
   } else {
     const hasBalance = quotaWallet > 0;
     $("metric-daily-tokens").textContent = hasBalance ? "100%" : "0%";
-    $("metric-token-pct").textContent = hasBalance ? "PAYG" : "Empty";
+    $("metric-token-pct").textContent = hasBalance ? "Quota" : "Empty";
     const tokBar = $("bar-daily-tokens");
     tokBar.style.width = hasBalance ? "100%" : "0%";
     tokBar.className = `progress-fill${!hasBalance ? " is-danger" : ""}`;
     $("metric-token-sub").textContent =
       hasBalance
-        ? "PAYG active — billed directly from your never-expiring balance"
-        : "PAYG balance empty — top up or grab a pass to continue";
+        ? "Quota active — billed directly from your never-expiring balance"
+        : "Quota balance empty — top up or grab a pass to continue";
   }
 
   // Max turns & Rewards summary
@@ -249,7 +249,7 @@ function renderCredits(c) {
   updateConvertCard("30", cost30);
   updateConvertCard("ultra", costUltra);
 
-  // PAYG status strip
+  // Quota status strip
   const desc = $("pass-status-desc");
   if (desc) {
     if (debtUnits > 0) {
@@ -257,12 +257,12 @@ function renderCredits(c) {
         "You have a pending overage balance from your last turn. Your next top-up or pass purchase settles it automatically.";
     } else if (hasPaid && quotaWallet > 0) {
       desc.textContent =
-        "Your PAYG balance is active, never expires, covers pass overages automatically, and unlocks all paid models.";
+        "Your Quota balance is active, never expires, covers pass overages automatically, and unlocks all paid models.";
     } else if (!hasPaid && quotaWallet > 0) {
       desc.textContent =
-        "You're using your one-time free starter quota (free models only). Top up PAYG or grab a pass anytime to unlock all models.";
+        "You're using your one-time free starter quota (free models only). Top up Quota or grab a pass anytime to unlock all models.";
     } else {
-      desc.textContent = "Top up on /pay for a never-expiring PAYG balance or activate a Paid / Ultra pass.";
+      desc.textContent = "Top up on /pay for a never-expiring Quota balance or activate a Paid / Ultra pass.";
     }
   }
 

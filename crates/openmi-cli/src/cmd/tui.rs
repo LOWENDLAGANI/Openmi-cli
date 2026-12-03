@@ -936,7 +936,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
         let total = status.effective_pass_quota_total();
         let remaining = status.effective_pass_quota_remaining();
         format!(
-            "Plan: {plan_line} | Pass bundle: {}/{} units | PAYG wallet: {} | Max turns: {} | Rewards: {}",
+            "Plan: {plan_line} | Pass bundle: {}/{} units | Quota wallet: {} | Max turns: {} | Rewards: {}",
             openmi_core::format_token_count(remaining),
             openmi_core::format_token_count(total),
             openmi_core::format_token_count(status.quota_wallet),
@@ -953,7 +953,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
     };
     if !status.is_paid {
         out.push_str(&format!(
-            "\nTop up PAYG (250k units/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
+            "\nTop up Quota (250k units/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
             status.effective_upgrade_url()
         ));
     }
@@ -980,7 +980,7 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Selected {} (x{:.1} units) — Paid pass or PAYG top-up required before prompting. Upgrade: {url}",
+            "Selected {} (x{:.1} units) — Paid pass or Quota top-up required before prompting. Upgrade: {url}",
             chosen.name(),
             chosen.token_multiplier
         );

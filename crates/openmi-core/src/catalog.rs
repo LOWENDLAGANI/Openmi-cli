@@ -162,7 +162,7 @@ impl CreditStatus {
         } else if self.is_paid {
             "PAID"
         } else if self.has_paid && self.quota_wallet > 0 {
-            "PAYG"
+            "QUOTA"
         } else {
             "FREE"
         }
@@ -640,7 +640,7 @@ mod tests {
             r#"{"balance":0,"plan":"free","is_paid":false,"has_paid":true,"quota_wallet":1250000,"payg_mode":true}"#,
         )
         .unwrap();
-        assert_eq!(payg_credit.plan_label(), "PAYG");
+        assert_eq!(payg_credit.plan_label(), "QUOTA");
         assert!(payg_credit.can_use_paid_models());
         assert_eq!(payg_credit.effective_pass_quota_total(), 0);
         assert_eq!(payg_credit.quota_remaining(), 1_250_000);

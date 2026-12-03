@@ -168,7 +168,7 @@
       <div class="panel-head">
         <div>
           <h2 id="payments-heading">Payment Receipts Queue</h2>
-          <p class="panel-desc">Verify Sociabuzz receipts uploaded on <code>/pay</code>. Approving stacks <code>paid_until</code> (+15d / +30d), credits the pass bundle or PAYG units, and adds upfront Wallet Coins.</p>
+          <p class="panel-desc">Verify Sociabuzz receipts uploaded on <code>/pay</code>. Approving stacks <code>paid_until</code> (+15d / +30d), credits the pass bundle or Quota units, and adds upfront Wallet Coins.</p>
         </div>
       </div>
 
@@ -325,9 +325,9 @@
         </div>
 
         <div class="field">
-          <label for="coin-quota-units">Reward → PAYG Quota (units per Reward / RM 1)</label>
+          <label for="coin-quota-units">Reward → Quota (units per Reward / RM 1)</label>
           <input id="coin-quota-units" type="number" min="1" step="10000" class="input mono" />
-          <span class="field-help">Default: <code>250000</code> never-expiring PAYG units per Reward (RM 1).</span>
+          <span class="field-help">Default: <code>250000</code> never-expiring Quota units per Reward (RM 1).</span>
         </div>
 
         <div class="field">
@@ -591,7 +591,7 @@
           <label for="code-tier">Eligible Tier</label>
           <select id="code-tier" class="input">
             <option value="all">Everyone</option>
-            <option value="free">Starter / PAYG only</option>
+            <option value="free">Starter / Quota only</option>
             <option value="paid">Active Pass only</option>
           </select>
         </div>

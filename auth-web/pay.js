@@ -269,7 +269,7 @@ function renderPlans(plans, paymentLink, paused) {
           return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(priceLabel)} · ${bundleM}M units)</option>`;
         })
         .join("") +
-      `<option value="wallet-topup">PAYG Unit Top-up (RM 1 = 250,000 never-expiring units)</option>`;
+      `<option value="wallet-topup">Quota Top-Up (RM 1 = 250,000 never-expiring units)</option>`;
     if (prevVal && (prevVal === "wallet-topup" || ordered.some((p) => p.id === prevVal))) {
       planSelect.value = prevVal;
     } else if (urlPlan && (urlPlan === "wallet-topup" || ordered.some((p) => p.id === urlPlan))) {
@@ -488,7 +488,7 @@ function renderRequests(requests) {
             : "pill-pending";
       const statusText =
         r.status === "converted"
-          ? "Converted to PAYG units"
+          ? "Converted to Quota units"
           : r.status;
       const receiptLink = r.receipt_url
         ? `<a href="${escapeHtml(r.receipt_url)}" target="_blank" rel="noopener noreferrer" class="link-btn">View receipt</a>`
@@ -539,7 +539,7 @@ async function loadPayments() {
     const hasPaid = Boolean(c.has_paid);
     const starterQuota = Number(c.free_starter_quota ?? 1_000_000);
     const tierEl = $("stat-tier");
-    tierEl.textContent = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "PAYG" : "FREE";
+    tierEl.textContent = isUltra ? "ULTRA" : isPaid ? "PAID" : (hasPaid && quotaWallet > 0) ? "QUOTA" : "FREE";
     tierEl.className = `tier-badge ${isPaid || (hasPaid && quotaWallet > 0) ? "is-paid" : "is-free"}`;
 
     const paidPill = $("stat-paid-until");
@@ -549,7 +549,7 @@ async function loadPayments() {
       paidPill.textContent = `Until ${fmtDate(activeUntil)}${dLeft > 0 ? ` (${dLeft}d)` : ""}`;
       paidPill.className = "active-pill";
     } else if (hasPaid && quotaWallet > 0) {
-      paidPill.textContent = "PAYG";
+      paidPill.textContent = "Quota";
       paidPill.className = "active-pill";
     } else {
       paidPill.textContent = "Starter";
