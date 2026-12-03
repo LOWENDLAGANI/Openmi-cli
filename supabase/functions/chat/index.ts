@@ -510,14 +510,16 @@ function resolveModelPricing(
   fallbackCost: number,
   fallbackMultiplier: number,
 ): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean } {
-  const byRequested = catalog.find((m) => m.id === requestedModel);
-  const byUpstream = catalog.find((m) => m.id === upstreamModel);
-  const isDefaultAlias = !requestedModel || requestedModel === "openmi-default";
+  const reqNorm = requestedModel.trim();
+  const upNorm = upstreamModel.trim();
+  const byRequested = catalog.find((m) => typeof m.id === "string" && m.id.trim() === reqNorm);
+  const byUpstream = catalog.find((m) => typeof m.id === "string" && m.id.trim() === upNorm);
+  const isDefaultAlias = !reqNorm || reqNorm === "openmi-default";
   const matched = byRequested ?? byUpstream;
   // For `openmi-default`, inherit the upstream `llm_default_model` multiplier so
   // switching the default upstream model automatically updates unit weighting.
   const multSource = isDefaultAlias ? (byUpstream ?? byRequested) : matched;
-  const passModelId = requestedModel || "openmi-default";
+  const passModelId = reqNorm || "openmi-default";
   const creditCost =
     matched && typeof matched.credit_cost === "number" && Number.isFinite(matched.credit_cost) && matched.credit_cost >= 0
       ? Math.floor(matched.credit_cost)
@@ -529,7 +531,11 @@ function resolveModelPricing(
     multSource.token_multiplier >= 0
       ? multSource.token_multiplier
       : fallbackMultiplier;
-  const paidOnly = isDefaultAlias ? false : Boolean(matched?.paid_only);
+  const paidOnly = byRequested
+    ? Boolean(byRequested.paid_only)
+    : isDefaultAlias
+      ? false
+      : Boolean(byUpstream?.paid_only);
   return { passModelId, creditCost, tokenMultiplier, paidOnly };
 }
 
@@ -936,11 +942,11 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      if (status === "plan_required") {
+      if (status === "plan_required" || (paidOnly && !Boolean(res.is_paid))) {
         return jsonResponse(
           {
             error: "plan_required",
-            message: `Model '${passModelId}' requires an active Paid/Ultra pass or a purchased Quota balance. Top up RM 5 (1.25M tokens) or buy a pass at ${upgradeLink}`,
+            message: `Model '${passModelId}' requires an active Paid or Ultra pass. Upgrade at ${upgradeLink}`,
             upgrade_url: upgradeLink,
             payment_link: dbPaymentLink,
           },

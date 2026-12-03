@@ -1273,9 +1273,13 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
                     Style::default().fg(MUTED),
                 ));
                 if m.paid_only {
-                    let badge_color = if is_paid_user { PRO_BADGE } else { WARNING };
+                    let (badge, badge_color) = if is_paid_user {
+                        ("  [Pro]", PRO_BADGE)
+                    } else {
+                        ("  [Pro · Locked]", WARNING)
+                    };
                     spans.push(Span::styled(
-                        "  [Pro]",
+                        badge,
                         Style::default()
                             .fg(badge_color)
                             .add_modifier(Modifier::BOLD),

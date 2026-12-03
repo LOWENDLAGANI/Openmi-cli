@@ -148,9 +148,9 @@ impl CreditStatus {
         self.plan.eq_ignore_ascii_case("ultra")
     }
 
-    /// True when the user can prompt `paid_only` models (active pass or paid PAYG balance).
+    /// True when the user can prompt `paid_only` models (active Paid or Ultra pass).
     pub fn can_use_paid_models(&self) -> bool {
-        self.is_paid || (self.has_paid && self.quota_wallet > 0)
+        self.is_paid
     }
 
     /// Uppercase plan tier label (`ULTRA`, `PAID`, `PAYG`, or `FREE`).
@@ -624,7 +624,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(payg_credit.plan_label(), "QUOTA");
-        assert!(payg_credit.can_use_paid_models());
+        assert!(!payg_credit.can_use_paid_models());
         assert_eq!(payg_credit.effective_pass_quota_total(), 0);
         assert_eq!(payg_credit.quota_remaining(), 1_250_000);
 

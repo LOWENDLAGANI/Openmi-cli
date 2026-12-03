@@ -276,15 +276,24 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                 app.push_system("Permission mode switched to FullAccess.");
                             }
                             KeyAction::SelectedModel(chosen) => {
-                                app.model = chosen.id.clone();
-                                app.settings.last_model = Some(chosen.id.clone());
-                                let _ = app.settings.save_default();
-                                if let Some(s) = session.as_mut() {
-                                    s.set_model(chosen.id.clone());
+                                let can_use_paid = app
+                                    .credit_status
+                                    .as_ref()
+                                    .map(|cs| cs.can_use_paid_models())
+                                    .unwrap_or(false);
+                                if chosen.paid_only && !chosen.is_byok && !can_use_paid {
+                                    app.push_system(format_model_switch_message(&app, &chosen));
                                 } else {
-                                    pending_updates.model = Some(chosen.id.clone());
+                                    app.model = chosen.id.clone();
+                                    app.settings.last_model = Some(chosen.id.clone());
+                                    let _ = app.settings.save_default();
+                                    if let Some(s) = session.as_mut() {
+                                        s.set_model(chosen.id.clone());
+                                    } else {
+                                        pending_updates.model = Some(chosen.id.clone());
+                                    }
+                                    app.push_system(format_model_switch_message(&app, &chosen));
                                 }
-                                app.push_system(format_model_switch_message(&app, &chosen));
                             }
                             KeyAction::SelectedEffort(effort) => {
                                 app.settings.reasoning_effort = effort;
@@ -544,26 +553,42 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 })
                                                 .map(|(id, _)| id.clone())
                                                 .unwrap_or(m);
-                                            app.model = m.clone();
-                                            app.settings.last_model = Some(m.clone());
-                                            let _ = app.settings.save_default();
-                                            if let Some(s) = session.as_mut() {
-                                                s.set_model(m.clone());
-                                            } else {
-                                                pending_updates.model = Some(m.clone());
-                                            }
-                                            let active_note = app
+                                            let can_use_paid = app
                                                 .credit_status
                                                 .as_ref()
-                                                .map(|cs| {
-                                                    format!(
-                                                        " Charged per turn from your quota balance ({} tokens left).",
-                                                        openmi_core::format_token_count(cs.quota_remaining())
-                                                    )
-                                                })
-                                                .unwrap_or_default();
+                                                .map(|cs| cs.can_use_paid_models())
+                                                .unwrap_or(false);
                                             let shown = app.display_name_for(&m).to_string();
-                                            app.push_system(format!("Switched to {shown}.{active_note}"));
+                                            if app.is_model_paid_only(&m) && !can_use_paid {
+                                                let url = app
+                                                    .credit_status
+                                                    .as_ref()
+                                                    .map(|cs| cs.effective_upgrade_url())
+                                                    .unwrap_or("https://www.openmi.space/pay");
+                                                app.push_system(format!(
+                                                    "Locked: {shown} requires an active Paid or Ultra pass. Upgrade: {url}"
+                                                ));
+                                            } else {
+                                                app.model = m.clone();
+                                                app.settings.last_model = Some(m.clone());
+                                                let _ = app.settings.save_default();
+                                                if let Some(s) = session.as_mut() {
+                                                    s.set_model(m.clone());
+                                                } else {
+                                                    pending_updates.model = Some(m.clone());
+                                                }
+                                                let active_note = app
+                                                    .credit_status
+                                                    .as_ref()
+                                                    .map(|cs| {
+                                                        format!(
+                                                            " Charged per turn from your quota balance ({} tokens left).",
+                                                            openmi_core::format_token_count(cs.quota_remaining())
+                                                        )
+                                                    })
+                                                    .unwrap_or_default();
+                                                app.push_system(format!("Switched to {shown}.{active_note}"));
+                                            }
                                         }
                                         SlashOutcome::OpenEffortSelector => {
                                             app.effort_selector = Some(EffortSelectorState::new(
@@ -939,7 +964,7 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Selected {} (x{:.1} tokens) — Paid pass or Quota top-up required before prompting. Upgrade: {url}",
+            "Locked: {} (x{:.1} tokens) requires an active Paid or Ultra pass. Upgrade: {url}",
             chosen.name(),
             chosen.token_multiplier
         );
