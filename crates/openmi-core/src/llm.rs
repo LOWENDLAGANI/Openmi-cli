@@ -323,7 +323,7 @@ pub async fn stream_step(
                 }
                 return Err(CoreError::Llm(append_upgrade_hint(&err_msg)));
             }
-            if matches!(status, 502 | 503 | 504) && transient_attempt < MAX_TRANSIENT_RETRIES {
+            if matches!(status, 502..=504) && transient_attempt < MAX_TRANSIENT_RETRIES {
                 transient_attempt += 1;
                 let wait_secs = u64::from(transient_attempt) * 2;
                 tokio::select! {

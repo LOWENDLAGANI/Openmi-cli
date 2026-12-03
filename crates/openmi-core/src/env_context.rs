@@ -245,7 +245,10 @@ pub fn build_runtime_environment_prompt_with(
     let mut lines = Vec::new();
     lines.push("## Runtime Environment".to_string());
     lines.push(format!("- OS: {}", platform.display_name()));
-    lines.push(format!("- Shell (`run_command`): {}", platform.shell_name()));
+    lines.push(format!(
+        "- Shell (`run_command`): {}",
+        platform.shell_name()
+    ));
     lines.push(format!(
         "- Workspace root: `{}` (file tools are sandboxed inside this directory)",
         workspace_root.display()
@@ -257,7 +260,9 @@ pub fn build_runtime_environment_prompt_with(
         match permission_mode {
             PermissionMode::ReadOnly => "ReadOnly (mutating tools & shell commands are blocked)",
             PermissionMode::Ask => "Ask (mutating tools & shell commands require user approval)",
-            PermissionMode::Trusted => "Trusted (workspace file edits & shell commands auto-approved)",
+            PermissionMode::Trusted => {
+                "Trusted (workspace file edits & shell commands auto-approved)"
+            }
             PermissionMode::FullAccess => "FullAccess (all tools auto-approved)",
         }
     };
@@ -347,7 +352,11 @@ mod tests {
     #[test]
     fn builds_runtime_prompt_with_git_stack_and_mcp_tools() {
         let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join("Cargo.toml"), "[package]\nname = \"demo\"\n").unwrap();
+        std::fs::write(
+            tmp.path().join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
         std::fs::write(tmp.path().join(".git/HEAD"), "ref: refs/heads/feat/env\n").unwrap();
 
