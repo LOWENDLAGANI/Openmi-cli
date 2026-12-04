@@ -77,14 +77,14 @@
 
         <div class="divider"><span>or continue with email</span></div>
 
-        <form id="email-form" class="email-form">
+        <form id="email-form" class="email-form" method="post" action="/verify" autocomplete="on">
           <div class="field">
             <label for="email-input">Email</label>
-            <input id="email-input" type="email" class="input" placeholder="you@example.com" required autocomplete="email" />
+            <input id="email-input" name="email" type="email" class="input" placeholder="you@example.com" required autocomplete="username" autocapitalize="off" spellcheck="false" inputmode="email" />
           </div>
           <div class="field">
             <label for="password-input">Password</label>
-            <input id="password-input" type="password" class="input" placeholder="••••••••" required minlength="6" autocomplete="current-password" />
+            <input id="password-input" name="password" type="password" class="input" placeholder="••••••••" required minlength="6" autocomplete="current-password" />
           </div>
           <div id="turnstile-signup" class="hidden" style="margin:8px 0;"></div>
           <button type="submit" class="btn btn-primary" id="email-submit">Sign in with Email</button>

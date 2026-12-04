@@ -156,6 +156,16 @@ $("toggle-mode").addEventListener("click", () => {
   showStatus("");
 });
 
+async function saveBrowserCredential(email, password) {
+  try {
+    if (!window.PasswordCredential || !navigator.credentials?.store) return;
+    const cred = new window.PasswordCredential({ id: email, password, name: email });
+    await navigator.credentials.store(cred);
+  } catch (_) {
+    // Unsupported or user dismissed — ignore.
+  }
+}
+
 $("email-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("email-submit");
@@ -188,6 +198,7 @@ $("email-form").addEventListener("submit", async (e) => {
         throw error;
       }
       if (data.session && data.user?.email_confirmed_at) {
+        await saveBrowserCredential(email, password);
         renderView(data.session);
       } else {
         resetTurnstile("turnstile-signup");
@@ -199,6 +210,7 @@ $("email-form").addEventListener("submit", async (e) => {
     } else {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      await saveBrowserCredential(email, password);
       renderView(data.session);
     }
   } catch (err) {
