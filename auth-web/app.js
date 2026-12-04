@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
+import { fetchCaptchaEnabled, mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
 
 const SUPABASE_URL = "https://umjlmqeghfrfpduhkits.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5VfWWlMRio4X-dCfq8IZnw_oYPbh6db";
@@ -166,18 +166,22 @@ $("email-form").addEventListener("submit", async (e) => {
 
   try {
     if (isSignUpMode) {
-      const captchaToken = getTurnstileToken("turnstile-signup");
-      if (!captchaToken) {
+      const captchaRequired = await fetchCaptchaEnabled();
+      const captchaToken = captchaRequired ? getTurnstileToken("turnstile-signup") : "";
+      if (captchaRequired && !captchaToken) {
         showStatus("Please complete the Cloudflare verification check before creating an account.", "error");
         return;
+      }
+      const signUpOptions = {
+        emailRedirectTo: `${window.location.origin}/verify`,
+      };
+      if (captchaToken) {
+        signUpOptions.captchaToken = captchaToken;
       }
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: {
-          captchaToken,
-          emailRedirectTo: `${window.location.origin}/verify`,
-        },
+        options: signUpOptions,
       });
       if (error) {
         resetTurnstile("turnstile-signup");

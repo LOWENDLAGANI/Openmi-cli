@@ -114,6 +114,7 @@ function formatSettings(row, supabaseUrl) {
   return {
     supabase_url: supabaseUrl,
     ai_enabled: row?.ai_enabled !== false,
+    captcha_enabled: row?.captcha_enabled !== false,
     llm_base_url: row?.llm_base_url || "https://openrouter.ai/api/v1",
     has_api_key: apiKey.trim().length > 0,
     llm_api_key_masked: maskApiKey(apiKey),
@@ -245,6 +246,7 @@ export default async function handler(req, res) {
 
       const patch = { updated_at: new Date().toISOString() };
       if (typeof body.ai_enabled === "boolean") patch.ai_enabled = body.ai_enabled;
+      if (typeof body.captcha_enabled === "boolean") patch.captcha_enabled = body.captcha_enabled;
       if (typeof body.topup_paused === "boolean") patch.topup_paused = body.topup_paused;
       if (typeof body.referral_enabled === "boolean") patch.referral_enabled = body.referral_enabled;
       if (body.referral_inviter_coins !== undefined) {

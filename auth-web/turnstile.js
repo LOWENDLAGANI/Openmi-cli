@@ -3,10 +3,35 @@
 // from https://dash.cloudflare.com/?to=/:account/turnstile
 
 export const TURNSTILE_SITE_KEY = window.OPENMI_TURNSTILE_SITE_KEY || "0x4AAAAAAGYHL3ohFluM7wM3";
+const CAPTCHA_CONFIG_ENDPOINT = "https://umjlmqeghfrfpduhkits.supabase.co/functions/v1/cli-auth/config";
 
 const widgetIds = new Map();
 const tokens = new Map();
 let scriptPromise = null;
+let remoteCaptchaEnabled = true;
+let configPromise = null;
+
+export function fetchCaptchaEnabled() {
+  if (!TURNSTILE_SITE_KEY) {
+    remoteCaptchaEnabled = false;
+    return Promise.resolve(false);
+  }
+  if (configPromise) return configPromise;
+  configPromise = fetch(CAPTCHA_CONFIG_ENDPOINT, { cache: "no-store" })
+    .then((resp) => (resp.ok ? resp.json() : null))
+    .then((data) => {
+      remoteCaptchaEnabled = data?.captcha_enabled !== false;
+      return remoteCaptchaEnabled;
+    })
+    .catch(() => {
+      remoteCaptchaEnabled = true;
+      return true;
+    });
+  return configPromise;
+}
+
+// Prefetch immediately so the toggle state is ready before forms are submitted.
+fetchCaptchaEnabled();
 
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve(window.turnstile);
@@ -36,6 +61,12 @@ export async function mountTurnstile(containerId) {
     el.style.display = "none";
     return;
   }
+  const enabled = await fetchCaptchaEnabled();
+  if (!enabled) {
+    el.style.display = "none";
+    tokens.delete(containerId);
+    return;
+  }
   el.style.display = "";
   try {
     const ts = await loadTurnstileScript();
@@ -58,7 +89,7 @@ export async function mountTurnstile(containerId) {
 }
 
 export function getTurnstileToken(containerId) {
-  if (!TURNSTILE_SITE_KEY) return "";
+  if (!TURNSTILE_SITE_KEY || !remoteCaptchaEnabled) return "";
   const id = widgetIds.get(containerId);
   if (window.turnstile && id !== undefined) {
     const live = window.turnstile.getResponse(id);
@@ -80,5 +111,5 @@ export function resetTurnstile(containerId) {
 }
 
 export function isTurnstileEnabled() {
-  return Boolean(TURNSTILE_SITE_KEY);
+  return Boolean(TURNSTILE_SITE_KEY) && remoteCaptchaEnabled;
 }

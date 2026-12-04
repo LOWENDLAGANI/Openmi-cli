@@ -51,6 +51,14 @@
             <span class="toggle-track"></span>
           </label>
         </div>
+        <div class="status-switch" id="captcha-switch-wrap" title="Toggle Cloudflare Turnstile CAPTCHA across the entire website">
+          <span class="status-dot" id="captcha-status-dot"></span>
+          <span class="status-label" id="captcha-status-label">CAPTCHA…</span>
+          <label class="toggle" aria-label="Toggle global website CAPTCHA">
+            <input type="checkbox" id="captcha-enabled-toggle" />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
         <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh</button>
         <button type="button" class="btn btn-secondary" id="lock-btn">Lock</button>
       </div>
@@ -59,6 +67,13 @@
 
   <main class="container hidden" id="app-main">
     <div id="global-error" class="alert alert-error hidden" role="alert"></div>
+    <div id="captcha-disabled-banner" class="alert alert-warning hidden" role="status">
+      <div>
+        <strong>Website CAPTCHA is currently DISABLED.</strong>
+        Cloudflare Turnstile widgets and server-side verification are bypassed across the website (testing mode). Remember to re-enable it when finished.
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" id="reenable-captcha-btn">Re-enable CAPTCHA</button>
+    </div>
 
     <section class="summary-strip" aria-label="Overview metrics">
       <div class="metric">

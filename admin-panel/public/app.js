@@ -107,6 +107,21 @@ function renderSettings(s) {
   wrap.classList.toggle("is-paused", !s.ai_enabled);
   label.textContent = s.ai_enabled ? "AI Online" : "AI Paused";
 
+  const captchaEnabled = s.captcha_enabled !== false;
+  const captchaToggle = $("captcha-enabled-toggle");
+  const captchaWrap = $("captcha-switch-wrap");
+  const captchaLabel = $("captcha-status-label");
+  if (captchaToggle && captchaWrap && captchaLabel) {
+    captchaToggle.checked = captchaEnabled;
+    captchaWrap.classList.toggle("is-online", captchaEnabled);
+    captchaWrap.classList.toggle("is-paused", !captchaEnabled);
+    captchaLabel.textContent = captchaEnabled ? "CAPTCHA On" : "CAPTCHA Off";
+  }
+  const captchaBanner = $("captcha-disabled-banner");
+  if (captchaBanner) {
+    captchaBanner.classList.toggle("hidden", captchaEnabled);
+  }
+
   $("metric-ai").textContent = s.ai_enabled ? "Online" : "Paused";
   $("metric-ai").style.color = s.ai_enabled ? "var(--ok)" : "var(--danger)";
   $("metric-key").textContent = s.has_api_key ? s.llm_api_key_masked : "Not set (env fallback)";
@@ -986,6 +1001,39 @@ $("ai-enabled-toggle").addEventListener("change", async (e) => {
     e.target.checked = !ai_enabled;
     showToast(err.message, true);
   }
+});
+
+async function setCaptchaEnabled(captcha_enabled) {
+  const toggle = $("captcha-enabled-toggle");
+  const btn = $("reenable-captcha-btn");
+  if (toggle) toggle.disabled = true;
+  if (btn) btn.disabled = true;
+  try {
+    const updated = await api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ captcha_enabled }),
+    });
+    renderSettings(updated);
+    showToast(
+      captcha_enabled
+        ? "Website CAPTCHA is now ENABLED"
+        : "Website CAPTCHA is now DISABLED (testing mode)",
+    );
+  } catch (err) {
+    if (toggle) toggle.checked = !captcha_enabled;
+    showToast(err.message, true);
+  } finally {
+    if (toggle) toggle.disabled = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+$("captcha-enabled-toggle")?.addEventListener("change", (e) => {
+  setCaptchaEnabled(e.target.checked);
+});
+
+$("reenable-captcha-btn")?.addEventListener("click", () => {
+  setCaptchaEnabled(true);
 });
 
 $("save-provider-btn").addEventListener("click", async () => {

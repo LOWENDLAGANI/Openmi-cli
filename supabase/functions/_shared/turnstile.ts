@@ -11,10 +11,38 @@ export interface TurnstileResult {
   message?: string;
 }
 
+// Reads the global `captcha_enabled` flag from `public.app_settings` (controlled by the Admin Panel).
+// Fails closed (returns `true`) if the database cannot be reached or the column is absent.
+export async function isCaptchaEnabled(): Promise<boolean> {
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+  const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+  if (!supabaseUrl || !serviceRoleKey) return true;
+  try {
+    const resp = await fetch(`${supabaseUrl}/rest/v1/app_settings?id=eq.1&select=captcha_enabled`, {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+    });
+    if (!resp.ok) return true;
+    const rows = (await resp.json().catch(() => null)) as Array<{ captcha_enabled?: unknown }> | null;
+    if (Array.isArray(rows) && rows.length > 0 && rows[0]?.captcha_enabled === false) {
+      return false;
+    }
+    return true;
+  } catch (_) {
+    return true;
+  }
+}
+
 export async function verifyTurnstileToken(
   token: string | null | undefined,
   req: Request,
 ): Promise<TurnstileResult> {
+  if (!(await isCaptchaEnabled())) {
+    return { ok: true };
+  }
+
   const secret = (Deno.env.get("TURNSTILE_SECRET_KEY") ?? "").trim();
   if (!secret) {
     if ((Deno.env.get("TURNSTILE_BYPASS_DEV") ?? "").trim().toLowerCase() === "true") {

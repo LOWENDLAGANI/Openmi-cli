@@ -154,7 +154,8 @@ code, .mono {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 /* Global AI Status Switch */
@@ -268,6 +269,17 @@ code, .mono {
   background: var(--danger-bg);
   border-color: #fecaca;
   color: var(--danger);
+}
+
+.alert-warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
 /* Summary Strip */

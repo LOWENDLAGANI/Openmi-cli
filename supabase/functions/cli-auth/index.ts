@@ -7,7 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit, getClientIp, isUpstashConfigured } from "../_shared/upstash.ts";
-import { verifyTurnstileToken } from "../_shared/turnstile.ts";
+import { isCaptchaEnabled, verifyTurnstileToken } from "../_shared/turnstile.ts";
 
 const DEVICE_CODE_TTL_SECONDS = 600; // 10 minutes
 const POLL_INTERVAL_SECONDS = 5;
@@ -107,6 +107,12 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "");
+
+  // GET /config -> public non-secret runtime flags for web pages (e.g. global CAPTCHA toggle)
+  if (req.method === "GET" && path.endsWith("/config")) {
+    const captchaEnabled = await isCaptchaEnabled();
+    return jsonResponse({ captcha_enabled: captchaEnabled }, 200);
+  }
 
   // GET /verify?code=XXXX-XXXX -> redirect to the web approval page
   if (req.method === "GET" && path.endsWith("/verify")) {
