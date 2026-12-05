@@ -52,12 +52,12 @@
           </svg>
         </div>
 
-        <h1 class="minchat-greeting">Analyze a repo</h1>
+        <h1 class="minchat-greeting">Ask Openmi</h1>
 
         <div class="minchat-plan-pill">
           <span id="analyzer-quota-badge">3 free chats</span>
           <span class="minchat-dot" aria-hidden="true">&middot;</span>
-          <a href="/download">Get CLI</a>
+          <a href="/download">Install CLI for 1M free tokens</a>
         </div>
       </div>
     </main>
@@ -73,10 +73,10 @@
             id="analyzer-repo-input"
             type="text"
             class="minchat-repo-input"
-            placeholder="github.com/owner/repo"
+            placeholder="Optional: github.com/owner/repo"
             autocomplete="off"
             spellcheck="false"
-            aria-label="Public GitHub repository URL"
+            aria-label="Optional public GitHub repository URL"
           />
         </div>
 
@@ -85,7 +85,7 @@
             id="analyzer-prompt-input"
             rows="1"
             class="minchat-textarea"
-            placeholder="Ask about this repo"
+            placeholder="Ask anything..."
             maxlength="2000"
             aria-label="Message Openmi"
           ></textarea>
@@ -104,7 +104,7 @@
     </footer>
   </div>
 
-  <script type="module" src="/repo-analyzer.js?v=20261205"></script>
+  <script type="module" src="/repo-analyzer.js?v=20261205b"></script>
   <script src="/guard.js" defer></script>
 </body>
 </html>

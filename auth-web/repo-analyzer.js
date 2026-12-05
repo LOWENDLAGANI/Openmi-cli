@@ -249,8 +249,8 @@ function initRepoAnalyzer() {
     if (promptInput) {
       promptInput.disabled = isExhausted();
       promptInput.placeholder = isExhausted()
-        ? `Resets in ${formatResetCountdown(state.reset_at)} · Get CLI`
-        : "Ask about this repo";
+        ? `Resets in ${formatResetCountdown(state.reset_at)} · Install CLI for 1M free tokens`
+        : "Ask anything...";
     }
     chips.forEach((btn) => {
       btn.disabled = locked;
@@ -340,11 +340,6 @@ function initRepoAnalyzer() {
     const repoVal = (repoInput?.value || "").trim();
     const promptVal = (typeof customPrompt === "string" ? customPrompt : promptInput?.value || "").trim();
 
-    if (!repoVal) {
-      repoInput?.focus();
-      appendSystemError("Paste your public GitHub repository URL first (e.g. https://github.com/owner/repo).");
-      return;
-    }
     if (!promptVal) {
       promptInput?.focus();
       return;
@@ -363,7 +358,7 @@ function initRepoAnalyzer() {
 
     // Reset conversation history if user switched repositories
     const normalizedRepoKey = repoVal.toLowerCase().replace(/\/+$/, "");
-    if (activeRepoKey && activeRepoKey !== normalizedRepoKey) {
+    if (activeRepoKey !== normalizedRepoKey && (activeRepoKey || normalizedRepoKey)) {
       history.length = 0;
     }
     activeRepoKey = normalizedRepoKey;
@@ -407,7 +402,9 @@ function initRepoAnalyzer() {
 
     const statusEl = document.createElement("div");
     statusEl.className = "chat-status";
-    statusEl.innerHTML = `<span class="analyzer-spinner"></span> Connecting to GitHub...`;
+    statusEl.innerHTML = repoVal
+      ? `<span class="analyzer-spinner"></span> Connecting to GitHub...`
+      : `<span class="analyzer-spinner"></span> Thinking...`;
     botBubble.appendChild(statusEl);
 
     const toolsEl = document.createElement("div");
@@ -539,7 +536,7 @@ function initRepoAnalyzer() {
                 foot.className = "chat-turn-meta";
                 const turnTok = Number(evt.turn_tokens) || 0;
                 const remP = Math.max(0, MAX_PROMPTS - state.prompts_used);
-                foot.innerHTML = `<span>${formatTokens(turnTok)} tokens · ${remP} free chat${remP === 1 ? "" : "s"} left</span><span>Read-only · <a href="/download">Install CLI for full access</a></span>`;
+                foot.innerHTML = `<span>${remP} free chat${remP === 1 ? "" : "s"} left · ${formatTokens(turnTok)} tokens</span><span><a href="/download">Install CLI for 1M free tokens</a></span>`;
                 botBubble.appendChild(foot);
               }
 

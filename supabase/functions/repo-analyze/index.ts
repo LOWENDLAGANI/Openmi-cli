@@ -909,10 +909,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const clientId = sanitizeClientId(body.client_id) || headerCid;
-  const parsedRepo = parseGitHubRepo(typeof body.repo === "string" ? body.repo : "");
-  if (!parsedRepo) {
+  const rawRepo = typeof body.repo === "string" ? body.repo.trim() : "";
+  const parsedRepo = rawRepo ? parseGitHubRepo(rawRepo) : null;
+  if (rawRepo && !parsedRepo) {
     return jsonResponse(
-      { error: "Please enter a valid public GitHub repository URL (e.g. https://github.com/owner/repo)." },
+      { error: "Please enter a valid public GitHub repository URL (e.g. https://github.com/owner/repo), or leave it blank to chat directly." },
       400,
     );
   }
@@ -963,7 +964,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (code === -2) {
       return jsonResponse(
         {
-          error: "An analysis is already running from your connection. Please wait for it to finish.",
+          error: "A chat is already running from your connection. Please wait for it to finish.",
           code: "in_flight",
         },
         429,
@@ -972,7 +973,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (code === -1) {
       return jsonResponse(
         {
-          error: "You've used all 3 free repository analyses for the 48-hour window. Install Openmi CLI for 1M free starter tokens or BYOK.",
+          error: "You've used all 3 free chats for the 48-hour window. Install Openmi CLI for 1M free starter tokens or BYOK.",
           code: "prompt_limit_reached",
           prompts_used: usedP,
           prompts_limit: MAX_PROMPTS,
@@ -986,7 +987,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (code === -3) {
       return jsonResponse(
         {
-          error: "You've reached the 1,000,000 token cap across your free analyses. Install Openmi CLI to continue.",
+          error: "You've reached the 1,000,000 token cap across your free chats. Install Openmi CLI to continue.",
           code: "token_limit_reached",
           prompts_used: usedP,
           prompts_limit: MAX_PROMPTS,
@@ -1017,39 +1018,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       let succeeded = false;
 
       try {
-        send({ type: "status", text: `Connecting to github.com/${parsedRepo.owner}/${parsedRepo.repo}...` });
-        const meta = await fetchRepoMetaAndTree(parsedRepo);
-
-        send({
-          type: "repo_meta",
-          owner: meta.owner,
-          repo: meta.repo,
-          branch: meta.branch,
-          stars: meta.stars,
-          language: meta.language,
-          file_count: meta.tree.filter((t) => t.type === "blob").length,
-        });
-
-        // Build top-level summary so Gemini immediately understands the repo layout
-        const topLevel = Array.from(
-          new Set(meta.tree.map((t) => (t.path.includes("/") ? `${t.path.split("/")[0]}/` : t.path))),
-        )
-          .sort()
-          .slice(0, 80);
-
-        const repoContext = [
-          `Repository: https://github.com/${meta.owner}/${meta.repo} (branch: ${meta.branch})`,
-          meta.language ? `Primary language: ${meta.language}` : "",
-          meta.description ? `Description: ${meta.description}` : "",
-          `Total indexed entries: ${meta.tree.length}${meta.truncated ? " (large repo, tree truncated)" : ""}`,
-          `Top-level entries:\n${topLevel.join(", ")}`,
-        ]
-          .filter(Boolean)
-          .join("\n");
-
         const contents: GeminiContent[] = [];
 
-        // Include up to 2 prior turns of concise conversation history for follow-ups on the same repo
+        // Include up to 2 prior turns of concise conversation history
         if (Array.isArray(body.history)) {
           const cleanHistory = body.history
             .filter(
@@ -1067,29 +1038,72 @@ Deno.serve(async (req: Request): Promise<Response> => {
           }
         }
 
-        contents.push({
-          role: "user",
-          parts: [
-            {
-              text: `[Repository Context]\n${repoContext}\n\n[User Request — Read-Only Analysis, No Code Generation]\n${userPrompt}`,
-            },
-          ],
-        });
+        let meta: RepoMeta | null = null;
+        if (parsedRepo) {
+          send({ type: "status", text: `Connecting to github.com/${parsedRepo.owner}/${parsedRepo.repo}...` });
+          meta = await fetchRepoMetaAndTree(parsedRepo);
+
+          send({
+            type: "repo_meta",
+            owner: meta.owner,
+            repo: meta.repo,
+            branch: meta.branch,
+            stars: meta.stars,
+            language: meta.language,
+            file_count: meta.tree.filter((t) => t.type === "blob").length,
+          });
+
+          const topLevel = Array.from(
+            new Set(meta.tree.map((t) => (t.path.includes("/") ? `${t.path.split("/")[0]}/` : t.path))),
+          )
+            .sort()
+            .slice(0, 80);
+
+          const repoContext = [
+            `Repository: https://github.com/${meta.owner}/${meta.repo} (branch: ${meta.branch})`,
+            meta.language ? `Primary language: ${meta.language}` : "",
+            meta.description ? `Description: ${meta.description}` : "",
+            `Total indexed entries: ${meta.tree.length}${meta.truncated ? " (large repo, tree truncated)" : ""}`,
+            `Top-level entries:\n${topLevel.join(", ")}`,
+          ]
+            .filter(Boolean)
+            .join("\n");
+
+          contents.push({
+            role: "user",
+            parts: [
+              {
+                text: `[Repository Context]\n${repoContext}\n\n[User Request — Read-Only Analysis, No Code Generation]\n${userPrompt}`,
+              },
+            ],
+          });
+        } else {
+          send({ type: "status", text: "Thinking..." });
+          contents.push({
+            role: "user",
+            parts: [
+              {
+                text: `[No GitHub repository attached — Read-Only Analysis & Guidance, No Code Generation]\n${userPrompt}`,
+              },
+            ],
+          });
+        }
 
         const fileCache = new Map<string, string>();
         let finalText = "";
+        const maxRounds = meta ? MAX_AGENT_ROUNDS : 1;
 
-        for (let round = 0; round < MAX_AGENT_ROUNDS; round++) {
+        for (let round = 0; round < maxRounds; round++) {
           const remainingBudget = MAX_TOTAL_TOKENS - (currentTokensUsed + turnTokens);
           if (remainingBudget <= 1024) {
             send({
               type: "status",
-              text: "Approaching 1M token cap — wrapping up analysis...",
+              text: "Approaching 1M token cap — wrapping up...",
             });
             break;
           }
 
-          const allowTools = round < MAX_AGENT_ROUNDS - 1 && remainingBudget > 8_000;
+          const allowTools = Boolean(meta) && round < MAX_AGENT_ROUNDS - 1 && remainingBudget > 8_000;
           const gemResp = await callGemini(geminiApiKey, geminiModel, contents, allowTools);
           const roundTokens = gemResp.usageMetadata?.totalTokenCount ?? 0;
           turnTokens += roundTokens;
@@ -1103,7 +1117,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           // Preserve exact model parts (including any thoughtSignature on Gemini 2.5)
           contents.push({ role: "model", parts });
 
-          const functionCalls = parts.filter((p) => p.functionCall && !p.thought);
+          const functionCalls = meta ? parts.filter((p) => p.functionCall && !p.thought) : [];
           const visibleText = parts
             .filter((p) => typeof p.text === "string" && !p.thought)
             .map((p) => p.text!)
@@ -1121,7 +1135,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             const args = (fc.args && typeof fc.args === "object" ? fc.args : {}) as Record<string, unknown>;
             send({ type: "tool_call", tool: fc.name, args });
 
-            const result = await executeReadOnlyTool(fc.name, args, meta, fileCache);
+            const result = await executeReadOnlyTool(fc.name, args, meta!, fileCache);
             send({
               type: "tool_result",
               tool: fc.name,
