@@ -573,7 +573,9 @@ impl AgentSession {
         event_tx: &mpsc::Sender<AgentEvent>,
         cancel: &CancellationToken,
     ) -> Result<(), CoreError> {
+        const MAX_LENGTH_CONTINUATIONS: u32 = 3;
         let mut step: u32 = 0;
+        let mut length_continuations: u32 = 0;
         loop {
             step = step.saturating_add(1);
             if cancel.is_cancelled() {
@@ -606,6 +608,17 @@ impl AgentSession {
             }
 
             if resp.tool_calls.is_empty() {
+                if resp.finish_reason == "length"
+                    && length_continuations < MAX_LENGTH_CONTINUATIONS
+                {
+                    length_continuations += 1;
+                    self.history.push(Message::text(
+                        Role::User,
+                        "Your previous response was cut off because it reached the output token limit. Continue right where you left off and complete the task.",
+                    ));
+                    continue;
+                }
+
                 run_stop_hooks(
                     &self.hooks.stop,
                     &resp.finish_reason,
@@ -620,6 +633,8 @@ impl AgentSession {
                     .await;
                 return Ok(());
             }
+
+            length_continuations = 0;
 
             for call in resp.tool_calls {
                 if cancel.is_cancelled() {

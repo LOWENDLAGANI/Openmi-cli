@@ -369,6 +369,7 @@ pub async fn stream_step(
         let mut text = String::new();
         let mut tool_calls = Vec::new();
         let mut finish_reason = "stop".to_string();
+        let mut saw_done = false;
 
         loop {
             let next_chunk = tokio::select! {
@@ -443,6 +444,7 @@ pub async fn stream_step(
                         finish_reason: reason,
                     } => {
                         finish_reason = reason;
+                        saw_done = true;
                     }
                     SseChunk::Error { code, message } => {
                         let lower_msg = message.to_ascii_lowercase();
@@ -470,6 +472,21 @@ pub async fn stream_step(
                     }
                 }
             }
+        }
+
+        if !saw_done && tool_calls.is_empty() {
+            if text.is_empty() && transient_attempt < MAX_TRANSIENT_RETRIES {
+                transient_attempt += 1;
+                let wait_secs = u64::from(transient_attempt) * 2;
+                tokio::select! {
+                    _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
+                }
+                continue 'outer;
+            }
+            return Err(CoreError::Llm(
+                "upstream stream closed unexpectedly before completion".to_string(),
+            ));
         }
 
         return Ok(StepResponse {
