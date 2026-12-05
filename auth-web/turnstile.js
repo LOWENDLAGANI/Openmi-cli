@@ -54,7 +54,7 @@ function loadTurnstileScript() {
   return scriptPromise;
 }
 
-export async function mountTurnstile(containerId) {
+export async function mountTurnstile(containerId, opts = {}) {
   const el = document.getElementById(containerId);
   if (!el) return;
   if (!TURNSTILE_SITE_KEY) {
@@ -77,7 +77,7 @@ export async function mountTurnstile(containerId) {
     }
     const id = ts.render(el, {
       sitekey: TURNSTILE_SITE_KEY,
-      theme: "dark",
+      theme: opts.theme || "dark",
       callback: (token) => tokens.set(containerId, token),
       "expired-callback": () => tokens.delete(containerId),
       "error-callback": () => tokens.delete(containerId),

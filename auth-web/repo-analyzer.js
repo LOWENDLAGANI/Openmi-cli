@@ -8,7 +8,7 @@ import {
   resetTurnstile,
   isTurnstileEnabled,
   fetchCaptchaEnabled,
-} from "/turnstile.js";
+} from "/turnstile.js?v=20261205";
 
 const ENDPOINT =
   window.OPENMI_ANALYZE_ENDPOINT ||
@@ -324,7 +324,7 @@ function initRepoAnalyzer() {
   fetchCaptchaEnabled().then((enabled) => {
     if (enabled && turnstileWrap) {
       turnstileWrap.style.display = "";
-      mountTurnstile(TURNSTILE_CONTAINER_ID);
+      mountTurnstile(TURNSTILE_CONTAINER_ID, { theme: "light" });
     }
   });
 
@@ -355,7 +355,7 @@ function initRepoAnalyzer() {
       tsToken = getTurnstileToken(TURNSTILE_CONTAINER_ID);
       if (!tsToken) {
         if (turnstileWrap) turnstileWrap.style.display = "";
-        mountTurnstile(TURNSTILE_CONTAINER_ID);
+        mountTurnstile(TURNSTILE_CONTAINER_ID, { theme: "light" });
         appendSystemError("Please complete the quick Cloudflare check below, then press Send again.");
         return;
       }
