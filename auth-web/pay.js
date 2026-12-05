@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js";
+import { mountTurnstile, getTurnstileToken, resetTurnstile } from "/turnstile.js?v=20261205a";
 import {
   initCurrency,
   getCurrencyState,
