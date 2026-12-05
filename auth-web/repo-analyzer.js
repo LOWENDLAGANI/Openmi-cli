@@ -238,7 +238,9 @@ function initRepoAnalyzer() {
     const promptsLeft = Math.max(0, MAX_PROMPTS - state.prompts_used);
     const tokensLeft = Math.max(0, MAX_TOKENS - state.tokens_used);
     if (quotaBadge) {
-      quotaBadge.textContent = `${promptsLeft}/${MAX_PROMPTS} chats · ${formatTokens(tokensLeft)} tokens left · Read-only`;
+      quotaBadge.textContent = isExhausted()
+        ? `Limit reached`
+        : `${promptsLeft} free chat${promptsLeft === 1 ? "" : "s"}`;
       quotaBadge.classList.toggle("is-exhausted", isExhausted());
     }
 
@@ -247,8 +249,8 @@ function initRepoAnalyzer() {
     if (promptInput) {
       promptInput.disabled = isExhausted();
       promptInput.placeholder = isExhausted()
-        ? `Free limit reached (resets in ${formatResetCountdown(state.reset_at)}) — install Openmi CLI below`
-        : "Ask a question about your repository...";
+        ? `Resets in ${formatResetCountdown(state.reset_at)} · Get CLI`
+        : "Ask about this repo";
     }
     chips.forEach((btn) => {
       btn.disabled = locked;
