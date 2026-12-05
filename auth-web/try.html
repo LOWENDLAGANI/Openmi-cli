@@ -11,7 +11,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Openmi" />
   <meta property="og:title" content="Try Openmi Live — Analyze any GitHub repo" />
-  <meta property="og:description" content="Paste any public GitHub repository URL and watch Openmi browse and analyze it live in read-only mode — no signup required." />
+  <meta property="og:description" content="Paste any public GitHub repository URL and chat with Openmi in read-only mode — no signup required." />
   <meta property="og:url" content="https://www.openmi.space/try" />
   <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -33,88 +33,90 @@
 
         <h1 class="try-title">Analyze any public GitHub repo.</h1>
         <p class="try-subtitle">
-          Paste a GitHub URL and watch Openmi browse the real repository with <code>list_dir</code>, <code>glob</code>, <code>grep</code>, and <code>read_file</code>. 3 free prompts (1M total token cap per 48h) &mdash; analysis only, no code writing.
+          Paste your GitHub repository URL and ask a question. Openmi browses your real repository in read-only mode (3 free chats, 1M total token cap per 48h &mdash; analysis only, no code writing).
         </p>
       </div>
     </section>
 
-    <section class="preview-section" aria-label="Live GitHub repository analyzer">
+    <section class="chat-section" aria-label="Live GitHub repository chatbot">
       <div class="container">
-        <div class="terminal-frame-wrap">
-          <div class="terminal-window">
-            <div class="terminal-chrome">
-              <div class="terminal-dots" aria-hidden="true">
-                <span class="terminal-dot is-pink"></span>
-                <span class="terminal-dot is-lime"></span>
-                <span class="terminal-dot"></span>
+        <div class="chat-shell" id="repo-analyzer">
+          <!-- Chat Header -->
+          <div class="chat-header">
+            <div class="chat-header-left">
+              <span class="chat-avatar-badge" aria-hidden="true">&#10022;</span>
+              <div class="chat-header-meta">
+                <div class="chat-header-title">Openmi Repo Assistant</div>
+                <div class="chat-header-sub" id="analyzer-repo-label">Paste a public GitHub repo to begin</div>
               </div>
-              <div class="terminal-title" id="analyzer-repo-label">openmi --permission read-only</div>
-              <span class="terminal-badge">read-only</span>
             </div>
+            <span class="chat-quota-pill" id="analyzer-quota-badge">3/3 chats &middot; 1.0M tokens left &middot; Read-only</span>
+          </div>
 
-            <div class="terminal-body">
-              <div id="repo-analyzer">
-                <div class="tui-bar">
-                  <span><span class="tui-brand">&#10022; Openmi Live</span> <span class="tui-meta">&middot; real GitHub browser &middot; analyze only</span></span>
-                  <span class="tui-credits" id="analyzer-quota-badge">3/3 prompts &middot; 1.0M tokens left &middot; read-only</span>
-                </div>
+          <!-- GitHub Repo URL Input -->
+          <div class="chat-repo-bar">
+            <label class="chat-repo-label" for="analyzer-repo-input">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+              </svg>
+              <span>Repository</span>
+            </label>
+            <input
+              id="analyzer-repo-input"
+              type="text"
+              class="chat-repo-input"
+              placeholder="https://github.com/owner/repo"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Your public GitHub repository URL"
+            />
+          </div>
 
-                <div class="analyzer-repo-row">
-                  <label class="analyzer-repo-prefix" for="analyzer-repo-input">github</label>
-                  <input
-                    id="analyzer-repo-input"
-                    type="text"
-                    class="analyzer-repo-input"
-                    placeholder="Paste your public GitHub URL (e.g. https://github.com/owner/repo)"
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label="Your public GitHub repository URL"
-                  />
-                </div>
-
-                <div class="analyzer-chips" aria-label="Suggested repository analysis prompts">
-                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Analyze the overall architecture, main entry points, and how the core modules fit together.">
-                    Architecture &amp; entry points
-                  </button>
-                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Inspect the core logic and identify potential bugs, race conditions, or edge cases.">
-                    Find bugs &amp; edge cases
-                  </button>
-                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Run a read-only security and performance audit across the key files and highlight the top risks.">
-                    Security &amp; perf audit
-                  </button>
-                </div>
-
-                <div class="analyzer-transcript" id="analyzer-transcript" aria-live="polite">
-                  <div class="analyzer-empty">
-                    <p class="tui-line">
-                      Paste any <strong>public GitHub repo URL</strong> above and click a prompt (or type your own). Openmi will inspect real files directly from GitHub.
-                    </p>
-                    <p class="tui-line tui-meta" style="margin-bottom:0;">
-                      No signup required &middot; 3 free prompts (1M total token cap per 48h) &middot; Strict read-only analysis (no code writing).
-                    </p>
-                  </div>
-                </div>
-
-                <div class="analyzer-input-row">
-                  <span class="analyzer-prompt-caret" aria-hidden="true">&gt;</span>
-                  <input
-                    id="analyzer-prompt-input"
-                    type="text"
-                    class="analyzer-prompt-input"
-                    placeholder="Ask anything about this repo (read-only analysis, no code writing)..."
-                    maxlength="2000"
-                    autocomplete="off"
-                    aria-label="Repository analysis prompt"
-                  />
-                  <button type="button" id="analyzer-send-btn" class="analyzer-send-btn">
-                    Analyze
-                  </button>
-                </div>
-
-                <div id="analyzer-turnstile-wrap" class="analyzer-turnstile-wrap" style="display:none;">
-                  <div id="analyzer-turnstile"></div>
-                </div>
+          <!-- Chat Messages Thread -->
+          <div class="chat-messages" id="analyzer-transcript" aria-live="polite">
+            <div class="chat-empty analyzer-empty">
+              <div class="chat-empty-title">Ask anything about your repository</div>
+              <p class="chat-empty-text">
+                Paste your public GitHub URL above, then pick a starter question or type your own below. Openmi reads real files from your repo and gives structured analysis without modifying or writing code.
+              </p>
+              <div class="chat-suggestions" aria-label="Suggested questions">
+                <button type="button" class="chat-suggestion-btn" data-analyzer-prompt="Analyze the overall architecture, main entry points, and how the core modules fit together.">
+                  <span class="chat-suggestion-title">Architecture &amp; entry points</span>
+                  <span class="chat-suggestion-desc">Map key modules and execution flow</span>
+                </button>
+                <button type="button" class="chat-suggestion-btn" data-analyzer-prompt="Inspect the core logic and identify potential bugs, race conditions, or edge cases.">
+                  <span class="chat-suggestion-title">Find bugs &amp; edge cases</span>
+                  <span class="chat-suggestion-desc">Spot subtle logic or concurrency issues</span>
+                </button>
+                <button type="button" class="chat-suggestion-btn" data-analyzer-prompt="Run a read-only security and performance audit across the key files and highlight the top risks.">
+                  <span class="chat-suggestion-title">Security &amp; perf audit</span>
+                  <span class="chat-suggestion-desc">Review top security and latency risks</span>
+                </button>
               </div>
+            </div>
+          </div>
+
+          <!-- Chat Composer -->
+          <div class="chat-composer-wrap">
+            <div class="chat-composer">
+              <textarea
+                id="analyzer-prompt-input"
+                rows="1"
+                class="chat-composer-input"
+                placeholder="Ask a question about your repository..."
+                maxlength="2000"
+                aria-label="Message Openmi"
+              ></textarea>
+              <button type="button" id="analyzer-send-btn" class="chat-send-btn">
+                Send
+              </button>
+            </div>
+            <div class="chat-composer-hint">
+              <span>Enter to send &middot; Shift+Enter for new line</span>
+              <span>Read-only analysis &middot; Need file edits? <a href="/download">Install Openmi CLI</a></span>
+            </div>
+            <div id="analyzer-turnstile-wrap" class="analyzer-turnstile-wrap" style="display:none;">
+              <div id="analyzer-turnstile"></div>
             </div>
           </div>
         </div>
@@ -126,7 +128,7 @@
         <div class="callout-band">
           <div class="callout-copy">
             <h2>Want Openmi to edit files locally?</h2>
-            <p>Install the native Rust CLI for exact-byte <code>/diff</code> &amp; <code>/undo</code>, 1M free starter tokens, or bring your own API keys.</p>
+            <p>Install the native Rust CLI for full access, exact-byte <code>/diff</code> &amp; <code>/undo</code>, 1M free starter tokens, or bring your own API keys.</p>
           </div>
           <div class="callout-actions">
             <a href="/download" class="btn btn-hero">Install CLI</a>

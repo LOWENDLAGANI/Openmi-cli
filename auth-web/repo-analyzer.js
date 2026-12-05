@@ -199,7 +199,7 @@ function renderAnalysisMarkdown(rawText) {
       continue;
     }
     closeList();
-    out.push(`<p class="tui-line">${renderInlineMarkdown(escaped)}</p>`);
+    out.push(`<p class="chat-p">${renderInlineMarkdown(escaped)}</p>`);
   }
   closeList();
   return out.join("");
@@ -238,7 +238,7 @@ function initRepoAnalyzer() {
     const promptsLeft = Math.max(0, MAX_PROMPTS - state.prompts_used);
     const tokensLeft = Math.max(0, MAX_TOKENS - state.tokens_used);
     if (quotaBadge) {
-      quotaBadge.textContent = `${promptsLeft}/${MAX_PROMPTS} prompts · ${formatTokens(tokensLeft)} tokens left · read-only`;
+      quotaBadge.textContent = `${promptsLeft}/${MAX_PROMPTS} chats · ${formatTokens(tokensLeft)} tokens left · Read-only`;
       quotaBadge.classList.toggle("is-exhausted", isExhausted());
     }
 
@@ -248,7 +248,7 @@ function initRepoAnalyzer() {
       promptInput.disabled = isExhausted();
       promptInput.placeholder = isExhausted()
         ? `Free limit reached (resets in ${formatResetCountdown(state.reset_at)}) — install Openmi CLI below`
-        : "Ask anything about this repo (read-only analysis, no code writing)...";
+        : "Ask a question about your repository...";
     }
     chips.forEach((btn) => {
       btn.disabled = locked;
@@ -268,13 +268,13 @@ function initRepoAnalyzer() {
     const headline =
       reason === "token_limit_reached"
         ? "1M free web analysis tokens used."
-        : "3/3 free web repo analyses complete.";
+        : "3/3 free web chats complete.";
     card.innerHTML = `
       <div class="analyzer-convert-head">
-        <span class="tui-brand">&#10022; ${escapeHtml(headline)}</span>
-        <span class="tui-meta">Resets in ${escapeHtml(formatResetCountdown(state.reset_at))}</span>
+        <span class="chat-convert-title">&#10022; ${escapeHtml(headline)}</span>
+        <span class="chat-convert-reset">Resets in ${escapeHtml(formatResetCountdown(state.reset_at))}</span>
       </div>
-      <p class="tui-line" style="margin:6px 0 10px;">
+      <p class="chat-convert-text">
         Want Openmi to edit files, run tests, and roll back with exact-byte <code>/diff</code> &amp; <code>/undo</code> on your local repo?
         Includes <strong>1M free starter tokens</strong> or bring your own API key (BYOK).
       </p>
@@ -354,7 +354,7 @@ function initRepoAnalyzer() {
       if (!tsToken) {
         if (turnstileWrap) turnstileWrap.style.display = "";
         mountTurnstile(TURNSTILE_CONTAINER_ID);
-        appendSystemError("Please complete the quick Cloudflare check below, then press Analyze again.");
+        appendSystemError("Please complete the quick Cloudflare check below, then press Send again.");
         return;
       }
     }
@@ -368,37 +368,56 @@ function initRepoAnalyzer() {
     state.last_repo = repoVal;
     saveLocalState(state);
 
-    // Clear welcome placeholder on first run
+    // Clear welcome state & inline error notice on first run
     const emptyState = transcriptEl?.querySelector(".analyzer-empty");
     if (emptyState) emptyState.remove();
+    const prevNotice = transcriptEl?.querySelector(".analyzer-inline-notice");
+    if (prevNotice) prevNotice.remove();
 
     isRunning = true;
-    if (promptInput) promptInput.value = "";
+    if (promptInput) {
+      promptInput.value = "";
+      promptInput.style.height = "auto";
+    }
     updateQuotaUI();
 
-    // Render user turn
-    const turnWrap = document.createElement("div");
-    turnWrap.className = "analyzer-turn";
+    // User bubble (right-aligned)
+    const userRow = document.createElement("div");
+    userRow.className = "chat-msg chat-msg-user";
+    const userBubble = document.createElement("div");
+    userBubble.className = "chat-bubble chat-bubble-user";
+    userBubble.textContent = promptVal;
+    userRow.appendChild(userBubble);
+    transcriptEl?.appendChild(userRow);
 
-    const userEl = document.createElement("p");
-    userEl.className = "tui-line tui-user";
-    userEl.textContent = promptVal;
-    turnWrap.appendChild(userEl);
+    // Assistant bubble (left-aligned)
+    const botRow = document.createElement("div");
+    botRow.className = "chat-msg chat-msg-bot";
+
+    const avatar = document.createElement("div");
+    avatar.className = "chat-msg-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.innerHTML = "&#10022;";
+    botRow.appendChild(avatar);
+
+    const botBubble = document.createElement("div");
+    botBubble.className = "chat-bubble chat-bubble-bot";
 
     const statusEl = document.createElement("div");
-    statusEl.className = "tui-tool analyzer-status";
+    statusEl.className = "chat-status";
     statusEl.innerHTML = `<span class="analyzer-spinner"></span> Connecting to GitHub...`;
-    turnWrap.appendChild(statusEl);
+    botBubble.appendChild(statusEl);
 
     const toolsEl = document.createElement("div");
-    toolsEl.className = "analyzer-tools";
-    turnWrap.appendChild(toolsEl);
+    toolsEl.className = "chat-tools";
+    botBubble.appendChild(toolsEl);
 
     const answerEl = document.createElement("div");
-    answerEl.className = "analyzer-answer";
-    turnWrap.appendChild(answerEl);
+    answerEl.className = "chat-answer";
+    botBubble.appendChild(answerEl);
 
-    transcriptEl?.appendChild(turnWrap);
+    botRow.appendChild(botBubble);
+    transcriptEl?.appendChild(botRow);
     scrollTranscript();
 
     let answerRaw = "";
@@ -433,9 +452,9 @@ function initRepoAnalyzer() {
         saveLocalState(state);
         statusEl.remove();
         const errBox = document.createElement("div");
-        errBox.className = "tui-tool analyzer-error";
+        errBox.className = "chat-error";
         errBox.textContent = errData.error || `Request failed (HTTP ${resp.status}).`;
-        turnWrap.appendChild(errBox);
+        botBubble.appendChild(errBox);
         if (errData.code === "prompt_limit_reached" || errData.code === "token_limit_reached") {
           appendConvertBanner(errData.code);
         }
@@ -472,21 +491,19 @@ function initRepoAnalyzer() {
               statusEl.innerHTML = `<span class="analyzer-spinner"></span> ${escapeHtml(evt.text || "Analyzing...")}`;
             } else if (evt.type === "repo_meta") {
               if (repoLabel) {
-                repoLabel.textContent = `${evt.owner}/${evt.repo}@${evt.branch} (${evt.file_count} files)`;
+                repoLabel.textContent = `${evt.owner}/${evt.repo} (${evt.branch} · ${evt.file_count} files)`;
               }
-              statusEl.innerHTML = `<span class="analyzer-spinner"></span> Browsing ${escapeHtml(evt.owner)}/${escapeHtml(evt.repo)} in read-only mode...`;
+              statusEl.innerHTML = `<span class="analyzer-spinner"></span> Browsing ${escapeHtml(evt.owner)}/${escapeHtml(evt.repo)}...`;
             } else if (evt.type === "tool_call") {
               const target =
                 evt.args?.path || evt.args?.pattern || evt.args?.query || ".";
-              statusEl.innerHTML = `<span class="analyzer-spinner"></span> Running <code>${escapeHtml(evt.tool)}</code> on <span class="path">${escapeHtml(String(target))}</span>...`;
+              statusEl.innerHTML = `<span class="analyzer-spinner"></span> Checking <code>${escapeHtml(String(target))}</code>...`;
             } else if (evt.type === "tool_result") {
-              const row = document.createElement("div");
-              row.className = "tui-tool";
-              const icon = evt.ok
-                ? `<span class="ok">&#10003;</span>`
-                : `<span class="err">&#10007;</span>`;
-              row.innerHTML = `${icon} ${escapeHtml(evt.tool)} <span class="path">${escapeHtml(evt.summary || "")}</span>`;
-              toolsEl.appendChild(row);
+              const pill = document.createElement("span");
+              pill.className = evt.ok ? "chat-tool-pill" : "chat-tool-pill is-err";
+              const icon = evt.ok ? "&#10003;" : "&#10007;";
+              pill.innerHTML = `<span class="chat-tool-icon">${icon}</span> ${escapeHtml(evt.tool)}: ${escapeHtml(evt.summary || "")}`;
+              toolsEl.appendChild(pill);
               scrollTranscript();
             } else if (evt.type === "text_delta") {
               statusEl.style.display = "none";
@@ -496,9 +513,9 @@ function initRepoAnalyzer() {
             } else if (evt.type === "error") {
               statusEl.style.display = "none";
               const errBox = document.createElement("div");
-              errBox.className = "tui-tool analyzer-error";
+              errBox.className = "chat-error";
               errBox.textContent = evt.message || "Analysis failed.";
-              turnWrap.appendChild(errBox);
+              botBubble.appendChild(errBox);
             } else if (evt.type === "done") {
               statusEl.remove();
               if (typeof evt.prompts_used === "number") {
@@ -517,11 +534,11 @@ function initRepoAnalyzer() {
                 history.push({ role: "assistant", content: answerRaw.trim() });
 
                 const foot = document.createElement("div");
-                foot.className = "analyzer-turn-meta";
+                foot.className = "chat-turn-meta";
                 const turnTok = Number(evt.turn_tokens) || 0;
                 const remP = Math.max(0, MAX_PROMPTS - state.prompts_used);
-                foot.innerHTML = `<span>${formatTokens(turnTok)} tokens used · ${remP} free prompt${remP === 1 ? "" : "s"} left</span><span>Read-only mode · <a href="/download">Install CLI to edit files</a></span>`;
-                turnWrap.appendChild(foot);
+                foot.innerHTML = `<span>${formatTokens(turnTok)} tokens · ${remP} free chat${remP === 1 ? "" : "s"} left</span><span>Read-only · <a href="/download">Install CLI for full access</a></span>`;
+                botBubble.appendChild(foot);
               }
 
               if (isExhausted()) {
@@ -536,10 +553,10 @@ function initRepoAnalyzer() {
     } catch (err) {
       statusEl.remove();
       const errBox = document.createElement("div");
-      errBox.className = "tui-tool analyzer-error";
+      errBox.className = "chat-error";
       errBox.textContent =
-        err instanceof Error ? err.message : "Network error while contacting Openmi analyzer.";
-      turnWrap.appendChild(errBox);
+        err instanceof Error ? err.message : "Network error while contacting Openmi.";
+      botBubble.appendChild(errBox);
     } finally {
       isRunning = false;
       if (isTurnstileEnabled()) {
@@ -555,11 +572,17 @@ function initRepoAnalyzer() {
     const prev = transcriptEl.querySelector(".analyzer-inline-notice");
     if (prev) prev.remove();
     const el = document.createElement("div");
-    el.className = "tui-tool analyzer-error analyzer-inline-notice";
+    el.className = "chat-error analyzer-inline-notice";
     el.textContent = msg;
     transcriptEl.appendChild(el);
     scrollTranscript();
   }
+
+  // Auto-resize textarea
+  promptInput?.addEventListener("input", () => {
+    promptInput.style.height = "auto";
+    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 140)}px`;
+  });
 
   // Event listeners
   sendBtn?.addEventListener("click", () => runAnalysis());
