@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="theme-color" content="#FFB5D8" />
+  <meta name="description" content="Try Openmi live on any public GitHub repository without signing up. Read-only AI codebase analysis powered by real GitHub file browsing." />
+  <title>Try Openmi Live — Analyze any GitHub repo</title>
+  <link rel="canonical" href="https://www.openmi.space/try" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Openmi" />
+  <meta property="og:title" content="Try Openmi Live — Analyze any GitHub repo" />
+  <meta property="og:description" content="Paste any public GitHub repository URL and watch Openmi browse and analyze it live in read-only mode — no signup required." />
+  <meta property="og:url" content="https://www.openmi.space/try" />
+  <meta property="og:image" content="https://www.openmi.space/og-image.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/site.css" />
+  <link rel="stylesheet" href="/nav.css" />
+</head>
+<body>
+  <div id="openmi-nav"></div>
+
+  <main>
+    <section class="try-hero">
+      <div class="container">
+        <div class="try-topbar">
+          <a href="/" class="btn btn-secondary btn-sm">&larr; Back to Landing Page</a>
+          <span class="try-pill"><span class="live-dot" aria-hidden="true"></span>No signup &middot; Read-only mode</span>
+        </div>
+
+        <h1 class="try-title">Analyze any public GitHub repo.</h1>
+        <p class="try-subtitle">
+          Paste a GitHub URL and watch Openmi browse the real repository with <code>list_dir</code>, <code>glob</code>, <code>grep</code>, and <code>read_file</code>. 3 free prompts (1M total token cap per 48h) &mdash; analysis only, no code writing.
+        </p>
+      </div>
+    </section>
+
+    <section class="preview-section" aria-label="Live GitHub repository analyzer">
+      <div class="container">
+        <div class="terminal-frame-wrap">
+          <div class="terminal-window">
+            <div class="terminal-chrome">
+              <div class="terminal-dots" aria-hidden="true">
+                <span class="terminal-dot is-pink"></span>
+                <span class="terminal-dot is-lime"></span>
+                <span class="terminal-dot"></span>
+              </div>
+              <div class="terminal-title" id="analyzer-repo-label">openmi --permission read-only</div>
+              <span class="terminal-badge">read-only</span>
+            </div>
+
+            <div class="terminal-body">
+              <div id="repo-analyzer">
+                <div class="tui-bar">
+                  <span><span class="tui-brand">&#10022; Openmi Live</span> <span class="tui-meta">&middot; real GitHub browser &middot; analyze only</span></span>
+                  <span class="tui-credits" id="analyzer-quota-badge">3/3 prompts &middot; 1.0M tokens left &middot; read-only</span>
+                </div>
+
+                <div class="analyzer-repo-row">
+                  <label class="analyzer-repo-prefix" for="analyzer-repo-input">github</label>
+                  <input
+                    id="analyzer-repo-input"
+                    type="text"
+                    class="analyzer-repo-input"
+                    placeholder="Paste your public GitHub URL (e.g. https://github.com/owner/repo)"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Your public GitHub repository URL"
+                  />
+                </div>
+
+                <div class="analyzer-chips" aria-label="Suggested repository analysis prompts">
+                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Analyze the overall architecture, main entry points, and how the core modules fit together.">
+                    Architecture &amp; entry points
+                  </button>
+                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Inspect the core logic and identify potential bugs, race conditions, or edge cases.">
+                    Find bugs &amp; edge cases
+                  </button>
+                  <button type="button" class="analyzer-chip" data-analyzer-prompt="Run a read-only security and performance audit across the key files and highlight the top risks.">
+                    Security &amp; perf audit
+                  </button>
+                </div>
+
+                <div class="analyzer-transcript" id="analyzer-transcript" aria-live="polite">
+                  <div class="analyzer-empty">
+                    <p class="tui-line">
+                      Paste any <strong>public GitHub repo URL</strong> above and click a prompt (or type your own). Openmi will inspect real files directly from GitHub.
+                    </p>
+                    <p class="tui-line tui-meta" style="margin-bottom:0;">
+                      No signup required &middot; 3 free prompts (1M total token cap per 48h) &middot; Strict read-only analysis (no code writing).
+                    </p>
+                  </div>
+                </div>
+
+                <div class="analyzer-input-row">
+                  <span class="analyzer-prompt-caret" aria-hidden="true">&gt;</span>
+                  <input
+                    id="analyzer-prompt-input"
+                    type="text"
+                    class="analyzer-prompt-input"
+                    placeholder="Ask anything about this repo (read-only analysis, no code writing)..."
+                    maxlength="2000"
+                    autocomplete="off"
+                    aria-label="Repository analysis prompt"
+                  />
+                  <button type="button" id="analyzer-send-btn" class="analyzer-send-btn">
+                    Analyze
+                  </button>
+                </div>
+
+                <div id="analyzer-turnstile-wrap" class="analyzer-turnstile-wrap" style="display:none;">
+                  <div id="analyzer-turnstile"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:0;">
+      <div class="container">
+        <div class="callout-band">
+          <div class="callout-copy">
+            <h2>Want Openmi to edit files locally?</h2>
+            <p>Install the native Rust CLI for exact-byte <code>/diff</code> &amp; <code>/undo</code>, 1M free starter tokens, or bring your own API keys.</p>
+          </div>
+          <div class="callout-actions">
+            <a href="/download" class="btn btn-hero">Install CLI</a>
+            <a href="/" class="btn btn-secondary" style="padding:14px 20px;">&larr; Back to Home</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="/" class="brand-link" style="font-size:14px;">
+        <span class="brand-mark" style="width:28px;height:28px;font-size:13px;" aria-hidden="true"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M54.3 11.2A37.5 38.8 0 1 0 54.3 88.8A37.5 38.8 0 1 0 54.3 11.2ZM54.3 23.4A21.7 26.6 0 1 1 54.3 76.6A21.7 26.6 0 1 1 54.3 23.4Z"/><rect x="8" y="36.2" width="78" height="13.8"/></svg></span>
+        <span>Openmi CLI</span>
+      </a>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/download">Download</a>
+        <a href="/pay">Passes</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="https://github.com/LOWENDLAGANI/Openmi-cli" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/site.js"></script>
+  <script type="module" src="/repo-analyzer.js"></script>
+  <script src="/nav.js"></script>
+  <script src="/guard.js" defer></script>
+</body>
+</html>

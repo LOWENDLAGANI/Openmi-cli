@@ -40,4 +40,7 @@ verify_jwt = false
 [functions.sociabuzz-webhook]
 verify_jwt = false
 
+[functions.repo-analyze]
+verify_jwt = false
+
 

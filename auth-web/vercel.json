@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/try", "destination": "/try.html" },
+    { "source": "/analyze", "destination": "/try.html" },
     { "source": "/dashboard", "destination": "/dashboard.html" },
     { "source": "/download", "destination": "/download.html" },
     { "source": "/verify", "destination": "/verify.html" },
