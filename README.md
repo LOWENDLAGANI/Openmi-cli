@@ -185,4 +185,4 @@ Configure stdio MCP servers globally (see Files above) or per-project in `.openm
 - `crates/openmi-core` — UI-agnostic `AgentSession`, `AgentEvent` stream, `PermissionMode`, SSE proxy client, built-in tools, MCP client & dynamic `ToolRegistry`, model/credit catalog.
 - `crates/openmi-cli` — `openmi` binary (`login`, `logout`, `whoami`, `models`, `credits`, `mcp list`, `run`, `tui`, `update`, `smoke-test`).
 - `supabase/` — Edge Functions (`cli-auth`, `models`, `credits`, `chat`, `payments`) and SQL migrations. See [docs/SUPABASE_DEPLOY.md](docs/SUPABASE_DEPLOY.md).
-- `auth-web/` — device-login approval and payment web pages; `admin-panel/` — admin UI for backend settings.
+- Web UI (`auth-web` and `admin-panel`) has moved to [LOWENDLAGANI/openmi-website](https://github.com/LOWENDLAGANI/openmi-website).
