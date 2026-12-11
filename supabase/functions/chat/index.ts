@@ -428,6 +428,7 @@ interface CatalogModel {
   credit_cost?: number;
   token_multiplier?: number;
   paid_only?: boolean;
+  ultra_only?: boolean;
   base_url?: string;
   api_key?: string;
   fallbacks?: ModelFallback[];
@@ -509,7 +510,7 @@ function resolveModelPricing(
   upstreamModel: string,
   fallbackCost: number,
   fallbackMultiplier: number,
-): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean } {
+): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean; ultraOnly: boolean } {
   const reqNorm = requestedModel.trim();
   const upNorm = upstreamModel.trim();
   const byRequested = catalog.find((m) => typeof m.id === "string" && m.id.trim() === reqNorm);
@@ -531,12 +532,19 @@ function resolveModelPricing(
     multSource.token_multiplier >= 0
       ? multSource.token_multiplier
       : fallbackMultiplier;
-  const paidOnly = byRequested
-    ? Boolean(byRequested.paid_only)
+  const ultraOnly = byRequested
+    ? Boolean(byRequested.ultra_only)
     : isDefaultAlias
       ? false
-      : Boolean(byUpstream?.paid_only);
-  return { passModelId, creditCost, tokenMultiplier, paidOnly };
+      : Boolean(byUpstream?.ultra_only);
+  const paidOnly =
+    ultraOnly ||
+    (byRequested
+      ? Boolean(byRequested.paid_only)
+      : isDefaultAlias
+        ? false
+        : Boolean(byUpstream?.paid_only));
+  return { passModelId, creditCost, tokenMultiplier, paidOnly, ultraOnly };
 }
 
 Deno.serve(async (req: Request) => {
@@ -921,7 +929,7 @@ Deno.serve(async (req: Request) => {
         503,
       );
     }
-    const { passModelId, tokenMultiplier, paidOnly } = resolveModelPricing(
+    const { passModelId, tokenMultiplier, paidOnly, ultraOnly } = resolveModelPricing(
       dbModels,
       requestedModel,
       upstreamModel,
@@ -965,6 +973,18 @@ Deno.serve(async (req: Request) => {
             topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
           },
           429,
+        );
+      }
+
+      if (ultraOnly && !Boolean(res.is_ultra)) {
+        return jsonResponse(
+          {
+            error: "plan_required",
+            message: `Model '${passModelId}' requires an active Ultra pass. Upgrade at ${upgradeLink}`,
+            upgrade_url: upgradeLink,
+            payment_link: dbPaymentLink,
+          },
+          403,
         );
       }
 

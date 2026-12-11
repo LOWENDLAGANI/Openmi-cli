@@ -276,12 +276,20 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                 app.push_system("Permission mode switched to FullAccess.");
                             }
                             KeyAction::SelectedModel(chosen) => {
+                                let can_use_ultra = app
+                                    .credit_status
+                                    .as_ref()
+                                    .map(|cs| cs.can_use_ultra_models())
+                                    .unwrap_or(false);
                                 let can_use_paid = app
                                     .credit_status
                                     .as_ref()
                                     .map(|cs| cs.can_use_paid_models())
                                     .unwrap_or(false);
-                                if chosen.paid_only && !chosen.is_byok && !can_use_paid {
+                                let locked = !chosen.is_byok
+                                    && ((chosen.ultra_only && !can_use_ultra)
+                                        || (chosen.paid_only && !can_use_paid));
+                                if locked {
                                     app.push_system(format_model_switch_message(&app, &chosen));
                                 } else {
                                     app.model = chosen.id.clone();
@@ -553,13 +561,27 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 })
                                                 .map(|(id, _)| id.clone())
                                                 .unwrap_or(m);
+                                            let can_use_ultra = app
+                                                .credit_status
+                                                .as_ref()
+                                                .map(|cs| cs.can_use_ultra_models())
+                                                .unwrap_or(false);
                                             let can_use_paid = app
                                                 .credit_status
                                                 .as_ref()
                                                 .map(|cs| cs.can_use_paid_models())
                                                 .unwrap_or(false);
                                             let shown = app.display_name_for(&m).to_string();
-                                            if app.is_model_paid_only(&m) && !can_use_paid {
+                                            if app.is_model_ultra_only(&m) && !can_use_ultra {
+                                                let url = app
+                                                    .credit_status
+                                                    .as_ref()
+                                                    .map(|cs| cs.effective_upgrade_url())
+                                                    .unwrap_or("https://www.openmi.space/pay");
+                                                app.push_system(format!(
+                                                    "Locked: {shown} requires an active Ultra pass. Upgrade: {url}"
+                                                ));
+                                            } else if app.is_model_paid_only(&m) && !can_use_paid {
                                                 let url = app
                                                     .credit_status
                                                     .as_ref()
@@ -952,11 +974,28 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             chosen.name()
         );
     }
+    let can_use_ultra = app
+        .credit_status
+        .as_ref()
+        .map(|cs| cs.can_use_ultra_models())
+        .unwrap_or(false);
     let can_use_paid = app
         .credit_status
         .as_ref()
         .map(|cs| cs.can_use_paid_models())
         .unwrap_or(false);
+    if chosen.ultra_only && !can_use_ultra {
+        let url = app
+            .credit_status
+            .as_ref()
+            .map(|cs| cs.effective_upgrade_url())
+            .unwrap_or("https://www.openmi.space/pay");
+        return format!(
+            "Locked: {} (x{:.1} tokens) requires an active Ultra pass. Upgrade: {url}",
+            chosen.name(),
+            chosen.token_multiplier
+        );
+    }
     if chosen.paid_only && !can_use_paid {
         let url = app
             .credit_status

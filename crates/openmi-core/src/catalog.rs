@@ -46,6 +46,8 @@ pub struct ModelInfo {
     pub token_multiplier: f64,
     #[serde(default)]
     pub paid_only: bool,
+    #[serde(default)]
+    pub ultra_only: bool,
     /// User-facing name configured in the Admin Panel (falls back to `label`, then `id`).
     #[serde(default)]
     pub display_name: Option<String>,
@@ -151,6 +153,11 @@ impl CreditStatus {
     /// True when the user can prompt `paid_only` models (active Paid or Ultra pass).
     pub fn can_use_paid_models(&self) -> bool {
         self.is_paid
+    }
+
+    /// True when the user can prompt `ultra_only` models (active Ultra pass).
+    pub fn can_use_ultra_models(&self) -> bool {
+        self.is_ultra()
     }
 
     /// Uppercase plan tier label (`ULTRA`, `PAID`, `PAYG`, or `FREE`).
@@ -317,6 +324,7 @@ pub fn fallback_models() -> Vec<ModelInfo> {
         credit_cost: 3,
         token_multiplier: 1.0,
         paid_only: false,
+        ultra_only: false,
         display_name: None,
         description: None,
         is_byok: false,
@@ -515,6 +523,7 @@ mod tests {
             credit_cost: 3,
             token_multiplier: 1.0,
             paid_only: true,
+            ultra_only: false,
             display_name: None,
             description: None,
             is_byok: false,
@@ -535,6 +544,7 @@ mod tests {
             credit_cost: 2,
             token_multiplier: 1.0,
             paid_only: false,
+            ultra_only: false,
             display_name: Some("  DeepSeek Fast ".into()),
             description: None,
             is_byok: false,

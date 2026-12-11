@@ -33,9 +33,15 @@ pub async fn execute(json: bool, api_url: Option<String>) -> Result<(), CliError
                     m.context_window / 1000
                 );
             } else {
-                let tier = if m.paid_only { "[Paid]" } else { "Free" };
+                let tier = if m.ultra_only {
+                    "[Ultra]"
+                } else if m.paid_only {
+                    "[Paid]"
+                } else {
+                    "Free"
+                };
                 println!(
-                    "{:<28} {:<24} x{:<4.1}      {:<6}  {}k ctx",
+                    "{:<28} {:<24} x{:<4.1}      {:<7}  {}k ctx",
                     m.id,
                     m.name(),
                     m.token_multiplier,

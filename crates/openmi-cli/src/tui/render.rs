@@ -1206,10 +1206,15 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
     };
     frame.render_widget(Clear, popup_area);
 
+    let is_ultra_user = app
+        .credit_status
+        .as_ref()
+        .map(|cs| cs.can_use_ultra_models())
+        .unwrap_or(false);
     let is_paid_user = app
         .credit_status
         .as_ref()
-        .map(|cs| cs.is_paid)
+        .map(|cs| cs.can_use_paid_models())
         .unwrap_or(false);
 
     let inner_width = popup_area.width.saturating_sub(4).max(1);
@@ -1272,7 +1277,19 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
                     format!("  ·  {meter_label}"),
                     Style::default().fg(MUTED),
                 ));
-                if m.paid_only {
+                if m.ultra_only {
+                    let (badge, badge_color) = if is_ultra_user {
+                        ("  [Ultra]", ACCENT)
+                    } else {
+                        ("  [Ultra · Locked]", WARNING)
+                    };
+                    spans.push(Span::styled(
+                        badge,
+                        Style::default()
+                            .fg(badge_color)
+                            .add_modifier(Modifier::BOLD),
+                    ));
+                } else if m.paid_only {
                     let (badge, badge_color) = if is_paid_user {
                         ("  [Pro]", PRO_BADGE)
                     } else {
@@ -1762,6 +1779,7 @@ mod tests {
                     credit_cost: 3,
                     token_multiplier: 1.0,
                     paid_only: false,
+                    ultra_only: false,
                     display_name: Some("Openmi".into()),
                     description: Some("Balanced everyday model".into()),
                     is_byok: false,
@@ -1774,6 +1792,7 @@ mod tests {
                     credit_cost: 3,
                     token_multiplier: 10.0,
                     paid_only: true,
+                    ultra_only: false,
                     display_name: None,
                     description: None,
                     is_byok: false,
@@ -1786,6 +1805,7 @@ mod tests {
                     credit_cost: 0,
                     token_multiplier: 0.0,
                     paid_only: false,
+                    ultra_only: false,
                     display_name: Some("My GPT-4o".into()),
                     description: Some("BYOK · OpenAI (gpt-4o)".into()),
                     is_byok: true,
@@ -2024,6 +2044,7 @@ mod tests {
                 credit_cost: 1,
                 token_multiplier: 1.0,
                 paid_only: false,
+                ultra_only: false,
                 display_name: Some(format!("ModelDisplay{i}")),
                 description: Some(format!("Description for model {i}")),
                 is_byok: false,

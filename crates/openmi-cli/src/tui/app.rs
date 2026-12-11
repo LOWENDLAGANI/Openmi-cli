@@ -367,6 +367,8 @@ pub struct TuiApp {
     pub model_names: std::collections::HashMap<String, String>,
     /// Model IDs marked `paid_only` in the live catalog (excluding BYOK models).
     pub paid_only_models: std::collections::HashSet<String>,
+    /// Model IDs marked `ultra_only` in the live catalog (excluding BYOK models).
+    pub ultra_only_models: std::collections::HashSet<String>,
     /// Live structured task checklist managed via `todo_write`.
     pub todos: Vec<TodoItem>,
     /// Active interactive `ask_user` clarification modal.
@@ -477,6 +479,7 @@ impl TuiApp {
             armed_quit: false,
             model_names: std::collections::HashMap::new(),
             paid_only_models: std::collections::HashSet::new(),
+            ultra_only_models: std::collections::HashSet::new(),
             todos: Vec::new(),
             ask_user_modal: None,
             skills,
@@ -647,11 +650,21 @@ impl TuiApp {
             .filter(|m| m.paid_only && !m.is_byok)
             .map(|m| m.id.clone())
             .collect();
+        self.ultra_only_models = models
+            .iter()
+            .filter(|m| m.ultra_only && !m.is_byok)
+            .map(|m| m.id.clone())
+            .collect();
     }
 
     /// True if `id` is marked `paid_only` in the loaded model catalog.
     pub fn is_model_paid_only(&self, id: &str) -> bool {
         self.paid_only_models.contains(id)
+    }
+
+    /// True if `id` is marked `ultra_only` in the loaded model catalog.
+    pub fn is_model_ultra_only(&self, id: &str) -> bool {
+        self.ultra_only_models.contains(id)
     }
 
     /// User-facing name for `id` (falls back to the raw ID).
