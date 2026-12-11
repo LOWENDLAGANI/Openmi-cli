@@ -43,4 +43,8 @@ verify_jwt = false
 [functions.repo-analyze]
 verify_jwt = false
 
+[functions.mobile-admin]
+verify_jwt = false
+
+
 
