@@ -65,7 +65,7 @@ Set secrets in Supabase Dashboard → Edge Functions → Secrets (or `supabase s
 | `RECEIPT_NOTIFY_EMAIL` | `payments` | — | Admin address notified of new receipts |
 | `WAITLIST_FROM_EMAIL` | `waitlist` | `Openmi <noreply@openmi.space>` | Sender address for Windows waitlist confirmation emails |
 
-Billing is configured in `app_settings`, not via env vars: `free_starter_quota` (one-time welcome grant into `quota_wallet`, default `1000000` units, no daily reset), `pass_15_quota` / `pass_30_quota` / `ultra_30_quota` (duration-based bundles: defaults `2.5M` / `5M` / `15M` units), `global_daily_token_limit` (service-wide daily circuit breaker, default `20M`), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (`250000` PAYG units per Reward / RM 1), plus `pass_15_coin_cost` / `pass_30_coin_cost` / `ultra_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
+Billing is configured in `app_settings`, not via env vars: `free_starter_quota` (one-time welcome grant into `quota_wallet`, default `1000000` units, no daily reset), `pass_15_quota` / `pass_30_quota` / `ultra_30_quota` (duration-based bundles: defaults `25M` / `50M` / `200M` units), `global_daily_token_limit` (service-wide daily circuit breaker, default `20M`), `default_token_multiplier`, per-model `token_multiplier` in `models`, `coin_quota_units` (`250000` PAYG units per Reward / RM 1), plus `pass_15_coin_cost` / `pass_30_coin_cost` / `ultra_30_coin_cost`. Migration 18 hard-removes `acquire_model_pass` and `refund_hour_session`; clients must update to the token-quota CLI.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase.
 

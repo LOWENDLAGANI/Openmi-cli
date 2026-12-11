@@ -200,23 +200,23 @@ impl CreditStatus {
         }
     }
 
-    /// Legacy alias: effective bundle token cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
+    /// Legacy alias: effective bundle token cap (defaults: 0 Free, 50M Paid bundle, 200M Ultra bundle).
     pub fn effective_daily_token_limit(&self) -> i64 {
         self.daily_token_limit.unwrap_or(if self.is_ultra() {
-            15_000_000
+            200_000_000
         } else if self.is_paid {
-            5_000_000
+            50_000_000
         } else {
             0
         })
     }
 
-    /// Legacy alias: effective bundle quota cap (defaults: 0 Free, 5M Paid bundle, 15M Ultra bundle).
+    /// Legacy alias: effective bundle quota cap (defaults: 0 Free, 50M Paid bundle, 200M Ultra bundle).
     pub fn effective_daily_quota_limit(&self) -> i64 {
         self.daily_quota_limit.unwrap_or(if self.is_ultra() {
-            15_000_000
+            200_000_000
         } else if self.is_paid {
-            5_000_000
+            50_000_000
         } else {
             0
         })
@@ -606,8 +606,8 @@ mod tests {
             r#"{"balance":150,"plan":"ultra","is_ultra":true,"is_paid":true}"#,
         )
         .unwrap();
-        assert_eq!(ultra_credit.effective_daily_quota_limit(), 15_000_000);
-        assert_eq!(ultra_credit.effective_pass_quota_total(), 15_000_000);
+        assert_eq!(ultra_credit.effective_daily_quota_limit(), 200_000_000);
+        assert_eq!(ultra_credit.effective_pass_quota_total(), 200_000_000);
 
         let bundle_credit: CreditStatus = serde_json::from_str(
             r#"{"balance":0,"plan":"paid","is_paid":true,"has_paid":true,"pass_quota_total":2500000,"pass_quota_remaining":1800000,"quota_wallet":500000,"free_starter_quota":1000000,"starter_quota_granted":true}"#,

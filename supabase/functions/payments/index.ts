@@ -32,7 +32,7 @@ const PLANS: PlanDef[] = [
     name: "15-day pass",
     price_myr: 14.99,
     days: 15,
-    bundle_units: 2_500_000,
+    bundle_units: 25_000_000,
     upfront_credit: 0,
   },
   {
@@ -40,7 +40,7 @@ const PLANS: PlanDef[] = [
     name: "30-day pass",
     price_myr: 29,
     days: 30,
-    bundle_units: 5_000_000,
+    bundle_units: 50_000_000,
     upfront_credit: 0,
   },
   {
@@ -48,7 +48,7 @@ const PLANS: PlanDef[] = [
     name: "Ultra",
     price_myr: 89,
     days: 30,
-    bundle_units: 15_000_000,
+    bundle_units: 200_000_000,
     upfront_credit: 0,
   },
 ];
@@ -222,9 +222,9 @@ Deno.serve(async (req: Request) => {
   let pass30CoinCost = 29;
   let ultra30CoinCost = 89;
   let coinQuotaUnits = 250_000;
-  let pass15Quota = 2_500_000;
-  let pass30Quota = 5_000_000;
-  let ultra30Quota = 15_000_000;
+  let pass15Quota = 25_000_000;
+  let pass30Quota = 50_000_000;
+  let ultra30Quota = 200_000_000;
 
   try {
     const { data: cfg } = await admin

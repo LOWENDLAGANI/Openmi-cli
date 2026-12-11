@@ -12,7 +12,7 @@
 // Billing model (unified unit quota: duration pass bundles + one-time starter + seamless PAYG):
 //   - Every turn costs ceil((input + output) * model token_multiplier) units.
 //   - Quota tiers: one-time 1M free starter grant (into quota_wallet, free models only),
-//     15-day Paid pass 2.5M units, 30-day Paid pass 5M units, 30-day Ultra pass 15M units.
+//     15-day Paid pass 25M units, 30-day Paid pass 50M units, 30-day Ultra pass 200M units.
 //   - `quota_wallet` holds non-expiring PAYG units (1 Reward / RM 1 = 250k units) and is
 //     charged seamlessly after the active pass bundle is exhausted.
 //   - Charging happens once, on completion, in `finally` / stream `cancel()` / `req.signal`

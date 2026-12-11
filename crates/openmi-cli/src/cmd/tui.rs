@@ -937,7 +937,7 @@ fn format_credit_summary(status: &CreditStatus) -> String {
     };
     if !status.is_paid {
         out.push_str(&format!(
-            "\nTop up Quota (250k tokens/RM 1) or upgrade to Paid (2.5M–5M bundle) / Ultra (15M bundle): {}",
+            "\nTop up Quota (250k tokens/RM 1) or upgrade to Paid (25M–50M bundle) / Ultra (200M bundle): {}",
             status.effective_upgrade_url()
         ));
     }
