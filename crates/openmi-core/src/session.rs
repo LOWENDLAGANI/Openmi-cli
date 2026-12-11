@@ -608,8 +608,7 @@ impl AgentSession {
             }
 
             if resp.tool_calls.is_empty() {
-                if resp.finish_reason == "length"
-                    && length_continuations < MAX_LENGTH_CONTINUATIONS
+                if resp.finish_reason == "length" && length_continuations < MAX_LENGTH_CONTINUATIONS
                 {
                     length_continuations += 1;
                     self.history.push(Message::text(
