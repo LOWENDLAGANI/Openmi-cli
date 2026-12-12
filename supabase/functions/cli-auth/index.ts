@@ -108,10 +108,30 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "");
 
-  // GET /config -> public non-secret runtime flags for web pages (e.g. global CAPTCHA toggle)
+  // GET /config -> public non-secret runtime flags for web pages (e.g. global CAPTCHA & adblock gate toggles)
   if (req.method === "GET" && path.endsWith("/config")) {
-    const captchaEnabled = await isCaptchaEnabled();
-    return jsonResponse({ captcha_enabled: captchaEnabled }, 200);
+    let captchaEnabled = true;
+    let adblockGuardEnabled = true;
+    try {
+      const { data } = await admin
+        .from("app_settings")
+        .select("captcha_enabled, adblock_guard_enabled")
+        .eq("id", 1)
+        .maybeSingle();
+      if (data) {
+        captchaEnabled = data.captcha_enabled !== false;
+        adblockGuardEnabled = data.adblock_guard_enabled !== false;
+      }
+    } catch (_) {
+      captchaEnabled = await isCaptchaEnabled();
+    }
+    return jsonResponse(
+      {
+        captcha_enabled: captchaEnabled,
+        adblock_guard_enabled: adblockGuardEnabled,
+      },
+      200,
+    );
   }
 
   // GET /verify?code=XXXX-XXXX -> redirect to the web approval page
