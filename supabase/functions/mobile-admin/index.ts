@@ -719,6 +719,7 @@ Deno.serve(async (req: Request) => {
         credit_cost: Number(m.credit_cost ?? 3),
         paid_only: Boolean(m.ultra_only ?? false) || Boolean(m.paid_only ?? false),
         ultra_only: Boolean(m.ultra_only ?? false),
+        ...(typeof m.supports_vision === "boolean" ? { supports_vision: m.supports_vision } : {}),
       })),
     };
   };
@@ -786,6 +787,12 @@ Deno.serve(async (req: Request) => {
           const id = String(m.id).trim();
           const prev = existingById.get(id);
           const incomingKey = typeof m.api_key === "string" ? m.api_key.trim() : "";
+          const supportsVision =
+            typeof m.supports_vision === "boolean"
+              ? m.supports_vision
+              : typeof prev?.supports_vision === "boolean"
+                ? prev.supports_vision
+                : undefined;
           return {
             id,
             label: String(m.label || m.display_name || id).trim(),
@@ -798,6 +805,7 @@ Deno.serve(async (req: Request) => {
             credit_cost: Math.max(0, Math.floor(Number(m.credit_cost ?? 3))),
             paid_only: Boolean(m.ultra_only ?? false) || Boolean(m.paid_only ?? false),
             ultra_only: Boolean(m.ultra_only ?? false),
+            ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
             fallbacks: Array.isArray(prev?.fallbacks) ? prev.fallbacks : [],
           };
         });

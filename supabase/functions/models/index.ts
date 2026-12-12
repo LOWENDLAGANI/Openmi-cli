@@ -17,6 +17,7 @@ interface ModelInfo {
   credit_cost: number;
   paid_only: boolean;
   ultra_only: boolean;
+  supports_vision?: boolean;
   display_name?: string;
   description?: string;
   is_byok?: boolean;
@@ -24,10 +25,10 @@ interface ModelInfo {
 }
 
 const DEFAULT_MODELS: ModelInfo[] = [
-  { id: "openmi-default", label: "Openmi Default", context_window: 128000, token_multiplier: 1.0, credit_cost: 3, paid_only: false, ultra_only: false },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, token_multiplier: 1.0, credit_cost: 2, paid_only: false, ultra_only: false },
-  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, token_multiplier: 8.0, credit_cost: 3, paid_only: true, ultra_only: false },
-  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, token_multiplier: 10.0, credit_cost: 3, paid_only: true, ultra_only: false },
+  { id: "openmi-default", label: "Openmi Default", context_window: 128000, token_multiplier: 1.0, credit_cost: 3, paid_only: false, ultra_only: false, supports_vision: true },
+  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, token_multiplier: 1.0, credit_cost: 2, paid_only: false, ultra_only: false, supports_vision: true },
+  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, token_multiplier: 8.0, credit_cost: 3, paid_only: true, ultra_only: false, supports_vision: true },
+  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", context_window: 200000, token_multiplier: 10.0, credit_cost: 3, paid_only: true, ultra_only: false, supports_vision: true },
 ];
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -67,6 +68,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
         : 1.0;
     const ultraOnly = Boolean(m.ultra_only);
     const paidOnly = ultraOnly || Boolean(m.paid_only);
+    const supportsVision = typeof m.supports_vision === "boolean" ? m.supports_vision : undefined;
     // NOTE: only public fields are copied. `api_key` / `base_url` are intentionally dropped
     // because this endpoint is readable by every client.
     const displayName = typeof m.display_name === "string" ? m.display_name.trim() : "";
@@ -79,6 +81,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       credit_cost: creditCost,
       paid_only: paidOnly,
       ultra_only: ultraOnly,
+      ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
       ...(displayName ? { display_name: displayName } : {}),
       ...(description ? { description } : {}),
     });
