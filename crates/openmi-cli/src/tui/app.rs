@@ -336,7 +336,9 @@ pub struct TuiApp {
     pub plan_mode: bool,
     pub settings: UserSettings,
     pub credit_status: Option<CreditStatus>,
+    #[allow(dead_code)]
     pub sponsors: Vec<SponsorAd>,
+    #[allow(dead_code)]
     pub sponsor_index: usize,
     pub cwd: PathBuf,
     pub control_state: ControlState,
@@ -678,6 +680,7 @@ impl TuiApp {
     }
 
     /// Show sponsor ads to Free-tier users only (hide for Paid pass users).
+    #[allow(dead_code)]
     pub fn should_show_sponsors(&self) -> bool {
         !self
             .credit_status
@@ -686,6 +689,7 @@ impl TuiApp {
             .unwrap_or(false)
     }
 
+    #[allow(dead_code)]
     pub fn current_sponsor(&self) -> Option<&SponsorAd> {
         if self.sponsors.is_empty() {
             None
@@ -694,6 +698,7 @@ impl TuiApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn advance_sponsor(&mut self) {
         if !self.sponsors.is_empty() {
             self.sponsor_index = (self.sponsor_index + 1) % self.sponsors.len();

@@ -230,6 +230,7 @@ async fn exec_single_hook(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn hook: {e}"))?;
+    let job = openmi_platform::attach_child_to_job(&child);
 
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(stdin_json.as_bytes()).await;
@@ -261,10 +262,16 @@ async fn exec_single_hook(
 
     let status = tokio::select! {
         _ = cancel.cancelled() => {
+            if let Some(ref j) = job {
+                let _ = j.terminate(1);
+            }
             let _ = kill_process_tree(&mut child).await;
             return Err("cancelled".to_string());
         }
         _ = tokio::time::sleep(Duration::from_millis(timeout_ms)) => {
+            if let Some(ref j) = job {
+                let _ = j.terminate(1);
+            }
             let _ = kill_process_tree(&mut child).await;
             return Err(format!("timed out after {timeout_ms}ms"));
         }
@@ -272,6 +279,7 @@ async fn exec_single_hook(
             res.map_err(|e| format!("wait failed: {e}"))?
         }
     };
+    drop(job);
 
     let stderr = match stderr_task {
         Some(t) => t.await.ok().unwrap_or_default(),

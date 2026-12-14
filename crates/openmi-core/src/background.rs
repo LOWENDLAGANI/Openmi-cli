@@ -13,10 +13,10 @@ use crate::tools::{truncate_head_tail, SHELL_OUTPUT_HEAD_BYTES, SHELL_OUTPUT_TAI
 const HEAD_BUFFER_BYTES: usize = 16 * 1024;
 const TAIL_BUFFER_BYTES: usize = 48 * 1024;
 
-#[derive(Debug)]
 struct TaskState {
     command: String,
     pid: Option<u32>,
+    job: Option<openmi_platform::JobObject>,
     running: bool,
     exit_code: Option<i32>,
     head: Vec<u8>,
@@ -67,7 +67,7 @@ impl TaskState {
 }
 
 /// Manages background shell jobs spawned via `run_command(..., run_in_background: true)`.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct BackgroundTaskManager {
     next_id: u64,
     tasks: HashMap<String, Arc<Mutex<TaskState>>>,
@@ -100,11 +100,13 @@ impl BackgroundTaskManager {
             .map_err(|e| CoreError::Tool(format!("failed to spawn background command: {e}")))?;
 
         let pid = child.id();
+        let job = openmi_platform::attach_child_to_job(&child);
         self.next_id += 1;
         let task_id = format!("bg_{}", self.next_id);
         let state = Arc::new(Mutex::new(TaskState {
             command: command.to_string(),
             pid,
+            job,
             running: true,
             exit_code: None,
             head: Vec::new(),
@@ -193,6 +195,9 @@ impl BackgroundTaskManager {
         for state in self.tasks.values() {
             if let Ok(mut guard) = state.lock() {
                 if guard.running {
+                    if let Some(job) = guard.job.take() {
+                        let _ = job.terminate(1);
+                    }
                     if let Some(pid) = guard.pid {
                         openmi_platform::job_object::kill_process_group_pid(pid);
                     }

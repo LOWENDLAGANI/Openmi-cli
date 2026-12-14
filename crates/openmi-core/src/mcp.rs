@@ -122,6 +122,7 @@ pub fn load_merged_mcp_config(
 
 struct StdioTransport {
     child: Child,
+    _job: Option<openmi_platform::JobObject>,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
 }
@@ -183,6 +184,7 @@ impl McpStdioClient {
         configure_process_group(&mut cmd);
 
         let mut child = cmd.spawn()?;
+        let _job = openmi_platform::attach_child_to_job(&child);
         let stdin = child.stdin.take().ok_or_else(|| McpError::Protocol {
             server: server_name.clone(),
             message: "failed to capture stdin".into(),
@@ -197,6 +199,7 @@ impl McpStdioClient {
             next_id: AtomicU64::new(1),
             transport: Mutex::new(StdioTransport {
                 child,
+                _job,
                 stdin,
                 stdout: BufReader::new(stdout),
             }),

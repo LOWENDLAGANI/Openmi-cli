@@ -190,10 +190,22 @@ impl DeviceAuthClient {
 
     /// `POST /functions/v1/cli-auth/start`
     pub async fn start_device_flow(&self) -> Result<DeviceStartResponse, AuthError> {
+        self.start_device_flow_with_client_type(None).await
+    }
+
+    /// `POST /functions/v1/cli-auth/start` with an optional `client_type` (e.g. `"desktop"` or `"cli"`).
+    pub async fn start_device_flow_with_client_type(
+        &self,
+        client_type: Option<&str>,
+    ) -> Result<DeviceStartResponse, AuthError> {
         let url = format!("{}/functions/v1/cli-auth/start", self.base_url);
+        let payload = match client_type {
+            Some(ct) if !ct.trim().is_empty() => serde_json::json!({ "client_type": ct.trim() }),
+            _ => serde_json::json!({}),
+        };
         let resp = self
             .request(reqwest::Method::POST, &url)
-            .json(&serde_json::json!({}))
+            .json(&payload)
             .send()
             .await?;
         let status = resp.status();

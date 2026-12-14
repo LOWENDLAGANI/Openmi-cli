@@ -15,8 +15,8 @@ use crossterm::terminal::{
 use futures_util::StreamExt;
 use openmi_checkpoints::CheckpointStore;
 use openmi_core::{
-    fetch_credit_status, fetch_models_with_fallback, AgentEvent,
-    ApprovalDecision, CreditStatus, ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
+    fetch_credit_status, fetch_models_with_fallback, AgentEvent, ApprovalDecision, CreditStatus,
+    ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
 };
 use openmi_platform::AppPaths;
 use ratatui::backend::CrosstermBackend;

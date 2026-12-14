@@ -108,19 +108,25 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "");
 
-  // GET /config -> public non-secret runtime flags for web pages (e.g. global CAPTCHA & adblock gate toggles)
+  // GET /config -> public non-secret runtime flags for web pages & desktop app
   if (req.method === "GET" && path.endsWith("/config")) {
     let captchaEnabled = true;
     let adblockGuardEnabled = true;
+    let minDesktopVersion = "1.0.0";
+    let desktopForceUpdate = false;
     try {
       const { data } = await admin
         .from("app_settings")
-        .select("captcha_enabled, adblock_guard_enabled")
+        .select("captcha_enabled, adblock_guard_enabled, min_desktop_version, desktop_force_update")
         .eq("id", 1)
         .maybeSingle();
       if (data) {
         captchaEnabled = data.captcha_enabled !== false;
         adblockGuardEnabled = data.adblock_guard_enabled !== false;
+        if (typeof data.min_desktop_version === "string" && data.min_desktop_version.trim()) {
+          minDesktopVersion = data.min_desktop_version.trim();
+        }
+        desktopForceUpdate = data.desktop_force_update === true;
       }
     } catch (_) {
       captchaEnabled = await isCaptchaEnabled();
@@ -129,6 +135,8 @@ Deno.serve(async (req: Request) => {
       {
         captcha_enabled: captchaEnabled,
         adblock_guard_enabled: adblockGuardEnabled,
+        min_desktop_version: minDesktopVersion,
+        desktop_force_update: desktopForceUpdate,
       },
       200,
     );
@@ -137,7 +145,12 @@ Deno.serve(async (req: Request) => {
   // GET /verify?code=XXXX-XXXX -> redirect to the web approval page
   if (req.method === "GET" && path.endsWith("/verify")) {
     const prefill = (url.searchParams.get("code") ?? "").replace(/[^A-Za-z0-9-]/g, "").toUpperCase();
-    const target = prefill ? `${publicVerifyBase}?code=${encodeURIComponent(prefill)}` : publicVerifyBase;
+    const client = (url.searchParams.get("client") ?? "").trim().toLowerCase();
+    const params = new URLSearchParams();
+    if (prefill) params.set("code", prefill);
+    if (client === "desktop") params.set("client", "desktop");
+    const qs = params.toString();
+    const target = qs ? `${publicVerifyBase}?${qs}` : publicVerifyBase;
     return new Response(null, {
       status: 302,
       headers: {
@@ -175,6 +188,10 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const startBody = await req.json().catch(() => ({}));
+    const rawClientType = typeof startBody?.client_type === "string" ? startBody.client_type.trim().toLowerCase() : "";
+    const clientType = rawClientType === "desktop" ? "desktop" : "cli";
+
     const deviceCode = randomHex(32);
     const deviceCodeHash = await sha256Hex(deviceCode);
     const userCode = generateUserCode();
@@ -183,6 +200,7 @@ Deno.serve(async (req: Request) => {
     const { error } = await admin.from("device_codes").insert({
       device_code_hash: deviceCodeHash,
       user_code: userCode,
+      client_type: clientType,
       status: "pending",
       expires_at: expiresAt,
     });
@@ -191,10 +209,14 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "failed_to_start", message: error.message }, 500);
     }
 
-    const verifyUrl = `${publicVerifyBase}?code=${encodeURIComponent(userCode)}`;
+    const verifyUrl =
+      clientType === "desktop"
+        ? `${publicVerifyBase}?code=${encodeURIComponent(userCode)}&client=desktop`
+        : `${publicVerifyBase}?code=${encodeURIComponent(userCode)}`;
     return jsonResponse({
       device_code: deviceCode,
       user_code: userCode,
+      client_type: clientType,
       verify_url: verifyUrl,
       expires_in: DEVICE_CODE_TTL_SECONDS,
       interval: POLL_INTERVAL_SECONDS,

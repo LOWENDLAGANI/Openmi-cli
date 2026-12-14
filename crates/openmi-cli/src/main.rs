@@ -1,14 +1,10 @@
-mod auth;
 mod browser;
 mod cmd;
 mod exit_codes;
 mod output;
-mod session;
-mod session_store;
-mod settings;
-mod skills;
-mod trust;
 mod tui;
+
+pub use openmi_client::{auth, session, session_store, settings, skills, trust};
 
 use std::path::PathBuf;
 use std::process::ExitCode;

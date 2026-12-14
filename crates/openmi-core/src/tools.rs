@@ -680,6 +680,7 @@ async fn run_cancellable_shell(
     let mut child = cmd
         .spawn()
         .map_err(|e| CoreError::Tool(format!("failed to spawn command: {e}")))?;
+    let job = openmi_platform::attach_child_to_job(&child);
 
     // Drain stdout/stderr concurrently so large outputs never deadlock the pipe buffer.
     let stdout_task = child.stdout.take().map(|mut s| {
@@ -701,12 +702,18 @@ async fn run_cancellable_shell(
     let timed_out;
     let status = tokio::select! {
         _ = cancel.cancelled() => {
+            if let Some(ref j) = job {
+                let _ = j.terminate(1);
+            }
             let _ = kill_process_tree(&mut child).await;
             if let Some(t) = stdout_task { t.abort(); }
             if let Some(t) = stderr_task { t.abort(); }
             return Err(CoreError::Cancelled);
         }
         _ = tokio::time::sleep(timeout_dur) => {
+            if let Some(ref j) = job {
+                let _ = j.terminate(1);
+            }
             let _ = kill_process_tree(&mut child).await;
             timed_out = true;
             None
@@ -716,6 +723,7 @@ async fn run_cancellable_shell(
             Some(res.map_err(|e| CoreError::Tool(format!("command wait failed: {e}")))?)
         }
     };
+    drop(job);
 
     let drain_timeout = std::time::Duration::from_millis(500);
     let out = match stdout_task {
