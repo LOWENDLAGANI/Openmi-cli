@@ -1451,6 +1451,92 @@ mod tests {
             CoreError::OutOfCredits(msg) => assert!(msg.contains("overage balance")),
             other => panic!("expected OutOfCredits, got {other:?}"),
         }
+
+        // 4. Upstream provider 401/403/402 (e.g. fallback model provider error) -> CoreError::Llm, NOT Unauthorized/OutOfCredits
+        let ep_401_upstream = spawn_mock_sse_server(|_| {
+            (
+                401,
+                r#"{"error":"upstream_error","status":401,"message":"Invalid fallback API key"}"#
+                    .into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_401_upstream,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("fallback 401", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        match err {
+            CoreError::Llm(msg) => assert!(msg.contains("Invalid fallback API key")),
+            other => panic!("expected Llm for upstream 401, got {other:?}"),
+        }
+
+        let ep_403_upstream = spawn_mock_sse_server(|_| {
+            (
+                403,
+                r#"{"error":"upstream_error","status":403,"message":"Fallback model forbidden"}"#
+                    .into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_403_upstream,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("fallback 403", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        match err {
+            CoreError::Llm(msg) => assert!(msg.contains("Fallback model forbidden")),
+            other => panic!("expected Llm for upstream 403, got {other:?}"),
+        }
+
+        let ep_402_upstream = spawn_mock_sse_server(|_| {
+            (
+                402,
+                r#"{"error":"upstream_error","status":402,"message":"Upstream provider credits low"}"#
+                    .into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_402_upstream,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("fallback 402", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        match err {
+            CoreError::Llm(msg) => assert!(msg.contains("Upstream provider credits low")),
+            other => panic!("expected Llm for upstream 402, got {other:?}"),
+        }
+
+        // 5. Real user-session 401 -> CoreError::Unauthorized
+        let ep_401_auth = spawn_mock_sse_server(|_| {
+            (
+                401,
+                r#"{"error":"unauthorized","message":"Invalid or expired token"}"#.into(),
+            )
+        })
+        .await;
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint: ep_401_auth,
+            bearer_token: "tok".to_string(),
+        }));
+        let (tx, _rx) = mpsc::channel(8);
+        let err = session
+            .run_turn("expired jwt", tx, CancellationToken::new())
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CoreError::Unauthorized));
     }
 
     #[tokio::test]

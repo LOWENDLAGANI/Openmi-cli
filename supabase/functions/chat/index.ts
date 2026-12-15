@@ -1331,13 +1331,23 @@ Deno.serve(async (req: Request) => {
         502,
       );
     }
+    // Never forward upstream provider 401/402/403 directly as the Edge Function's HTTP status,
+    // because clients treat 401/403 as an expired Openmi login and 402 as exhausted Openmi credits.
+    const clientStatus =
+      lastErrorStatus >= 400 &&
+      lastErrorStatus < 500 &&
+      lastErrorStatus !== 401 &&
+      lastErrorStatus !== 402 &&
+      lastErrorStatus !== 403
+        ? lastErrorStatus
+        : 502;
     return jsonResponse(
       {
         error: "upstream_error",
         status: lastErrorStatus,
         message: lastErrorText.slice(0, 500),
       },
-      lastErrorStatus >= 400 && lastErrorStatus < 500 ? lastErrorStatus : 502,
+      clientStatus,
     );
   }
 

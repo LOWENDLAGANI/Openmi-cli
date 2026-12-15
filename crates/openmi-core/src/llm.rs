@@ -249,12 +249,36 @@ pub async fn stream_step(
 
             let status = resp.status().as_u16();
             if status == 401 {
+                let body_text = resp.text().await.unwrap_or_default();
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
+                    let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
+                    if matches!(err_code, "upstream_error" | "byok_upstream_error") {
+                        let msg = v
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .filter(|m| !m.trim().is_empty())
+                            .unwrap_or("Upstream AI provider returned HTTP 401.");
+                        return Err(CoreError::Llm(format!(
+                            "The AI provider returned an authentication error: {msg}"
+                        )));
+                    }
+                }
                 return Err(CoreError::Unauthorized);
             }
             if status == 403 {
                 let body_text = resp.text().await.unwrap_or_default();
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
                     let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
+                    if matches!(err_code, "upstream_error" | "byok_upstream_error") {
+                        let msg = v
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .filter(|m| !m.trim().is_empty())
+                            .unwrap_or("Upstream AI provider returned HTTP 403.");
+                        return Err(CoreError::Llm(format!(
+                            "The AI provider rejected the request: {msg}"
+                        )));
+                    }
                     if err_code == "plan_required" {
                         let msg = v
                             .get("message")
@@ -273,6 +297,20 @@ pub async fn stream_step(
                 return Err(CoreError::Unauthorized);
             }
             if status == 402 {
+                let body_text = resp.text().await.unwrap_or_default();
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body_text) {
+                    let err_code = v.get("error").and_then(|e| e.as_str()).unwrap_or("");
+                    if matches!(err_code, "upstream_error" | "byok_upstream_error") {
+                        let msg = v
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .filter(|m| !m.trim().is_empty())
+                            .unwrap_or("Upstream AI provider returned HTTP 402.");
+                        return Err(CoreError::Llm(format!(
+                            "The AI provider returned a billing error: {msg}"
+                        )));
+                    }
+                }
                 return Err(CoreError::OutOfCredits(
                     crate::session::DEFAULT_OUT_OF_CREDITS_MSG.to_string(),
                 ));
