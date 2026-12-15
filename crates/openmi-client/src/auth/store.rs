@@ -25,14 +25,58 @@ pub struct TokenSet {
 }
 
 impl TokenSet {
+    /// Effective expiration timestamp (unix seconds), falling back to the JWT `exp` claim
+    /// when `expires_at` was stored as `0`.
+    pub fn effective_expires_at(&self) -> u64 {
+        if self.expires_at > 0 {
+            return self.expires_at;
+        }
+        jwt_exp_unix_secs(&self.access_token).unwrap_or(0)
+    }
+
     /// Returns true if the token is expired or within `skew_secs` of expiring.
     pub fn is_expired_within(&self, skew_secs: u64) -> bool {
-        if self.expires_at == 0 {
+        let exp = self.effective_expires_at();
+        if exp == 0 {
             return false;
         }
         let now = now_unix_secs();
-        now.saturating_add(skew_secs) >= self.expires_at
+        now.saturating_add(skew_secs) >= exp
     }
+}
+
+/// Best-effort extraction of the `exp` claim (unix seconds) from an unverified JWT payload.
+pub fn jwt_exp_unix_secs(token: &str) -> Option<u64> {
+    let payload_b64 = token.split('.').nth(1)?;
+    let decoded = decode_base64url_nopad(payload_b64)?;
+    let val: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
+    val.get("exp").and_then(|v| v.as_u64()).filter(|&e| e > 0)
+}
+
+fn decode_base64url_nopad(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in input.bytes() {
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        } as u32;
+        buf = (buf << 6) | val;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Some(out)
 }
 
 pub fn now_unix_secs() -> u64 {
@@ -152,5 +196,29 @@ mod tests {
             ..expired
         };
         assert!(!fresh.is_expired_within(60));
+    }
+
+    #[test]
+    fn falls_back_to_jwt_exp_when_expires_at_is_zero() {
+        // JWT payload: {"exp":1000000000} -> base64url: eyJleHAiOjEwMDAwMDAwMDB9
+        let expired_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjEwMDAwMDAwMDB9.sig";
+        assert_eq!(jwt_exp_unix_secs(expired_jwt), Some(1_000_000_000));
+        let ts = TokenSet {
+            access_token: expired_jwt.into(),
+            refresh_token: "r".into(),
+            expires_at: 0,
+            user_id: None,
+            email: None,
+            api_base_url: None,
+        };
+        assert!(ts.is_expired_within(60));
+
+        // JWT payload: {"exp":4000000000} -> base64url: eyJleHAiOjQwMDAwMDAwMDB9
+        let future_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjQwMDAwMDAwMDB9.sig";
+        let fresh_ts = TokenSet {
+            access_token: future_jwt.into(),
+            ..ts
+        };
+        assert!(!fresh_ts.is_expired_within(60));
     }
 }

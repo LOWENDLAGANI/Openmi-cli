@@ -8,7 +8,7 @@ use openmi_core::{PermissionMode, ProxyConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::require_signed_in;
+use crate::auth::{force_refresh_signed_in, require_signed_in};
 use crate::exit_codes::CliError;
 use crate::output::json::SingleJsonRenderer;
 use crate::output::jsonl::JsonlRenderer;
@@ -33,7 +33,7 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
     let (valid, base_url) = require_signed_in(opts.api_url.as_deref()).await?;
     let proxy_config = Some(ProxyConfig {
         endpoint: format!("{base_url}/functions/v1/chat"),
-        bearer_token: valid.access_token,
+        bearer_token: valid.access_token.clone(),
     });
 
     let mode: PermissionMode = match opts.permission {
@@ -91,12 +91,15 @@ pub async fn execute(opts: RunOptions) -> Result<(), CliError> {
     });
 
     let attachments = load_image_attachments(&opts.prompt, &workdir);
-    let res = run_with_renderer_and_attachments(
+    let initial_token = valid.access_token.clone();
+    let res = run_with_renderer_and_attachments_and_retry(
         &mut session,
         &opts.prompt,
         attachments,
         renderer,
         cancel,
+        opts.api_url.as_deref(),
+        &initial_token,
     )
     .await;
     ctrl_c_task.abort();
@@ -134,6 +137,53 @@ pub async fn run_with_renderer_and_attachments(
     let turn_res = session
         .run_turn_with_attachments(prompt, attachments, tx, cancel)
         .await;
+    let _ = render_task.await;
+    turn_res.map_err(CliError::from)
+}
+
+async fn run_with_renderer_and_attachments_and_retry(
+    session: &mut openmi_core::AgentSession,
+    prompt: &str,
+    attachments: Vec<openmi_core::ImageAttachment>,
+    mut renderer: Box<dyn EventRenderer>,
+    cancel: CancellationToken,
+    api_url: Option<&str>,
+    initial_token: &str,
+) -> Result<(), CliError> {
+    let (tx, mut rx) = mpsc::channel(64);
+    let render_task = tokio::spawn(async move {
+        while let Some(ev) = rx.recv().await {
+            let _ = renderer.render_event(&ev);
+        }
+        let _ = renderer.finish();
+    });
+
+    let history_before = session.history().len();
+    let mut turn_res = session
+        .run_turn_with_attachments(prompt, attachments.clone(), tx.clone(), cancel.clone())
+        .await;
+
+    if matches!(turn_res, Err(openmi_core::CoreError::Unauthorized)) {
+        if let Ok((refreshed, base_url)) =
+            force_refresh_signed_in(api_url, Some(initial_token)).await
+        {
+            session.set_proxy_config(Some(ProxyConfig {
+                endpoint: format!("{base_url}/functions/v1/chat"),
+                bearer_token: refreshed.access_token,
+            }));
+            // Avoid duplicating the user prompt if step 1 failed before any assistant reply.
+            if session.history().len() == history_before + 1 {
+                let mut h = session.history().to_vec();
+                h.pop();
+                session.set_history(h);
+            }
+            turn_res = session
+                .run_turn_with_attachments(prompt, attachments, tx.clone(), cancel)
+                .await;
+        }
+    }
+    drop(tx);
+
     let _ = render_task.await;
     turn_res.map_err(CliError::from)
 }

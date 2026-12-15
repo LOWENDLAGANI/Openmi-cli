@@ -25,7 +25,7 @@ use tokio::sync::mpsc;
 use tokio::time::interval;
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::require_signed_in;
+use crate::auth::{force_refresh_signed_in, require_signed_in};
 use crate::exit_codes::CliError;
 use crate::session::{build_session_with_options, generate_starter_openmi_md};
 use crate::session_store::{SavedSession, SessionStore};
@@ -72,7 +72,8 @@ fn install_panic_hook() {
 }
 
 pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
-    let (valid, base_url_for_credits) = require_signed_in(opts.api_url.as_deref()).await?;
+    let api_url_override = opts.api_url.clone();
+    let (valid, base_url_for_credits) = require_signed_in(api_url_override.as_deref()).await?;
     let bearer_for_credits = valid.access_token;
     let proxy_config = Some(ProxyConfig {
         endpoint: format!("{base_url_for_credits}/functions/v1/chat"),
@@ -427,9 +428,18 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         active_cancel = Some(cancel.clone());
                                         let tx = agent_tx.clone();
                                         let done_tx = turn_done_tx.clone();
+                                        let api_url = api_url_override.clone();
                                         tokio::spawn(async move {
                                             sess.set_allowed_tools(skill_allowed);
-                                            let res = sess.run_turn(&expanded, tx.clone(), cancel).await;
+                                            let res = run_tui_turn_with_auth_retry(
+                                                &mut sess,
+                                                &expanded,
+                                                Vec::new(),
+                                                tx.clone(),
+                                                cancel,
+                                                api_url.as_deref(),
+                                            )
+                                            .await;
                                             sess.set_allowed_tools(None);
                                             if let Err(err) = res {
                                                 if let Some((code, message)) =
@@ -630,6 +640,17 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         SlashOutcome::Compact(focus) => {
                                             if let Some(sess) = session.as_mut() {
                                                 app.push_system("Compacting conversation history…");
+                                                if let Ok((valid, base_url)) =
+                                                    require_signed_in(api_url_override.as_deref())
+                                                        .await
+                                                {
+                                                    sess.set_proxy_config(Some(ProxyConfig {
+                                                        endpoint: format!(
+                                                            "{base_url}/functions/v1/chat"
+                                                        ),
+                                                        bearer_token: valid.access_token,
+                                                    }));
+                                                }
                                                 let cancel = CancellationToken::new();
                                                 match sess.compact_history(focus.as_deref(), &cancel).await {
                                                     Ok(report) => {
@@ -777,15 +798,17 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                     active_cancel = Some(cancel.clone());
                                     let tx = agent_tx.clone();
                                     let done_tx = turn_done_tx.clone();
+                                    let api_url = api_url_override.clone();
                                     tokio::spawn(async move {
-                                        if let Err(err) = sess
-                                            .run_turn_with_attachments(
-                                                &input_text,
-                                                attachments,
-                                                tx.clone(),
-                                                cancel,
-                                            )
-                                            .await
+                                        if let Err(err) = run_tui_turn_with_auth_retry(
+                                            &mut sess,
+                                            &input_text,
+                                            attachments,
+                                            tx.clone(),
+                                            cancel,
+                                            api_url.as_deref(),
+                                        )
+                                        .await
                                         {
                                             if let Some((code, message)) =
                                                 format_tui_turn_error(&err)
@@ -1388,6 +1411,50 @@ impl PendingSessionUpdates {
             session.set_reasoning_effort(effort);
         }
     }
+}
+
+async fn run_tui_turn_with_auth_retry(
+    sess: &mut openmi_core::AgentSession,
+    prompt: &str,
+    attachments: Vec<openmi_core::ImageAttachment>,
+    tx: mpsc::Sender<AgentEvent>,
+    cancel: CancellationToken,
+    api_url: Option<&str>,
+) -> Result<(), openmi_core::CoreError> {
+    let mut active_token: Option<String> = None;
+    if let Ok((valid, base_url)) = require_signed_in(api_url).await {
+        active_token = Some(valid.access_token.clone());
+        sess.set_proxy_config(Some(ProxyConfig {
+            endpoint: format!("{base_url}/functions/v1/chat"),
+            bearer_token: valid.access_token,
+        }));
+    }
+
+    let history_before = sess.history().len();
+    let res = sess
+        .run_turn_with_attachments(prompt, attachments.clone(), tx.clone(), cancel.clone())
+        .await;
+
+    if matches!(res, Err(openmi_core::CoreError::Unauthorized)) {
+        if let Ok((refreshed, base_url)) =
+            force_refresh_signed_in(api_url, active_token.as_deref()).await
+        {
+            sess.set_proxy_config(Some(ProxyConfig {
+                endpoint: format!("{base_url}/functions/v1/chat"),
+                bearer_token: refreshed.access_token,
+            }));
+            if sess.history().len() == history_before + 1 {
+                let mut h = sess.history().to_vec();
+                h.pop();
+                sess.set_history(h);
+            }
+            return sess
+                .run_turn_with_attachments(prompt, attachments, tx, cancel)
+                .await;
+        }
+    }
+
+    res
 }
 
 fn format_tui_turn_error(err: &openmi_core::CoreError) -> Option<(String, String)> {

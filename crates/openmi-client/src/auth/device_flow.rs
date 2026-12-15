@@ -385,6 +385,33 @@ impl DeviceAuthClient {
         }
         Ok(tokens)
     }
+
+    /// Force a token refresh after an unexpected `401` response.
+    ///
+    /// First reloads from `store` in case another Openmi process already rotated and saved
+    /// a newer, unexpired access token. Otherwise exchanges the stored refresh token and
+    /// persists the refreshed credentials.
+    pub async fn force_refresh_tokens(
+        &self,
+        store: &dyn TokenStore,
+        failed_access_token: Option<&str>,
+    ) -> Result<TokenSet, AuthError> {
+        let tokens = store.load()?.ok_or(AuthError::NotLoggedIn)?;
+        if tokens.access_token.trim().is_empty() {
+            return Err(AuthError::NotLoggedIn);
+        }
+        if let Some(failed) = failed_access_token {
+            if tokens.access_token != failed && !tokens.is_expired_within(60) {
+                return Ok(tokens);
+            }
+        }
+        let refreshed = self.refresh_tokens(&tokens).await?;
+        if refreshed.access_token.trim().is_empty() {
+            return Err(AuthError::NotLoggedIn);
+        }
+        store.save(&refreshed)?;
+        Ok(refreshed)
+    }
 }
 
 /// Ensure the user is signed in via `openmi login` and return valid tokens alongside the resolved API base URL.
@@ -397,6 +424,24 @@ pub async fn require_signed_in(api_url: Option<&str>) -> Result<(TokenSet, Strin
     let base_url = resolve_api_base_url(api_url, Some(&stored));
     let client = DeviceAuthClient::new(&base_url)?;
     let valid = client.ensure_valid_tokens(&store).await?;
+    Ok((valid, base_url))
+}
+
+/// Force-refresh the stored credentials (e.g. after a `401` response) and return fresh tokens alongside the base URL.
+pub async fn force_refresh_signed_in(
+    api_url: Option<&str>,
+    failed_access_token: Option<&str>,
+) -> Result<(TokenSet, String), AuthError> {
+    let store = crate::auth::default_token_store()?;
+    let stored = store.load()?.ok_or(AuthError::NotLoggedIn)?;
+    if stored.access_token.trim().is_empty() {
+        return Err(AuthError::NotLoggedIn);
+    }
+    let base_url = resolve_api_base_url(api_url, Some(&stored));
+    let client = DeviceAuthClient::new(&base_url)?;
+    let valid = client
+        .force_refresh_tokens(&store, failed_access_token)
+        .await?;
     Ok((valid, base_url))
 }
 
