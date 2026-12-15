@@ -1151,12 +1151,14 @@ Deno.serve(async (req: Request) => {
   const refundIfNewlyPurchased = async () => {
     if (freeModelReserved && !freeModelReleased) {
       freeModelReleased = true;
-      await admin
-        .rpc("release_free_model_request", {
+      try {
+        await admin.rpc("release_free_model_request", {
           p_user_id: userId,
           p_model_id: chargeModelId,
-        })
-        .catch(() => {});
+        });
+      } catch (_) {
+        // Ignore release errors on pre-stream failure.
+      }
     }
   };
 
