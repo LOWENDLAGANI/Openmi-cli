@@ -17,6 +17,7 @@ interface ModelInfo {
   credit_cost: number;
   paid_only: boolean;
   ultra_only: boolean;
+  free_unlimited?: boolean;
   supports_vision?: boolean;
   display_name?: string;
   description?: string;
@@ -62,15 +63,17 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       typeof m.credit_cost === "number" && Number.isFinite(m.credit_cost) && m.credit_cost >= 0
         ? Math.floor(m.credit_cost)
         : 3;
-    const tokenMultiplier =
-      typeof m.token_multiplier === "number" && Number.isFinite(m.token_multiplier) && m.token_multiplier >= 0
+    const freeUnlimited = Boolean(m.free_unlimited);
+    const tokenMultiplier = freeUnlimited
+      ? 0
+      : typeof m.token_multiplier === "number" && Number.isFinite(m.token_multiplier) && m.token_multiplier >= 0
         ? m.token_multiplier
         : 1.0;
     const ultraOnly = Boolean(m.ultra_only);
     const paidOnly = ultraOnly || Boolean(m.paid_only);
     const supportsVision = typeof m.supports_vision === "boolean" ? m.supports_vision : undefined;
-    // NOTE: only public fields are copied. `api_key` / `base_url` are intentionally dropped
-    // because this endpoint is readable by every client.
+    // NOTE: only public fields are copied. `api_key`, `base_url`, and `secret_daily_*`
+    // are intentionally dropped because this endpoint is readable by every client.
     const displayName = typeof m.display_name === "string" ? m.display_name.trim() : "";
     const description = typeof m.description === "string" ? m.description.trim() : "";
     out.push({
@@ -78,9 +81,10 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       label,
       context_window: contextWindow,
       token_multiplier: tokenMultiplier,
-      credit_cost: creditCost,
+      credit_cost: freeUnlimited ? 0 : creditCost,
       paid_only: paidOnly,
       ultra_only: ultraOnly,
+      ...(freeUnlimited ? { free_unlimited: true } : {}),
       ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
       ...(displayName ? { display_name: displayName } : {}),
       ...(description ? { description } : {}),

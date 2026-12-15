@@ -429,6 +429,9 @@ interface CatalogModel {
   token_multiplier?: number;
   paid_only?: boolean;
   ultra_only?: boolean;
+  free_unlimited?: boolean;
+  secret_daily_token_limit?: number;
+  secret_daily_request_limit?: number;
   base_url?: string;
   api_key?: string;
   fallbacks?: ModelFallback[];
@@ -510,7 +513,16 @@ function resolveModelPricing(
   upstreamModel: string,
   fallbackCost: number,
   fallbackMultiplier: number,
-): { passModelId: string; creditCost: number; tokenMultiplier: number; paidOnly: boolean; ultraOnly: boolean } {
+): {
+  passModelId: string;
+  creditCost: number;
+  tokenMultiplier: number;
+  paidOnly: boolean;
+  ultraOnly: boolean;
+  freeUnlimited: boolean;
+  secretDailyTokenLimit: number;
+  secretDailyRequestLimit: number;
+} {
   const reqNorm = requestedModel.trim();
   const upNorm = upstreamModel.trim();
   const byRequested = catalog.find((m) => typeof m.id === "string" && m.id.trim() === reqNorm);
@@ -544,7 +556,24 @@ function resolveModelPricing(
       : isDefaultAlias
         ? false
         : Boolean(byUpstream?.paid_only));
-  return { passModelId, creditCost, tokenMultiplier, paidOnly, ultraOnly };
+  const freeSource = byRequested ?? (isDefaultAlias ? byUpstream : matched);
+  const freeUnlimited = Boolean(freeSource?.free_unlimited);
+  const rawTokenLimit = Number(freeSource?.secret_daily_token_limit ?? 0);
+  const secretDailyTokenLimit =
+    Number.isFinite(rawTokenLimit) && rawTokenLimit > 0 ? Math.floor(rawTokenLimit) : 0;
+  const rawReqLimit = Number(freeSource?.secret_daily_request_limit ?? 0);
+  const secretDailyRequestLimit =
+    Number.isFinite(rawReqLimit) && rawReqLimit > 0 ? Math.floor(rawReqLimit) : 0;
+  return {
+    passModelId,
+    creditCost,
+    tokenMultiplier,
+    paidOnly,
+    ultraOnly,
+    freeUnlimited,
+    secretDailyTokenLimit,
+    secretDailyRequestLimit,
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -789,6 +818,8 @@ Deno.serve(async (req: Request) => {
   let chargeMultiplier = 1;
   let chargeModelId = upstreamModel || "openmi-default";
   let chargePaidOnly = false;
+  let isFreeUnlimited = false;
+  let freeModelReserved = false;
 
   if (byokParsed) {
     // 3b. BYOK path: resolve user-owned provider, verify model, decrypt key, bypass credits & daily caps.
@@ -929,54 +960,50 @@ Deno.serve(async (req: Request) => {
         503,
       );
     }
-    const { passModelId, tokenMultiplier, paidOnly, ultraOnly } = resolveModelPricing(
+    const {
+      passModelId,
+      tokenMultiplier,
+      paidOnly,
+      ultraOnly,
+      freeUnlimited,
+      secretDailyTokenLimit,
+      secretDailyRequestLimit,
+    } = resolveModelPricing(
       dbModels,
       requestedModel,
       upstreamModel,
       dbCreditCost,
       dbTokenMultiplier,
     );
-    chargeMultiplier = tokenMultiplier;
+    chargeMultiplier = freeUnlimited ? 0 : tokenMultiplier;
     chargeModelId = upstreamModel || passModelId;
     chargePaidOnly = paidOnly;
+    isFreeUnlimited = freeUnlimited;
 
-    // 4. Gate the turn on the unified quota meter (duration pass bundle / starter / PAYG wallet).
-    //    Nothing is charged up front: usage is settled once the turn finishes or is cancelled.
-    const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
-      p_user_id: userId,
-      p_paid_only: paidOnly,
-      p_allow_wallet: true,
-    });
-
-    if (quotaErr) {
-      return jsonResponse({ error: "credit_check_failed", message: quotaErr.message }, 500);
-    }
-
-    if (quotaResult && typeof quotaResult === "object") {
-      const res = quotaResult as Record<string, unknown>;
-      passMeta = res;
-      const status = String(res.status ?? "");
-
-      if (status === "debt_owed") {
-        const debtUnits = Number(res.debt_units ?? 0);
-        const coinUnits = Math.max(1, Number(res.coin_quota_units ?? 250_000));
-        const minRm = Math.max(1, Math.ceil(debtUnits / coinUnits));
-        return jsonResponse(
-          {
-            error: "debt_owed",
-            message: `Previous turn overage balance (${debtUnits.toLocaleString("en-US")} tokens) must be settled before continuing. Top up at least RM ${minRm} (or RM 5 for 1.25M tokens) or buy a pass at ${upgradeLink}`,
-            debt_units: debtUnits,
-            quota_wallet: Number(res.quota_wallet ?? 0),
-            pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
-            upgrade_url: upgradeLink,
-            payment_link: dbPaymentLink,
-            topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
-          },
-          429,
-        );
+    if (isFreeUnlimited) {
+      // Free / Unmetered model: never deduct from user_credits and allow 0-balance users.
+      // Still look up plan tier for paid_only/ultra_only gating and rate-limit tiers.
+      let userIsPaid = false;
+      let userIsUltra = false;
+      try {
+        const { data: creditRow } = await admin
+          .from("user_credits")
+          .select("plan, paid_until")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (creditRow && creditRow.paid_until) {
+          const paidUntilMs = Date.parse(String(creditRow.paid_until));
+          if (Number.isFinite(paidUntilMs) && paidUntilMs > Date.now()) {
+            userIsPaid = true;
+            userIsUltra = String(creditRow.plan ?? "").toLowerCase() === "ultra";
+          }
+        }
+      } catch (_) {
+        // Default to free tier rate limits if lookup fails.
       }
+      passMeta = { is_paid: userIsPaid, is_ultra: userIsUltra };
 
-      if (ultraOnly && !Boolean(res.is_ultra)) {
+      if (ultraOnly && !userIsUltra) {
         return jsonResponse(
           {
             error: "plan_required",
@@ -988,7 +1015,7 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      if (status === "plan_required" || (paidOnly && !Boolean(res.is_paid))) {
+      if (paidOnly && !userIsPaid) {
         return jsonResponse(
           {
             error: "plan_required",
@@ -1000,37 +1027,138 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      if (status === "quota_exhausted") {
-        const passTotal = Number(res.pass_quota_total ?? res.daily_quota_limit ?? 0);
-        const passRemaining = Number(res.pass_quota_remaining ?? 0);
-        const used = passTotal > 0 ? Math.max(0, passTotal - passRemaining) : Number(res.daily_quota_used ?? 0);
-        const isPaid = Boolean(res.is_paid);
-        const msg = isPaid
-          ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${passTotal.toLocaleString("en-US")} tokens used, 0 Quota tokens left). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
-          : `Quota balance exhausted (0 tokens remaining). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
+      // Silently enforce secret per-user daily token and/or request caps on the backend.
+      const { data: freeQuota, error: freeQuotaErr } = await admin.rpc(
+        "check_and_reserve_free_model_quota",
+        {
+          p_user_id: userId,
+          p_model_id: chargeModelId,
+          p_daily_token_limit: secretDailyTokenLimit,
+          p_daily_request_limit: secretDailyRequestLimit,
+        },
+      );
+
+      if (freeQuotaErr) {
+        return jsonResponse({ error: "credit_check_failed", message: freeQuotaErr.message }, 500);
+      }
+
+      if (freeQuota && typeof freeQuota === "object" && (freeQuota as { allowed?: boolean }).allowed === false) {
+        // Soft fair-use cooldown message — never exposes exact numeric daily limits.
         return jsonResponse(
           {
-            error: "quota_exhausted",
-            message: msg,
-            daily_quota_used: used,
-            daily_quota_limit: passTotal,
-            pass_quota_remaining: passRemaining,
-            pass_quota_total: passTotal,
-            quota_wallet: Number(res.quota_wallet ?? 0),
-            debt_units: Number(res.debt_units ?? 0),
-            next_reset_at: res.next_reset_at ?? null,
-            upgrade_url: upgradeLink,
-            payment_link: dbPaymentLink,
-            topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
+            error: "free_model_cooldown",
+            message: "High usage today on this model. Please try again tomorrow or switch to another model.",
           },
           429,
         );
       }
+
+      freeModelReserved = true;
+    } else {
+      // 4. Gate the turn on the unified quota meter (duration pass bundle / starter / PAYG wallet).
+      //    Nothing is charged up front: usage is settled once the turn finishes or is cancelled.
+      const { data: quotaResult, error: quotaErr } = await admin.rpc("check_turn_quota", {
+        p_user_id: userId,
+        p_paid_only: paidOnly,
+        p_allow_wallet: true,
+      });
+
+      if (quotaErr) {
+        return jsonResponse({ error: "credit_check_failed", message: quotaErr.message }, 500);
+      }
+
+      if (quotaResult && typeof quotaResult === "object") {
+        const res = quotaResult as Record<string, unknown>;
+        passMeta = res;
+        const status = String(res.status ?? "");
+
+        if (status === "debt_owed") {
+          const debtUnits = Number(res.debt_units ?? 0);
+          const coinUnits = Math.max(1, Number(res.coin_quota_units ?? 250_000));
+          const minRm = Math.max(1, Math.ceil(debtUnits / coinUnits));
+          return jsonResponse(
+            {
+              error: "debt_owed",
+              message: `Previous turn overage balance (${debtUnits.toLocaleString("en-US")} tokens) must be settled before continuing. Top up at least RM ${minRm} (or RM 5 for 1.25M tokens) or buy a pass at ${upgradeLink}`,
+              debt_units: debtUnits,
+              quota_wallet: Number(res.quota_wallet ?? 0),
+              pass_quota_remaining: Number(res.pass_quota_remaining ?? 0),
+              upgrade_url: upgradeLink,
+              payment_link: dbPaymentLink,
+              topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
+            },
+            429,
+          );
+        }
+
+        if (ultraOnly && !Boolean(res.is_ultra)) {
+          return jsonResponse(
+            {
+              error: "plan_required",
+              message: `Model '${passModelId}' requires an active Ultra pass. Upgrade at ${upgradeLink}`,
+              upgrade_url: upgradeLink,
+              payment_link: dbPaymentLink,
+            },
+            403,
+          );
+        }
+
+        if (status === "plan_required" || (paidOnly && !Boolean(res.is_paid))) {
+          return jsonResponse(
+            {
+              error: "plan_required",
+              message: `Model '${passModelId}' requires an active Paid or Ultra pass. Upgrade at ${upgradeLink}`,
+              upgrade_url: upgradeLink,
+              payment_link: dbPaymentLink,
+            },
+            403,
+          );
+        }
+
+        if (status === "quota_exhausted") {
+          const passTotal = Number(res.pass_quota_total ?? res.daily_quota_limit ?? 0);
+          const passRemaining = Number(res.pass_quota_remaining ?? 0);
+          const used = passTotal > 0 ? Math.max(0, passTotal - passRemaining) : Number(res.daily_quota_used ?? 0);
+          const isPaid = Boolean(res.is_paid);
+          const msg = isPaid
+            ? `Pass bundle exhausted (${used.toLocaleString("en-US")} / ${passTotal.toLocaleString("en-US")} tokens used, 0 Quota tokens left). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`
+            : `Quota balance exhausted (0 tokens remaining). Top up RM 5 for 1.25M never-expiring tokens or grab a pass at ${upgradeLink} — or run \`openmi credits\` to check your balance.`;
+          return jsonResponse(
+            {
+              error: "quota_exhausted",
+              message: msg,
+              daily_quota_used: used,
+              daily_quota_limit: passTotal,
+              pass_quota_remaining: passRemaining,
+              pass_quota_total: passTotal,
+              quota_wallet: Number(res.quota_wallet ?? 0),
+              debt_units: Number(res.debt_units ?? 0),
+              next_reset_at: res.next_reset_at ?? null,
+              upgrade_url: upgradeLink,
+              payment_link: dbPaymentLink,
+              topup_hint: `Top up RM 5 (1.25M tokens) or buy a pass: ${upgradeLink}`,
+            },
+            429,
+          );
+        }
+      }
     }
   }
 
-  // Quota is charged on completion, so a rejected request has nothing to refund.
-  const refundIfNewlyPurchased = async () => {};
+  // Quota is charged on completion, except free-model request slots reserved up front,
+  // which are released if the turn fails before streaming starts.
+  let freeModelReleased = false;
+  const refundIfNewlyPurchased = async () => {
+    if (freeModelReserved && !freeModelReleased) {
+      freeModelReleased = true;
+      await admin
+        .rpc("release_free_model_request", {
+          p_user_id: userId,
+          p_model_id: chargeModelId,
+        })
+        .catch(() => {});
+    }
+  };
 
   // Merge optional client-registered MCP tools (`mcp__*`) with built-in tools.
   const extraTools: unknown[] = Array.isArray(body?.tools)
@@ -1145,12 +1273,14 @@ Deno.serve(async (req: Request) => {
   const effectiveRpm = isByok ? Math.max(paidRpm, 60) : (isPaid ? paidRpm : freeRpm);
   const effectiveBurst10s = isByok ? Math.max(paidBurst10s, 15) : (isPaid ? paidBurst10s : freeBurst10s);
   const effectiveConcurrency = isByok ? Math.max(paidMaxConcurrency, 4) : (isPaid ? paidMaxConcurrency : freeMaxConcurrency);
-  const remainingQuotaUnits = isByok
+  const remainingQuotaUnits = isByok || isFreeUnlimited
     ? 0
     : Math.max(0, Number(passMeta.pass_quota_remaining ?? 0)) + Math.max(0, Number(passMeta.quota_wallet ?? 0));
   const weightedEstimatedInput = isByok
     ? 0
-    : Math.max(1, Math.ceil(estimatedInputTokens * Math.max(1, chargeMultiplier)));
+    : isFreeUnlimited
+      ? estimatedInputTokens
+      : Math.max(1, Math.ceil(estimatedInputTokens * Math.max(1, chargeMultiplier)));
 
   const rl = await checkAndAcquireChatLimits({
     userId,
@@ -1367,11 +1497,22 @@ Deno.serve(async (req: Request) => {
         return;
       }
       // Fall back to an input+output estimate so a cancelled or usage-less stream
-      // (e.g. Ctrl+C mid-generation, upstream abort) still bills partial output.
+      // (e.g. Ctrl+C mid-generation, upstream abort) still counts partial output.
       const tokensToRecord =
         reportedTokens > 0
           ? reportedTokens
           : Math.max(1, Math.ceil((inputChars + outputChars) / 4));
+      if (isFreeUnlimited) {
+        await Promise.allSettled([
+          admin.rpc("record_free_model_tokens", {
+            p_user_id: userId,
+            p_model_id: chargeModelId,
+            p_tokens: tokensToRecord,
+          }),
+          releaseSlot(tokensToRecord),
+        ]);
+        return;
+      }
       await Promise.allSettled([
         admin.rpc("record_token_usage", {
           p_user_id: userId,

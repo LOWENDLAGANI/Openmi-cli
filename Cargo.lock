@@ -1322,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "openmi-checkpoints"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "openmi-platform",
  "tempfile",
@@ -1332,7 +1332,7 @@ dependencies = [
 
 [[package]]
 name = "openmi-cli"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "openmi-client"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "openmi-core"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "openmi-platform"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "libc",
  "sha2",

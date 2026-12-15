@@ -719,6 +719,9 @@ Deno.serve(async (req: Request) => {
         credit_cost: Number(m.credit_cost ?? 3),
         paid_only: Boolean(m.ultra_only ?? false) || Boolean(m.paid_only ?? false),
         ultra_only: Boolean(m.ultra_only ?? false),
+        free_unlimited: Boolean(m.free_unlimited ?? false),
+        secret_daily_token_limit: Math.max(0, Math.floor(Number(m.secret_daily_token_limit ?? 0) || 0)),
+        secret_daily_request_limit: Math.max(0, Math.floor(Number(m.secret_daily_request_limit ?? 0) || 0)),
         ...(typeof m.supports_vision === "boolean" ? { supports_vision: m.supports_vision } : {}),
       })),
     };
@@ -793,6 +796,18 @@ Deno.serve(async (req: Request) => {
               : typeof prev?.supports_vision === "boolean"
                 ? prev.supports_vision
                 : undefined;
+          const freeUnlimited =
+            typeof m.free_unlimited === "boolean"
+              ? m.free_unlimited
+              : Boolean(prev?.free_unlimited ?? false);
+          const secretDailyTokenLimit =
+            typeof m.secret_daily_token_limit === "number" && Number.isFinite(m.secret_daily_token_limit)
+              ? Math.max(0, Math.floor(m.secret_daily_token_limit))
+              : Math.max(0, Math.floor(Number(prev?.secret_daily_token_limit ?? 0) || 0));
+          const secretDailyRequestLimit =
+            typeof m.secret_daily_request_limit === "number" && Number.isFinite(m.secret_daily_request_limit)
+              ? Math.max(0, Math.floor(m.secret_daily_request_limit))
+              : Math.max(0, Math.floor(Number(prev?.secret_daily_request_limit ?? 0) || 0));
           return {
             id,
             label: String(m.label || m.display_name || id).trim(),
@@ -805,6 +820,9 @@ Deno.serve(async (req: Request) => {
             credit_cost: Math.max(0, Math.floor(Number(m.credit_cost ?? 3))),
             paid_only: Boolean(m.ultra_only ?? false) || Boolean(m.paid_only ?? false),
             ultra_only: Boolean(m.ultra_only ?? false),
+            free_unlimited: freeUnlimited,
+            secret_daily_token_limit: secretDailyTokenLimit,
+            secret_daily_request_limit: secretDailyRequestLimit,
             ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
             fallbacks: Array.isArray(prev?.fallbacks) ? prev.fallbacks : [],
           };
