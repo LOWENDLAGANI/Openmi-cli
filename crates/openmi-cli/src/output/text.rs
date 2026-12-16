@@ -38,6 +38,10 @@ impl<W: Write + Send> EventRenderer for TextRenderer<W> {
                 self.out.flush()?;
                 self.in_text_line = !text.ends_with('\n');
             }
+            AgentEvent::Failover { message, .. } => {
+                self.break_text_line()?;
+                writeln!(self.out, "[free-api] ⚡ {message}")?;
+            }
             AgentEvent::ToolCallRequested {
                 tool_name,
                 arguments_json,

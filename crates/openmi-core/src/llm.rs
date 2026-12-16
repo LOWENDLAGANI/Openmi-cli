@@ -107,6 +107,16 @@ enum SseChunk {
     TextDelta {
         text: String,
     },
+    Failover {
+        #[serde(default)]
+        from_provider: String,
+        #[serde(default)]
+        to_provider: String,
+        #[serde(default)]
+        to_model: String,
+        #[serde(default)]
+        message: String,
+    },
     ToolCall {
         call_id: String,
         tool_name: String,
@@ -458,6 +468,26 @@ pub async fn stream_step(
                     SseChunk::TextDelta { text: delta } => {
                         text.push_str(&delta);
                         let _ = event_tx.send(AgentEvent::TextDelta { text: delta }).await;
+                    }
+                    SseChunk::Failover {
+                        from_provider,
+                        to_provider,
+                        to_model,
+                        message,
+                    } => {
+                        let msg = if message.trim().is_empty() {
+                            format!("Switched to {to_provider} ({to_model})")
+                        } else {
+                            message
+                        };
+                        let _ = event_tx
+                            .send(AgentEvent::Failover {
+                                from_provider,
+                                to_provider,
+                                to_model,
+                                message: msg,
+                            })
+                            .await;
                     }
                     SseChunk::ToolCall {
                         call_id,

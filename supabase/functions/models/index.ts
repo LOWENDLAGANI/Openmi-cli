@@ -7,7 +7,11 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkSimpleRateLimit, getClientIp } from "../_shared/upstash.ts";
-import { formatByokModelId, normalizeByokModels } from "../_shared/byok.ts";
+import {
+  formatByokModelId,
+  FREE_API_AUTO_MODEL_ID,
+  normalizeByokModels,
+} from "../_shared/byok.ts";
 
 interface ModelInfo {
   id: string;
@@ -161,12 +165,43 @@ Deno.serve(async (req: Request) => {
           hasUserByok = true;
           const { data: providers } = await admin
             .from("user_providers")
-            .select("id, name, models")
+            .select("id, name, models, is_free_api, free_api_enabled, free_api_priority, free_api_context_window")
             .eq("user_id", userId)
+            .order("free_api_priority", { ascending: true })
             .order("created_at", { ascending: true });
 
           if (Array.isArray(providers)) {
             const byokModels: ModelInfo[] = [];
+
+            const freeApiChain = providers.filter(
+              (p) => Boolean(p.is_free_api) && (p.free_api_enabled === undefined || Boolean(p.free_api_enabled)),
+            );
+            if (freeApiChain.length > 0) {
+              const chainNames = freeApiChain
+                .map((p) => (typeof p.name === "string" && p.name.trim() ? p.name.trim() : "Provider"))
+                .slice(0, 4);
+              const chainLabel = chainNames.join(" → ") + (freeApiChain.length > 4 ? ` +${freeApiChain.length - 4}` : "");
+              const maxCtx = freeApiChain.reduce((acc, p) => {
+                const c = typeof p.free_api_context_window === "number" && Number.isFinite(p.free_api_context_window)
+                  ? Math.floor(p.free_api_context_window)
+                  : 32_768;
+                return Math.max(acc, c);
+              }, 32_768);
+              byokModels.push({
+                id: FREE_API_AUTO_MODEL_ID,
+                label: "Free API (Auto)",
+                display_name: "Free API (Auto)",
+                description: `Auto-failover · ${chainLabel}`,
+                context_window: maxCtx,
+                token_multiplier: 0,
+                credit_cost: 0,
+                paid_only: false,
+                ultra_only: false,
+                is_byok: true,
+                provider_name: "Free API",
+              });
+            }
+
             for (const p of providers) {
               const providerId = typeof p.id === "string" ? p.id : "";
               const providerName = typeof p.name === "string" && p.name.trim() ? p.name.trim() : "BYOK";

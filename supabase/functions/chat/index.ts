@@ -27,8 +27,11 @@ import {
 } from "../_shared/upstash.ts";
 import {
   decryptApiKey,
+  FREE_API_COOLDOWN_MS,
+  isFreeApiAutoModel,
   normalizeByokModels,
   parseByokModelId,
+  trimMessagesForContextWindow,
   validateProviderBaseUrl,
 } from "../_shared/byok.ts";
 
@@ -442,6 +445,10 @@ interface UpstreamCandidate {
   baseUrl: string;
   apiKey: string;
   label: string;
+  providerId?: string;
+  providerName?: string;
+  contextWindow?: number;
+  hadStaleCooldown?: boolean;
 }
 
 interface NormalizedMessagesResult {
@@ -806,10 +813,13 @@ Deno.serve(async (req: Request) => {
   const rawEffort = String((body as Record<string, unknown>).reasoning_effort ?? "").trim().toLowerCase();
   const reasoningEffort: "low" | "medium" | "high" | null =
     rawEffort === "low" || rawEffort === "medium" || rawEffort === "high" ? rawEffort : null;
-  const byokParsed = parseByokModelId(requestedModel);
+  const isFreeApiAuto = isFreeApiAutoModel(requestedModel);
+  const byokParsed = isFreeApiAuto ? null : parseByokModelId(requestedModel);
 
   let isByok = false;
   let byokProviderName = "";
+  let skippedPrimaryName = "";
+  let skippedPrimaryReason = "";
   let upstreamModel = requestedModel === "openmi-default" ? defaultModel : requestedModel;
   let llmApiKey = "";
   let llmBaseUrl = globalBaseUrl;
@@ -821,7 +831,121 @@ Deno.serve(async (req: Request) => {
   let isFreeUnlimited = false;
   let freeModelReserved = false;
 
-  if (byokParsed) {
+  if (isFreeApiAuto) {
+    // 3b-free. Free API Auto-Failover path:
+    // Check each provider in priority order: (1) enabled, (2) has key & valid URL, (3) not on 1m cooldown.
+    const { data: freeRows, error: freeErr } = await admin
+      .from("user_providers")
+      .select(
+        "id, name, base_url, api_key_enc, models, is_free_api, free_api_enabled, free_api_priority, free_api_model, free_api_context_window, cooldown_until, last_error",
+      )
+      .eq("user_id", userId)
+      .eq("is_free_api", true)
+      .order("free_api_priority", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (freeErr) {
+      return jsonResponse({ error: "free_api_lookup_failed", message: freeErr.message }, 500);
+    }
+
+    const rows = Array.isArray(freeRows) ? freeRows : [];
+    const nowMs = Date.now();
+    const ready: UpstreamCandidate[] = [];
+    const coolingDown: Array<{ name: string; remainingSecs: number }> = [];
+    let primaryEnabledName = "";
+
+    for (const row of rows) {
+      // Question 1: Is it turned on?
+      if (row.free_api_enabled === false) continue;
+
+      const provName = String(row.name ?? "Free API").trim() || "Free API";
+      // Question 2: Does it have a valid key, base URL, and model?
+      const encKey = typeof row.api_key_enc === "string" ? row.api_key_enc.trim() : "";
+      if (!encKey) continue;
+      const urlCheck = validateProviderBaseUrl(row.base_url);
+      if (!urlCheck.ok) continue;
+
+      const normalizedModels = normalizeByokModels(row.models);
+      const modelId =
+        (typeof row.free_api_model === "string" && row.free_api_model.trim()) ||
+        normalizedModels[0]?.id ||
+        "";
+      if (!modelId) continue;
+
+      if (!primaryEnabledName) primaryEnabledName = provName;
+
+      // Question 3: Is it currently on a 1-minute timeout?
+      const cooldownRaw = typeof row.cooldown_until === "string" ? row.cooldown_until : "";
+      const cooldownMs = cooldownRaw ? Date.parse(cooldownRaw) : 0;
+      if (Number.isFinite(cooldownMs) && cooldownMs > nowMs) {
+        const remainingSecs = Math.max(1, Math.ceil((cooldownMs - nowMs) / 1000));
+        coolingDown.push({ name: provName, remainingSecs });
+        if (provName === primaryEnabledName && !skippedPrimaryName) {
+          skippedPrimaryName = provName;
+          skippedPrimaryReason = `on ${remainingSecs}s cooldown`;
+        }
+        continue;
+      }
+
+      let decryptedKey = "";
+      try {
+        decryptedKey = await decryptApiKey(encKey);
+      } catch (_) {
+        continue;
+      }
+      if (!decryptedKey.trim()) continue;
+
+      const ctxWindow =
+        typeof row.free_api_context_window === "number" &&
+          Number.isFinite(row.free_api_context_window) &&
+          row.free_api_context_window >= 4096
+          ? Math.floor(row.free_api_context_window)
+          : normalizedModels.find((m) => m.id === modelId)?.context_window ?? 32_768;
+
+      ready.push({
+        model: modelId,
+        baseUrl: urlCheck.url,
+        apiKey: decryptedKey.trim(),
+        label: `free-api:${provName}`,
+        providerId: String(row.id),
+        providerName: provName,
+        contextWindow: ctxWindow,
+        hadStaleCooldown: Boolean(cooldownRaw || row.last_error),
+      });
+    }
+
+    if (ready.length === 0) {
+      if (coolingDown.length > 0) {
+        coolingDown.sort((a, b) => a.remainingSecs - b.remainingSecs);
+        const soonest = coolingDown[0];
+        return jsonResponse(
+          {
+            error: "free_api_all_cooling_down",
+            retry_after: soonest.remainingSecs,
+            message:
+              `All Free API providers are on a 1-minute timeout. Next ready: ${soonest.name} in ${soonest.remainingSecs}s.`,
+          },
+          429,
+          { "Retry-After": String(soonest.remainingSecs) },
+        );
+      }
+      return jsonResponse(
+        {
+          error: "free_api_not_configured",
+          message:
+            "No enabled Free API providers with API keys found. Open BYOK → Free API to add and enable your free keys.",
+        },
+        400,
+      );
+    }
+
+    isByok = true;
+    byokProviderName = ready[0].providerName ?? "Free API";
+    llmBaseUrl = ready[0].baseUrl;
+    llmApiKey = ready[0].apiKey;
+    upstreamModel = ready[0].model;
+    upstreamCandidates = ready;
+  } else if (byokParsed) {
     // 3b. BYOK path: resolve user-owned provider, verify model, decrypt key, bypass credits & daily caps.
     const { data: providerRow, error: provErr } = await admin
       .from("user_providers")
@@ -1344,10 +1468,40 @@ Deno.serve(async (req: Request) => {
     ? FALLBACK_ATTEMPT_TIMEOUT_MS
     : UPSTREAM_TIMEOUT_MS;
 
+  const markFreeApiCooldown = async (candidate: UpstreamCandidate, errSummary: string) => {
+    if (!isFreeApiAuto || !candidate.providerId) return;
+    const untilIso = new Date(Date.now() + FREE_API_COOLDOWN_MS).toISOString();
+    await admin
+      .from("user_providers")
+      .update({
+        cooldown_until: untilIso,
+        last_error: errSummary.slice(0, 240),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", candidate.providerId)
+      .eq("user_id", userId)
+      .then(() => {}, () => {});
+  };
+
+  const clearFreeApiCooldown = async (candidate: UpstreamCandidate) => {
+    if (!isFreeApiAuto || !candidate.providerId || !candidate.hadStaleCooldown) return;
+    await admin
+      .from("user_providers")
+      .update({
+        cooldown_until: null,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", candidate.providerId)
+      .eq("user_id", userId)
+      .then(() => {}, () => {});
+  };
+
   const fetchCandidate = async (
     candidate: UpstreamCandidate,
     includeStreamOptions: boolean,
     includeReasoningEffort: boolean,
+    candidateMessages: Array<Record<string, unknown>>,
   ): Promise<Response> => {
     const controller = new AbortController();
     const timer = setTimeout(
@@ -1369,7 +1523,7 @@ Deno.serve(async (req: Request) => {
           ...(isByok ? {} : { max_tokens: maxOutputTokens }),
           ...(includeStreamOptions && !isByok ? { stream_options: { include_usage: true } } : {}),
           ...(includeReasoningEffort && reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-          messages: upstreamMessages,
+          messages: candidateMessages,
           tools: allTools,
           tool_choice: "auto",
         }),
@@ -1387,14 +1541,25 @@ Deno.serve(async (req: Request) => {
   let lastErrorStatus = 502;
   let lastErrorText = "";
   let lastNetworkError = "";
+  let winningCandidate: UpstreamCandidate | null = null;
+  let winningTrimmed = false;
+  let winningDroppedCount = 0;
+  const failedFreeProviders: Array<{ name: string; reason: string }> = [];
 
   for (let cIdx = 0; cIdx < upstreamCandidates.length; cIdx++) {
     const candidate = upstreamCandidates[cIdx];
+    const trimResult = isFreeApiAuto && candidate.contextWindow
+      ? trimMessagesForContextWindow(
+        upstreamMessages as Array<Record<string, unknown>>,
+        candidate.contextWindow,
+      )
+      : { messages: upstreamMessages as Array<Record<string, unknown>>, trimmed: false, droppedCount: 0 };
+
     let resp: Response;
     try {
       let useStreamOptions = true;
       let useReasoningEffort = Boolean(reasoningEffort);
-      resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort);
+      resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
       if (resp.status === 400) {
         const probeText = await resp.clone().text().catch(() => "");
         let shouldRetry = false;
@@ -1407,13 +1572,18 @@ Deno.serve(async (req: Request) => {
           shouldRetry = true;
         }
         if (shouldRetry) {
-          resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort);
+          resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
         }
       }
     } catch (err) {
       lastNetworkError = err instanceof Error ? err.message : String(err);
       lastErrorStatus = 502;
       lastErrorText = "";
+      if (isFreeApiAuto) {
+        const pName = candidate.providerName ?? candidate.label;
+        failedFreeProviders.push({ name: pName, reason: "timeout" });
+        await markFreeApiCooldown(candidate, `Timeout/network error: ${lastNetworkError}`);
+      }
       if (cIdx + 1 < upstreamCandidates.length) {
         console.warn(
           `[chat] ${candidate.label} (${candidate.model}) network/timeout error: ${lastNetworkError} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
@@ -1430,12 +1600,25 @@ Deno.serve(async (req: Request) => {
         );
       }
       upstreamResp = resp;
+      winningCandidate = candidate;
+      winningTrimmed = trimResult.trimmed;
+      winningDroppedCount = trimResult.droppedCount;
+      if (isFreeApiAuto) {
+        byokProviderName = candidate.providerName ?? byokProviderName;
+        void clearFreeApiCooldown(candidate);
+      }
       break;
     }
 
     lastErrorStatus = resp.status;
     lastErrorText = (await resp.text().catch(() => "")) || resp.statusText;
     lastNetworkError = "";
+    if (isFreeApiAuto) {
+      const pName = candidate.providerName ?? candidate.label;
+      const reason = resp.status === 429 ? "rate_limited" : `HTTP ${resp.status}`;
+      failedFreeProviders.push({ name: pName, reason });
+      await markFreeApiCooldown(candidate, `${reason}: ${lastErrorText.slice(0, 160)}`);
+    }
     if (cIdx + 1 < upstreamCandidates.length) {
       console.warn(
         `[chat] ${candidate.label} (${candidate.model}) returned HTTP ${resp.status} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
@@ -1446,6 +1629,19 @@ Deno.serve(async (req: Request) => {
 
   if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
     await Promise.all([refundIfNewlyPurchased(), releaseSlot(0)]);
+    if (isFreeApiAuto) {
+      const tried = failedFreeProviders.map((f) => `${f.name} (${f.reason})`).join(", ");
+      return jsonResponse(
+        {
+          error: "free_api_all_failed",
+          status: lastErrorStatus,
+          message: tried
+            ? `All Free API providers failed and were placed on a 1-minute timeout: ${tried}.`
+            : `Free API failed (HTTP ${lastErrorStatus}): ${lastErrorText.slice(0, 300)}`,
+        },
+        502,
+      );
+    }
     if (lastNetworkError && !lastErrorText) {
       return jsonResponse(
         { error: "upstream_unreachable", message: lastNetworkError },
@@ -1576,6 +1772,35 @@ Deno.serve(async (req: Request) => {
       };
 
       try {
+        if (isFreeApiAuto && winningCandidate) {
+          const switched = failedFreeProviders.length > 0 || Boolean(skippedPrimaryName);
+          if (switched) {
+            const fromName = failedFreeProviders[0]?.name || skippedPrimaryName;
+            const reason = failedFreeProviders[0]?.reason || skippedPrimaryReason || "cooldown";
+            const toName = winningCandidate.providerName ?? winningCandidate.label;
+            const trimNote = winningTrimmed ? ` · trimmed ${winningDroppedCount} older msg(s)` : "";
+            const reasonLabel = reason === "rate_limited"
+              ? "hit rate limit (1m timeout)"
+              : reason === "timeout"
+                ? "timed out (1m timeout)"
+                : reason.startsWith("on ")
+                  ? reason
+                  : `${reason} (1m timeout)`;
+            controller.enqueue(
+              sseLine({
+                type: "failover",
+                from_provider: fromName,
+                to_provider: toName,
+                to_model: winningCandidate.model,
+                reason,
+                trimmed: winningTrimmed,
+                dropped_messages: winningDroppedCount,
+                message: `Switched to ${toName} (${winningCandidate.model}) — ${fromName} ${reasonLabel}${trimNote}`,
+              }),
+            );
+            lastEmitMs = Date.now();
+          }
+        }
         while (true) {
           const { done, value } = await upstreamReader.read();
           if (done) {
@@ -1761,6 +1986,13 @@ Deno.serve(async (req: Request) => {
   extraHeaders["X-RateLimit-Limit-RPM"] = String(isPaid ? paidRpm : freeRpm);
   extraHeaders["X-RateLimit-Remaining-RPM"] = String(rl.remaining);
   extraHeaders["X-RateLimit-Reset"] = String(rl.resetSecs);
+  if (isFreeApiAuto && winningCandidate) {
+    extraHeaders["X-Openmi-Free-Api-Provider"] = winningCandidate.providerName ?? winningCandidate.label;
+    extraHeaders["X-Openmi-Free-Api-Model"] = winningCandidate.model;
+    if (failedFreeProviders.length > 0 || skippedPrimaryName) {
+      extraHeaders["X-Openmi-Free-Api-Failover"] = "1";
+    }
+  }
 
   return new Response(stream, {
     status: 200,

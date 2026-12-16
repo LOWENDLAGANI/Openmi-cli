@@ -41,6 +41,12 @@ pub enum AgentEvent {
     TextDelta {
         text: String,
     },
+    Failover {
+        from_provider: String,
+        to_provider: String,
+        to_model: String,
+        message: String,
+    },
     ToolCallRequested {
         call_id: String,
         tool_name: String,

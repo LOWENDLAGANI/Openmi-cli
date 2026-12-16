@@ -16,19 +16,103 @@ export interface UserProviderRow {
   api_key_enc: string;
   api_key_hint: string;
   models: ByokModelEntry[];
+  is_free_api?: boolean;
+  free_api_enabled?: boolean;
+  free_api_priority?: number;
+  free_api_model?: string | null;
+  free_api_context_window?: number;
+  cooldown_until?: string | null;
+  last_error?: string | null;
   created_at: string;
   updated_at: string;
 }
 
+export interface FreeApiPreset {
+  id: string;
+  label: string;
+  base_url: string;
+  default_model: string;
+  context_window: number;
+  key_url: string;
+  hint: string;
+}
+
 export const BYOK_MODEL_PREFIX = "byok:";
+export const FREE_API_AUTO_MODEL_ID = "byok:free-api:auto";
+export const FREE_API_COOLDOWN_MS = 60_000;
+
+export const FREE_API_PRESETS: FreeApiPreset[] = [
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    default_model: "gemini-2.5-flash",
+    context_window: 1_000_000,
+    key_url: "https://aistudio.google.com/apikey",
+    hint: "Free tier via Google AI Studio (1M context)",
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    base_url: "https://api.groq.com/openai/v1",
+    default_model: "llama-3.3-70b-versatile",
+    context_window: 32_768,
+    key_url: "https://console.groq.com/keys",
+    hint: "Ultra-fast free tier (Llama 3.3 70B)",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    base_url: "https://openrouter.ai/api/v1",
+    default_model: "openrouter/free",
+    context_window: 128_000,
+    key_url: "https://openrouter.ai/keys",
+    hint: "Free community models router",
+  },
+  {
+    id: "mistral",
+    label: "Mistral",
+    base_url: "https://api.mistral.ai/v1",
+    default_model: "mistral-small-latest",
+    context_window: 32_768,
+    key_url: "https://console.mistral.ai/api-keys",
+    hint: "Free La Plateforme experiment tier",
+  },
+  {
+    id: "cerebras",
+    label: "Cerebras",
+    base_url: "https://api.cerebras.ai/v1",
+    default_model: "llama-3.3-70b",
+    context_window: 65_536,
+    key_url: "https://cloud.cerebras.ai",
+    hint: "High-speed free inference tier",
+  },
+  {
+    id: "sambanova",
+    label: "SambaNova",
+    base_url: "https://api.sambanova.ai/v1",
+    default_model: "Meta-Llama-3.3-70B-Instruct",
+    context_window: 16_384,
+    key_url: "https://cloud.sambanova.ai/apis",
+    hint: "Free developer tier (Llama 3.3 70B)",
+  },
+];
 
 export const PROVIDER_PRESETS: Record<string, { label: string; base_url: string }> = {
+  gemini: { label: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai" },
   openrouter: { label: "OpenRouter", base_url: "https://openrouter.ai/api/v1" },
   openai: { label: "OpenAI", base_url: "https://api.openai.com/v1" },
   deepseek: { label: "DeepSeek", base_url: "https://api.deepseek.com/v1" },
   groq: { label: "Groq", base_url: "https://api.groq.com/openai/v1" },
+  mistral: { label: "Mistral", base_url: "https://api.mistral.ai/v1" },
+  cerebras: { label: "Cerebras", base_url: "https://api.cerebras.ai/v1" },
+  sambanova: { label: "SambaNova", base_url: "https://api.sambanova.ai/v1" },
   custom: { label: "Custom OpenAI-Compatible", base_url: "" },
 };
+
+export function isFreeApiAutoModel(raw: string): boolean {
+  return raw.trim() === FREE_API_AUTO_MODEL_ID;
+}
 
 export function formatByokModelId(providerId: string, modelId: string): string {
   return `${BYOK_MODEL_PREFIX}${providerId}:${modelId}`;
@@ -126,6 +210,13 @@ export function normalizeByokModels(raw: unknown): ByokModelEntry[] {
   const out: ByokModelEntry[] = [];
   for (const item of raw) {
     if (out.length >= 30) break;
+    if (typeof item === "string") {
+      const id = item.trim().slice(0, 160);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, context_window: 128_000 });
+      continue;
+    }
     if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
     const id = typeof obj.id === "string" ? obj.id.trim().slice(0, 160) : "";
@@ -198,4 +289,110 @@ export async function decryptApiKey(encoded: string): Promise<string> {
   const ct = new Uint8Array(base64ToBytes(parts[2]));
   const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
   return new TextDecoder().decode(plainBuf);
+}
+
+function estimateMessageTokens(msg: Record<string, unknown>): number {
+  let chars = 16; // role + framing overhead
+  const content = msg.content;
+  if (typeof content === "string") {
+    chars += content.length;
+  } else if (Array.isArray(content)) {
+    for (const part of content) {
+      if (part && typeof part === "object") {
+        const p = part as Record<string, unknown>;
+        if (typeof p.text === "string") chars += p.text.length;
+        else chars += 200; // image or structured part rough budget
+      }
+    }
+  }
+  if (Array.isArray(msg.tool_calls)) {
+    chars += JSON.stringify(msg.tool_calls).length;
+  }
+  return Math.max(4, Math.ceil(chars / 4));
+}
+
+/**
+ * Smart middle-trimming for Free API failover:
+ * Preserves leading system instructions and the most recent conversation turns
+ * (keeping assistant tool_calls + following tool result groups intact), while
+ * dropping older messages in the middle when the conversation exceeds the
+ * target provider's context window budget.
+ */
+export function trimMessagesForContextWindow(
+  messages: Array<Record<string, unknown>>,
+  contextWindow: number,
+): { messages: Array<Record<string, unknown>>; trimmed: boolean; droppedCount: number } {
+  const safeWindow = Number.isFinite(contextWindow) && contextWindow >= 4096
+    ? Math.floor(contextWindow)
+    : 32_768;
+  // Reserve headroom for tool schemas (~2000 tokens) and model output (~25% or min 2048 tokens)
+  const reserve = Math.max(2048, Math.min(8192, Math.floor(safeWindow * 0.25)));
+  const maxInputTokens = Math.max(2048, safeWindow - reserve);
+
+  const costs = messages.map(estimateMessageTokens);
+  const totalTokens = costs.reduce((a, b) => a + b, 0);
+  if (totalTokens <= maxInputTokens || messages.length <= 2) {
+    return { messages, trimmed: false, droppedCount: 0 };
+  }
+
+  // 1. Keep leading system messages (main instructions).
+  let headEnd = 0;
+  let usedTokens = 0;
+  while (headEnd < messages.length && messages[headEnd]?.role === "system") {
+    usedTokens += costs[headEnd];
+    headEnd++;
+  }
+
+  // 2. Group the remaining messages into atomic units so an assistant message
+  //    with tool_calls is never separated from its subsequent tool result messages.
+  const units: Array<{ start: number; end: number; tokens: number }> = [];
+  let i = headEnd;
+  while (i < messages.length) {
+    let end = i + 1;
+    let unitTokens = costs[i];
+    if (messages[i]?.role === "assistant" && Array.isArray(messages[i]?.tool_calls)) {
+      while (end < messages.length && messages[end]?.role === "tool") {
+        unitTokens += costs[end];
+        end++;
+      }
+    }
+    units.push({ start: i, end, tokens: unitTokens });
+    i = end;
+  }
+
+  // 3. Always keep the most recent unit(s) from the end while within budget.
+  const noticeTokens = 28;
+  let remaining = maxInputTokens - usedTokens - noticeTokens;
+  let keepFromUnit = units.length;
+  for (let u = units.length - 1; u >= 0; u--) {
+    const unit = units[u];
+    // Always keep at least the final unit (the user's current turn).
+    if (u === units.length - 1 || unit.tokens <= remaining) {
+      remaining -= unit.tokens;
+      keepFromUnit = u;
+    } else {
+      break;
+    }
+  }
+
+  if (keepFromUnit <= 0) {
+    return { messages, trimmed: false, droppedCount: 0 };
+  }
+
+  const tailStartIdx = units[keepFromUnit].start;
+  const droppedCount = tailStartIdx - headEnd;
+  if (droppedCount <= 0) {
+    return { messages, trimmed: false, droppedCount: 0 };
+  }
+
+  const out: Array<Record<string, unknown>> = [
+    ...messages.slice(0, headEnd),
+    {
+      role: "system",
+      content: `[Auto-Failover: ${droppedCount} older message(s) in the middle were trimmed to fit this backup provider's ${safeWindow.toLocaleString()}-token context window. Main instructions and recent messages were preserved.]`,
+    },
+    ...messages.slice(tailStartIdx),
+  ];
+
+  return { messages: out, trimmed: true, droppedCount };
 }

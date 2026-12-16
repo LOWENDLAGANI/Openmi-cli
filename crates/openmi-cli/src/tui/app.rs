@@ -901,6 +901,13 @@ impl TuiApp {
                     text,
                 });
             }
+            AgentEvent::Failover { message, .. } => {
+                self.status_hint = "Switched backup Free API".to_string();
+                self.transcript.push(TranscriptEntry {
+                    kind: TranscriptKind::System,
+                    text: format!("⚡ {message}"),
+                });
+            }
             AgentEvent::ToolCallRequested {
                 call_id,
                 tool_name,
