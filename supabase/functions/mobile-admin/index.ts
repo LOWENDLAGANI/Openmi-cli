@@ -693,7 +693,7 @@ Deno.serve(async (req: Request) => {
       llm_api_key_hint: maskApiKey(String(r.llm_api_key ?? "")),
       llm_default_model: String(r.llm_default_model ?? "openai/gpt-4o-mini"),
       system_prompt: String(r.system_prompt ?? ""),
-      free_starter_quota: Number(r.free_starter_quota ?? 1_000_000),
+      free_starter_quota: Number(r.free_starter_quota ?? 2_000_000),
       pass_15_quota: Number(r.pass_15_quota ?? 25_000_000),
       pass_30_quota: Number(r.pass_30_quota ?? 50_000_000),
       ultra_30_quota: Number(r.ultra_30_quota ?? 200_000_000),

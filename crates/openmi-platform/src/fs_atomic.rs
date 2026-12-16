@@ -31,13 +31,37 @@ fn write_atomic_inner(path: &Path, bytes: &[u8], private: bool) -> std::io::Resu
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(0o600))?;
     }
-    #[cfg(not(unix))]
-    let _ = private;
-
     tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(path).map_err(|e| e.error)?;
+
+    #[cfg(windows)]
+    if private {
+        restrict_windows_acl(path);
+    }
+
     Ok(())
+}
+
+#[cfg(windows)]
+fn restrict_windows_acl(path: &Path) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Ok(username) = std::env::var("USERNAME") else {
+        return;
+    };
+    let username = username.trim();
+    if username.is_empty() {
+        return;
+    }
+    let grant = format!("{username}:(F)");
+    let _ = std::process::Command::new("icacls")
+        .arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(&grant)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
 }
 
 #[cfg(test)]

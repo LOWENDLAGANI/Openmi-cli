@@ -217,7 +217,7 @@ Deno.serve(async (req: Request) => {
   // Load live billing settings
   let paymentLink = safeHttpUrl(Deno.env.get("PAYMENT_LINK"), DEFAULT_PAYMENT_LINK);
   let topupPaused = /^(on|true|1|paused|yes)$/i.test((Deno.env.get("TOPUP_PAUSED") ?? "").trim());
-  let freeStarterQuota = 1_000_000;
+  let freeStarterQuota = 2_000_000;
   let pass15CoinCost = 15;
   let pass30CoinCost = 29;
   let ultra30CoinCost = 89;

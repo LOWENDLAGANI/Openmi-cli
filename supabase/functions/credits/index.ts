@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
   const freeStarterQuota =
     settingsRow && typeof settingsRow.free_starter_quota === "number" && settingsRow.free_starter_quota >= 0
       ? Math.floor(settingsRow.free_starter_quota)
-      : 1_000_000;
+      : 2_000_000;
 
   if (!rpcErr && synced && typeof synced === "object") {
     const s = synced as Record<string, unknown>;

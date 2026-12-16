@@ -92,6 +92,7 @@ pub fn find_expected_sha256(checksums_text: &str, asset_name: &str) -> Option<St
 }
 
 pub const AUTO_UPDATE_DISABLE_ENV: &str = "OPENMI_NO_AUTO_UPDATE";
+pub const AUTO_UPDATE_ENABLE_ENV: &str = "OPENMI_AUTO_UPDATE";
 const AUTO_UPDATED_GUARD_ENV: &str = "OPENMI_AUTO_UPDATED";
 
 fn auto_update_disabled() -> bool {
@@ -107,11 +108,19 @@ fn auto_update_disabled() -> bool {
     false
 }
 
-/// Check for a newer release before booting the CLI and auto-update without prompting.
+fn silent_auto_update_enabled() -> bool {
+    if let Ok(val) = std::env::var(AUTO_UPDATE_ENABLE_ENV) {
+        let trimmed = val.trim().to_ascii_lowercase();
+        return matches!(trimmed.as_str(), "1" | "true" | "yes" | "on");
+    }
+    false
+}
+
+/// Check for a newer release before booting the CLI.
 ///
 /// Uses a short 3-second timeout for the version check so offline or slow networks never
-/// stall startup. When a newer release is found, downloads, verifies SHA-256, replaces
-/// the binary, and immediately re-executes the updated binary with the original arguments.
+/// stall startup. By default, notifies the user to run `openmi update`. Silent self-update
+/// requires opting in via `OPENMI_AUTO_UPDATE=1`.
 pub async fn auto_update_before_boot() -> Option<std::process::ExitCode> {
     if auto_update_disabled() {
         return None;
@@ -147,6 +156,10 @@ pub async fn auto_update_before_boot() -> Option<std::process::ExitCode> {
     }
 
     let latest = release.tag_name.trim_start_matches('v');
+    if !silent_auto_update_enabled() {
+        eprintln!("Update available: openmi v{current_version} -> v{latest}. Run `openmi update` to upgrade.");
+        return None;
+    }
     eprintln!("Updating openmi v{current_version} -> v{latest}...");
 
     let download_client = reqwest::Client::builder()
@@ -235,11 +248,23 @@ pub async fn run_update(
 
 fn ensure_safe_download_url(url: &str) -> Result<()> {
     let parsed = reqwest::Url::parse(url).context("invalid download URL")?;
+    let host = parsed
+        .host_str()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match parsed.scheme() {
-        "https" => Ok(()),
-        "http" if matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "::1")) => Ok(()),
+        "https"
+            if host == "github.com"
+                || host == "objects.githubusercontent.com"
+                || host == "release-assets.githubusercontent.com"
+                || host == "github-releases.githubusercontent.com"
+                || host.ends_with(".githubusercontent.com") =>
+        {
+            Ok(())
+        }
+        "http" if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") => Ok(()),
         _ => Err(anyhow!(
-            "refusing insecure non-HTTPS release download URL: {url}"
+            "refusing untrusted release download URL (must be HTTPS on GitHub): {url}"
         )),
     }
 }

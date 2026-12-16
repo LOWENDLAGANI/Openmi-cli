@@ -88,27 +88,37 @@ fn validate_url_static(parsed: &reqwest::Url, allow_private: bool) -> Result<(),
     Ok(())
 }
 
-/// Resolve DNS for `parsed` and ensure every resolved address is a public IP.
-async fn validate_url_dns(parsed: &reqwest::Url, allow_private: bool) -> Result<(), CoreError> {
+/// Resolve DNS for `parsed`, ensure every resolved address is a public IP, and return them for pinning.
+async fn validate_url_dns(
+    parsed: &reqwest::Url,
+    allow_private: bool,
+) -> Result<Vec<std::net::SocketAddr>, CoreError> {
     validate_url_static(parsed, allow_private)?;
     if allow_private {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let host = parsed
         .host_str()
         .ok_or_else(|| CoreError::Tool("web_fetch URL is missing a host".to_string()))?;
     let port = parsed.port_or_known_default().unwrap_or(80);
-    if let Ok(addrs) = tokio::net::lookup_host((host, port)).await {
-        for sock in addrs {
-            if is_blocked_ip(sock.ip()) {
-                return Err(CoreError::Tool(format!(
-                    "web_fetch blocked host `{host}` resolving to private/loopback IP `{}`",
-                    sock.ip()
-                )));
-            }
+    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|e| CoreError::Tool(format!("web_fetch DNS resolution failed for `{host}`: {e}")))?
+        .collect();
+    if addrs.is_empty() {
+        return Err(CoreError::Tool(format!(
+            "web_fetch DNS resolution returned no addresses for `{host}`"
+        )));
+    }
+    for sock in &addrs {
+        if is_blocked_ip(sock.ip()) {
+            return Err(CoreError::Tool(format!(
+                "web_fetch blocked host `{host}` resolving to private/loopback IP `{}`",
+                sock.ip()
+            )));
         }
     }
-    Ok(())
+    Ok(addrs)
 }
 
 /// Execute the read-only `web_fetch(url, max_chars)` tool.
@@ -131,10 +141,9 @@ async fn exec_web_fetch_inner(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| CoreError::Tool("web_fetch requires `url`".to_string()))?;
 
-    let parsed = reqwest::Url::parse(url).map_err(|_| {
+    let mut current_url = reqwest::Url::parse(url).map_err(|_| {
         CoreError::Tool("web_fetch only supports http:// and https:// URLs".to_string())
     })?;
-    validate_url_dns(&parsed, allow_private).await?;
 
     let max_chars = args
         .get("max_chars")
@@ -142,33 +151,57 @@ async fn exec_web_fetch_inner(
         .map(|n| (n as usize).clamp(256, WEB_FETCH_MAX_CHARS))
         .unwrap_or(WEB_FETCH_DEFAULT_MAX_CHARS);
 
-    let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= WEB_FETCH_MAX_REDIRECTS {
-            return attempt.error("too many redirects");
+    let mut resp = None;
+    for hop in 0..=WEB_FETCH_MAX_REDIRECTS {
+        let pinned_addrs = validate_url_dns(&current_url, allow_private).await?;
+        let mut builder = reqwest::Client::builder()
+            .timeout(Duration::from_secs(WEB_FETCH_TIMEOUT_SECS))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!(
+                "openmi-cli/",
+                env!("CARGO_PKG_VERSION"),
+                " (web_fetch)"
+            ));
+        if !allow_private {
+            if let Some(host) = current_url.host_str() {
+                builder = builder.resolve_to_addrs(host, &pinned_addrs);
+            }
         }
-        if let Err(err) = validate_url_static(attempt.url(), allow_private) {
-            return attempt.error(err.to_string());
-        }
-        attempt.follow()
-    });
+        let client = builder
+            .build()
+            .map_err(|e| CoreError::Tool(format!("web_fetch client error: {e}")))?;
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(WEB_FETCH_TIMEOUT_SECS))
-        .redirect(redirect_policy)
-        .user_agent(concat!(
-            "openmi-cli/",
-            env!("CARGO_PKG_VERSION"),
-            " (web_fetch)"
-        ))
-        .build()
-        .map_err(|e| CoreError::Tool(format!("web_fetch client error: {e}")))?;
+        let response = tokio::select! {
+            _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+            res = client.get(current_url.clone()).send() => {
+                res.map_err(|e| CoreError::Tool(format!("web_fetch request failed: {e}")))?
+            }
+        };
 
-    let mut resp = tokio::select! {
-        _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-        res = client.get(parsed).send() => {
-            res.map_err(|e| CoreError::Tool(format!("web_fetch request failed: {e}")))?
+        if response.status().is_redirection() {
+            if hop >= WEB_FETCH_MAX_REDIRECTS {
+                return Err(CoreError::Tool("web_fetch failed: too many redirects".to_string()));
+            }
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| {
+                    CoreError::Tool("web_fetch redirect missing Location header".to_string())
+                })?;
+            current_url = current_url.join(location).map_err(|_| {
+                CoreError::Tool("web_fetch redirect produced invalid URL".to_string())
+            })?;
+            continue;
         }
-    };
+
+        resp = Some(response);
+        break;
+    }
+
+    let mut resp = resp.ok_or_else(|| {
+        CoreError::Tool("web_fetch failed: too many redirects".to_string())
+    })?;
 
     let status = resp.status();
     let content_type = resp

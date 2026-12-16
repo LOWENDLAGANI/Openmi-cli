@@ -15,8 +15,8 @@ fn default_true() -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserSettings {
     /// Auto-approve workspace file edits and commands (`PermissionMode::Trusted`).
-    /// When `false`, Openmi asks before editing files or running commands (`PermissionMode::Ask`).
-    #[serde(default = "default_true")]
+    /// When `false` (default), Openmi asks before editing files or running commands (`PermissionMode::Ask`).
+    #[serde(default)]
     pub auto_approve: bool,
 
     /// Block all file edits and shell commands (`PermissionMode::ReadOnly`).
@@ -47,7 +47,7 @@ pub struct UserSettings {
 impl Default for UserSettings {
     fn default() -> Self {
         Self {
-            auto_approve: true,
+            auto_approve: false,
             read_only: false,
             show_tool_activity: true,
             reasoning_effort: ReasoningEffort::default(),
@@ -194,22 +194,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_settings_auto_approve_and_round_trip() {
+    fn default_settings_ask_and_round_trip() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
 
         let defaults = UserSettings::load_from(&path);
-        assert!(defaults.auto_approve);
+        assert!(!defaults.auto_approve);
         assert!(!defaults.read_only);
         assert!(defaults.show_tool_activity);
         assert!(defaults.permissions.is_empty());
-        assert_eq!(
-            defaults.effective_permission_mode(),
-            PermissionMode::Trusted
-        );
+        assert_eq!(defaults.effective_permission_mode(), PermissionMode::Ask);
 
         let updated = UserSettings {
-            auto_approve: false,
+            auto_approve: true,
             read_only: false,
             show_tool_activity: false,
             reasoning_effort: ReasoningEffort::Medium,
@@ -225,7 +222,7 @@ mod tests {
 
         let loaded = UserSettings::load_from(&path);
         assert_eq!(loaded, updated);
-        assert_eq!(loaded.effective_permission_mode(), PermissionMode::Ask);
+        assert_eq!(loaded.effective_permission_mode(), PermissionMode::Trusted);
     }
 
     #[test]

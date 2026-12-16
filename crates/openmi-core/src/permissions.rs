@@ -435,13 +435,13 @@ pub fn evaluate_permission(
     }
 
     let risk = crate::tools::classify_tool_risk(tool_name);
-    let is_mutating_file_tool = matches!(
+    let is_sensitive_file_tool = matches!(
         tool_name,
-        "edit_file" | "write_file" | "delete_file" | "move_file"
+        "edit_file" | "write_file" | "delete_file" | "move_file" | "read_file" | "grep"
     );
 
-    // 2. Protect sensitive paths (.git/hooks, .env*, .openmi/settings.json) from silent edits.
-    if is_mutating_file_tool {
+    // 2. Protect sensitive paths (.git/hooks, .env*, .ssh, .openmi/settings.json) from silent reads or edits.
+    if is_sensitive_file_tool {
         let targets = extract_tool_targets(tool_name, args_json);
         if let Some(sensitive) = targets.iter().find(|t| is_sensitive_path(t)) {
             if mode == PermissionMode::ReadOnly {
