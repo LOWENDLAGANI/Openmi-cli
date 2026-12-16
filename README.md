@@ -1,10 +1,21 @@
 # Openmi CLI
 
-**An open-source Rust coding agent for your terminal — an alternative to Claude Code and OpenAI Codex.**
+**Fast Rust AI coding agent for your terminal — companion to [Openmi Android](https://github.com/LOWENDLAGANI/Openmi-Android) and [Openmi Desktop](https://github.com/LOWENDLAGANI/Openmi-Desktop).**
 
-Openmi CLI (`openmi`) is a fast, local-first terminal coding agent with a `ratatui` interactive TUI, exact-byte `/diff` & `/undo` checkpoints, `PathGuard` workspace sandboxing, headless JSONL CI mode, and stdio MCP support.
+> **Openmi — your AI coding agent, on your phone, terminal, and desktop.**
+>
+> **Open Source Notice:** The client apps (`Openmi-Android`, `Openmi-Desktop`, `Openmi-cli`) are open source under the **MIT License**. The hosted Openmi Cloud backend is not open source.
 
-Part of the **[Openmi](https://www.openmi.space)** coding agent suite across **Terminal**, **Android**, and **Web**.
+```text
+╭─ Openmi v0.3.27 · openmi-default · api-server ────────── 2M free tokens ╮
+│ > Add rate limiting to @src/routes/auth.ts and run tests                 │
+│ ✓ read_file   src/routes/auth.ts (118 lines)                             │
+│ ✓ edit_file   src/routes/auth.ts (+14 / -2) · checkpoint #4 saved        │
+│ ✓ run_command npm test -- auth.spec.ts (6 passed in 0.8s)                │
+│                                                                          │
+│ Added a 10 req/min limiter to POST /login. Run /diff or /undo anytime.   │
+╰─ Enter send · Shift+Tab permission mode · /plan /diff /undo /model ──────╯
+```
 
 ---
 
@@ -32,49 +43,46 @@ cargo install --git https://github.com/LOWENDLAGANI/Openmi-cli.git openmi-cli
 
 ---
 
-## Local-First BYOK (No Account Required)
+## Quickstart (2 Minutes)
 
-Openmi CLI works 100% locally with your own API keys — no cloud account login required, and your keys never leave your machine.
-
-### Environment Variables
+### Option A — Use your own API key (BYOK, no account required)
 ```bash
 export OPENAI_API_KEY="sk-..."
 # or ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY
-
 openmi
 ```
 
-### Local Config (`~/.openmi/config.toml`)
-```toml
-[provider]
-name = "openai"          # openai | anthropic | gemini | openrouter | groq | deepseek | ollama
-model = "gpt-4.1"
-api_key_env = "OPENAI_API_KEY"
+### Option B — Start free with Openmi Cloud (2M tokens, no card)
+```bash
+openmi login
+openmi
 ```
-
-Prefer managed credits instead of managing provider keys? Run `openmi login` to start with **1M free starter tokens** via Openmi Cloud.
 
 ---
 
-## Core Capabilities
+## Why Use Openmi CLI?
 
-- **Interactive `ratatui` TUI:** Streaming diffs, `@file` mentions, slash commands (`/plan`, `/diff`, `/undo`, `/model`), and zero terminal ads.
-- **Exact-Byte `/diff` & `/undo`:** Every file write is snapshotted before touching disk (UTF-8 BOM / CRLF safe), so you can roll back any edit cleanly.
-- **`PathGuard` & Permission Modes:** Confines file access to your workspace root. Toggle `read-only`, `ask`, and `trusted` anytime with `Shift+Tab` or `--permission`.
-- **Headless CI Mode:** Run `openmi run "fix compiler warnings" --json --yes` for structured JSONL output and deterministic exit codes (`0, 2, 3, 4, 5, 130`).
-- **MCP & Project Guides:** Connect stdio MCP servers in `config.toml` and share repo-level rules via `OPENMI.md` or `AGENTS.md`.
+- **Exact-Byte `/diff` & `/undo`:** Every edit is snapshotted before writing to disk, so you can roll back cleanly.
+- **`PathGuard` Sandboxing:** Confines file edits to your project root; toggle `read-only`, `ask`, and `trusted` with `Shift+Tab`.
+- **Headless CI Mode:** Run `openmi run "fix compiler warnings" --json --yes` for structured JSONL output and deterministic exit codes.
+- **Zero Ads:** Clean terminal UI with shared `OPENMI.md` / `AGENTS.md` project rules across Android, Desktop, and CLI.
 
 ---
 
 ## The Openmi Ecosystem
 
-| Surface | Repository / Link | Description |
-|---|---|---|
-| **Terminal CLI / TUI** *(this repo)* | [`LOWENDLAGANI/Openmi-cli`](https://github.com/LOWENDLAGANI/Openmi-cli) | Fast Rust TUI & headless CI coding agent for macOS, Linux, Windows, and Termux. |
-| **Android App** | [`LOWENDLAGANI/Openmi-Android`](https://github.com/LOWENDLAGANI/Openmi-Android) | Native Kotlin Android coding assistant with embedded Linux/Termux shell. |
-| **Web Studio & Docs** | [openmi.space](https://www.openmi.space) & [openmi.space/docs](https://www.openmi.space/docs) | Live App Builder (`/build`), GitHub Repo Chat (`/try`), and full documentation. |
+| Surface | Repository / Link | License | Description |
+|---|---|---|---|
+| **Android App** | [`LOWENDLAGANI/Openmi-Android`](https://github.com/LOWENDLAGANI/Openmi-Android) | MIT | Native Kotlin Android coding agent with embedded Linux shell. |
+| **Desktop App (Windows)** | [`LOWENDLAGANI/Openmi-Desktop`](https://github.com/LOWENDLAGANI/Openmi-Desktop) | MIT | Native Tauri v2 coding studio for Windows 10/11. |
+| **Terminal CLI / TUI** *(this repo)* | [`LOWENDLAGANI/Openmi-cli`](https://github.com/LOWENDLAGANI/Openmi-cli) | MIT | Fast Rust TUI & headless CI coding agent. |
+| **Web Sandbox & Docs** | [openmi.space/try](https://www.openmi.space/try) & [openmi.space/docs](https://www.openmi.space/docs) | GPL-3.0 | Try in browser with no signup, downloads, changelog, and live status. |
 
 ---
+
+## Feedback & Support
+
+Questions, bugs, or feedback? Email **support@openmi.space** or open a [GitHub Issue](https://github.com/LOWENDLAGANI/Openmi-cli/issues).
 
 ## Development
 
@@ -82,3 +90,7 @@ Prefer managed credits instead of managing provider keys? Run `openmi login` to 
 cargo check
 cargo test
 ```
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

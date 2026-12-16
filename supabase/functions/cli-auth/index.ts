@@ -111,18 +111,16 @@ Deno.serve(async (req: Request) => {
   // GET /config -> public non-secret runtime flags for web pages & desktop app
   if (req.method === "GET" && path.endsWith("/config")) {
     let captchaEnabled = true;
-    let adblockGuardEnabled = true;
     let minDesktopVersion = "1.0.0";
     let desktopForceUpdate = false;
     try {
       const { data } = await admin
         .from("app_settings")
-        .select("captcha_enabled, adblock_guard_enabled, min_desktop_version, desktop_force_update")
+        .select("captcha_enabled, min_desktop_version, desktop_force_update")
         .eq("id", 1)
         .maybeSingle();
       if (data) {
         captchaEnabled = data.captcha_enabled !== false;
-        adblockGuardEnabled = data.adblock_guard_enabled !== false;
         if (typeof data.min_desktop_version === "string" && data.min_desktop_version.trim()) {
           minDesktopVersion = data.min_desktop_version.trim();
         }
@@ -134,7 +132,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(
       {
         captcha_enabled: captchaEnabled,
-        adblock_guard_enabled: adblockGuardEnabled,
+        adblock_guard_enabled: false,
         min_desktop_version: minDesktopVersion,
         desktop_force_update: desktopForceUpdate,
       },
