@@ -75,7 +75,7 @@ fn install_panic_hook() {
 pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
     let api_url_override = opts.api_url.clone();
     let (valid, base_url_for_credits) = require_signed_in(api_url_override.as_deref()).await?;
-    let bearer_for_credits = valid.access_token;
+    let mut bearer_for_credits = valid.access_token;
     let proxy_config = Some(ProxyConfig {
         endpoint: format!("{base_url_for_credits}/functions/v1/chat"),
         bearer_token: bearer_for_credits.clone(),
@@ -303,7 +303,26 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                             }
                             KeyAction::AcceptDataConsent(chosen, pending_prompt) => {
                                 let ep = format!("{base_url_for_credits}/functions/v1/models");
-                                match accept_model_data_consent(&ep, &bearer_for_credits, &chosen.id).await {
+                                let mut consent_res =
+                                    accept_model_data_consent(&ep, &bearer_for_credits, &chosen.id)
+                                        .await;
+                                if matches!(consent_res, Err(openmi_core::catalog::CatalogError::Unauthorized)) {
+                                    if let Ok((refreshed, _)) = force_refresh_signed_in(
+                                        Some(&bearer_for_credits),
+                                        api_url_override.as_deref(),
+                                    )
+                                    .await
+                                    {
+                                        bearer_for_credits = refreshed.access_token;
+                                        consent_res = accept_model_data_consent(
+                                            &ep,
+                                            &bearer_for_credits,
+                                            &chosen.id,
+                                        )
+                                        .await;
+                                    }
+                                }
+                                match consent_res {
                                     Ok(()) => {
                                         app.data_consent_accepted_models.insert(chosen.id.clone());
                                         app.model = chosen.id.clone();

@@ -107,6 +107,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
         render_ask_user_modal(frame, ask_modal);
     } else if let Some(modal) = &app.full_access_modal {
         render_full_access_modal(frame, modal);
+    } else if let Some(modal) = &app.data_consent_modal {
+        render_data_consent_modal(frame, modal);
     } else if let Some(selector) = &app.model_selector {
         render_model_selector_modal(frame, app, selector);
     } else if let Some(selector) = &app.effort_selector {
@@ -118,6 +120,75 @@ pub fn draw(frame: &mut Frame<'_>, app: &TuiApp) {
     } else if let Some(settings) = &app.settings_modal {
         render_settings_modal(frame, app, settings);
     }
+}
+
+fn render_data_consent_modal(frame: &mut Frame<'_>, modal: &DataConsentModalState) {
+    let area = frame.area();
+    let width = area.width.saturating_sub(6).clamp(40, 74);
+    let height = if modal.error.is_some() { 14 } else { 12 }.min(area.height.saturating_sub(2));
+    let popup = Rect {
+        x: area.x + (area.width.saturating_sub(width)) / 2,
+        y: area.y + (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    frame.render_widget(Clear, popup);
+
+    let checkbox = if modal.checked { "[x]" } else { "[ ]" };
+    let checkbox_style = if modal.checked {
+        Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(WARNING).add_modifier(Modifier::BOLD)
+    };
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "Providers of this model MAY keep or train on your inputs. Do not enter personal data of others or sensitive data. If you object, this model is not available to you.",
+            Style::default().fg(CHROME),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(checkbox, checkbox_style),
+            Span::styled(
+                " I understand my prompts and code may be used by providers.",
+                Style::default().fg(CHROME).add_modifier(Modifier::BOLD),
+            ),
+        ]),
+    ];
+
+    if let Some(err) = &modal.error {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            err.clone(),
+            Style::default().fg(DANGER),
+        )));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled("Space", Style::default().fg(INFO).add_modifier(Modifier::BOLD)),
+        Span::styled(" toggle checkbox · ", Style::default().fg(MUTED)),
+        Span::styled("Enter", Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD)),
+        Span::styled(" continue · ", Style::default().fg(MUTED)),
+        Span::styled("Esc", Style::default().fg(WARNING).add_modifier(Modifier::BOLD)),
+        Span::styled(" cancel", Style::default().fg(MUTED)),
+    ]));
+
+    let title = format!(" Data usage notice · {} ", modal.model.name());
+    let widget = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(WARNING))
+                .padding(Padding::new(2, 2, 1, 1))
+                .title(Span::styled(
+                    title,
+                    Style::default().fg(WARNING).add_modifier(Modifier::BOLD),
+                )),
+        );
+    frame.render_widget(widget, popup);
 }
 
 fn render_ask_user_modal(frame: &mut Frame<'_>, modal: &AskUserModalState) {

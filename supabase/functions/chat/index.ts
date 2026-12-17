@@ -1149,7 +1149,7 @@ Deno.serve(async (req: Request) => {
                 "Providers of this model MAY keep or train on your inputs. Do not enter personal data of others or sensitive data. If you object, this model is not available to you.",
               checkbox_label: "I understand my prompts and code may be used by providers.",
             },
-            403,
+            428,
           );
         }
       }

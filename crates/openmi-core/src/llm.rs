@@ -296,7 +296,10 @@ pub async fn stream_step(
                             .unwrap_or("This model or feature requires a paid Openmi plan.");
                         return Err(CoreError::Llm(append_upgrade_hint(msg)));
                     }
-                    if err_code == "account_banned" || err_code == "email_not_verified" {
+                    if err_code == "account_banned"
+                        || err_code == "email_not_verified"
+                        || err_code == "data_consent_required"
+                    {
                         let msg = v
                             .get("message")
                             .and_then(|m| m.as_str())
