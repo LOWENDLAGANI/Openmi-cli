@@ -941,6 +941,26 @@ impl TuiApp {
                     text: format!("⚡ {message}"),
                 });
             }
+            AgentEvent::QueueStatus {
+                status,
+                position,
+                estimated_wait_sec,
+                tier,
+                ..
+            } => {
+                if status == "waiting" {
+                    let tier_label = match tier.as_str() {
+                        "ultra" => "Ultra",
+                        "paid" => "Paid",
+                        _ => "Free",
+                    };
+                    self.status_hint = format!(
+                        "Queued (#{position}) · Est. ~{estimated_wait_sec}s · Priority: {tier_label}"
+                    );
+                } else {
+                    self.status_hint = "Thinking...".to_string();
+                }
+            }
             AgentEvent::ToolCallRequested {
                 call_id,
                 tool_name,

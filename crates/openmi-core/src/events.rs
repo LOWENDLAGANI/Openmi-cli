@@ -47,6 +47,13 @@ pub enum AgentEvent {
         to_model: String,
         message: String,
     },
+    QueueStatus {
+        status: String,
+        position: u32,
+        estimated_wait_sec: u32,
+        tier: String,
+        pool: String,
+    },
     ToolCallRequested {
         call_id: String,
         tool_name: String,

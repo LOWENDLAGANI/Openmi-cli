@@ -117,6 +117,34 @@ enum SseChunk {
         #[serde(default)]
         message: String,
     },
+    Queue {
+        #[serde(default)]
+        status: String,
+        #[serde(default)]
+        position: u32,
+        #[serde(default)]
+        estimated_wait_sec: u32,
+        #[serde(default)]
+        tier: String,
+        #[serde(default)]
+        pool: String,
+        #[serde(default)]
+        ticket_id: String,
+    },
+    QueueHandoff {
+        #[serde(default)]
+        ticket_id: String,
+        #[serde(default)]
+        position: u32,
+        #[serde(default)]
+        estimated_wait_sec: u32,
+        #[serde(default)]
+        tier: String,
+        #[serde(default)]
+        pool: String,
+        #[serde(default)]
+        retry_after: u64,
+    },
     ToolCall {
         call_id: String,
         tool_name: String,
@@ -235,17 +263,22 @@ pub async fn stream_step(
 
     const MAX_RATE_LIMIT_RETRIES: u8 = 3;
     const MAX_TRANSIENT_RETRIES: u8 = 2;
+    const MAX_QUEUE_HANDOFFS: u8 = 24;
     let mut rate_limit_attempt: u8 = 0;
     let mut transient_attempt: u8 = 0;
+    let mut queue_handoff_count: u8 = 0;
+    let mut queue_ticket: Option<String> = None;
 
     'outer: loop {
         let resp = loop {
-            let send_fut = client
+            let mut req_builder = client
                 .post(&config.endpoint)
                 .bearer_auth(&config.bearer_token)
-                .header("Accept", "text/event-stream")
-                .json(&payload)
-                .send();
+                .header("Accept", "text/event-stream");
+            if let Some(ref ticket) = queue_ticket {
+                req_builder = req_builder.header("X-Openmi-Queue-Ticket", ticket);
+            }
+            let send_fut = req_builder.json(&payload).send();
 
             let resp = tokio::select! {
                 _ = cancel.cancelled() => return Err(CoreError::Cancelled),
@@ -364,6 +397,7 @@ pub async fn stream_step(
                         | "concurrency_limit"
                         | "rate_limited_ip"
                         | "global_rate_limited"
+                        | "queue_full"
                 );
 
                 if is_transient && rate_limit_attempt < MAX_RATE_LIMIT_RETRIES {
@@ -491,6 +525,61 @@ pub async fn stream_step(
                                 message: msg,
                             })
                             .await;
+                    }
+                    SseChunk::Queue {
+                        status,
+                        position,
+                        estimated_wait_sec,
+                        tier,
+                        pool,
+                        ticket_id,
+                    } => {
+                        if !ticket_id.trim().is_empty() {
+                            queue_ticket = Some(ticket_id);
+                        }
+                        let _ = event_tx
+                            .send(AgentEvent::QueueStatus {
+                                status,
+                                position,
+                                estimated_wait_sec,
+                                tier,
+                                pool,
+                            })
+                            .await;
+                    }
+                    SseChunk::QueueHandoff {
+                        ticket_id,
+                        position,
+                        estimated_wait_sec,
+                        tier,
+                        pool,
+                        retry_after,
+                    } => {
+                        if !ticket_id.trim().is_empty() {
+                            queue_ticket = Some(ticket_id);
+                        }
+                        let _ = event_tx
+                            .send(AgentEvent::QueueStatus {
+                                status: "waiting".to_string(),
+                                position,
+                                estimated_wait_sec,
+                                tier,
+                                pool,
+                            })
+                            .await;
+                        if queue_handoff_count >= MAX_QUEUE_HANDOFFS {
+                            return Err(CoreError::Llm(
+                                "Queue wait timed out during high traffic. Please try again."
+                                    .to_string(),
+                            ));
+                        }
+                        queue_handoff_count += 1;
+                        let wait_secs = retry_after.clamp(1, 5);
+                        tokio::select! {
+                            _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                            _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
+                        }
+                        continue 'outer;
                     }
                     SseChunk::ToolCall {
                         call_id,

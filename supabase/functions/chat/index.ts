@@ -23,7 +23,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   checkAndAcquireChatLimits,
   getClientIp,
+  normalizeProviderPoolId,
+  type QueueTier,
+  recordProviderUpstream429,
   releaseChatSlotAndRecordTokens,
+  releaseProviderQueueSlot,
+  resolvePoolConfiguredCap,
+  stepProviderQueue,
 } from "../_shared/upstash.ts";
 import {
   decryptApiKey,
@@ -355,10 +361,10 @@ const BUILTIN_TOOLS = [
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-openmi-queue-ticket",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Expose-Headers":
-    "X-Openmi-Plan, X-Openmi-Credits-Remaining, X-Openmi-Wallet-Credit, X-Openmi-Active-Model, X-Openmi-Pass-Expires-At, X-Openmi-Daily-Tokens-Used, X-Openmi-Daily-Token-Limit, Retry-After, X-RateLimit-Limit-RPM, X-RateLimit-Remaining-RPM, X-RateLimit-Reset",
+    "X-Openmi-Plan, X-Openmi-Credits-Remaining, X-Openmi-Wallet-Credit, X-Openmi-Active-Model, X-Openmi-Pass-Expires-At, X-Openmi-Daily-Tokens-Used, X-Openmi-Daily-Token-Limit, X-Openmi-Queue-Ticket, Retry-After, X-RateLimit-Limit-RPM, X-RateLimit-Remaining-RPM, X-RateLimit-Reset",
 };
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -667,13 +673,19 @@ Deno.serve(async (req: Request) => {
   let ipChatRpm = 90;
   let globalChatRpm = 600;
   let globalDailyTokenLimit = 20_000_000;
+  let queueEnabled = true;
+  let queueDefaultProviderConcurrency = 25;
+  let queueFreeReservedPct = 20;
+  let queueSseWaitSecs = 25;
+  let queueMaxDepth = 250;
+  let queueProviderOverrides: Record<string, number> = {};
 
   let cfg: Record<string, unknown> | null = null;
   try {
     const { data, error: cfgErr } = await admin
       .from("app_settings")
       .select(
-        "ai_enabled, llm_base_url, llm_api_key, llm_default_model, credit_cost, default_token_multiplier, pass_duration_minutes, payment_link, models, free_rpm, paid_rpm, free_burst_10s, paid_burst_10s, free_tpm, paid_tpm, free_max_concurrency, paid_max_concurrency, free_max_input_tokens, paid_max_input_tokens, free_max_output_tokens, paid_max_output_tokens, ip_chat_rpm, global_chat_rpm, global_daily_token_limit",
+        "ai_enabled, llm_base_url, llm_api_key, llm_default_model, credit_cost, default_token_multiplier, pass_duration_minutes, payment_link, models, free_rpm, paid_rpm, free_burst_10s, paid_burst_10s, free_tpm, paid_tpm, free_max_concurrency, paid_max_concurrency, free_max_input_tokens, paid_max_input_tokens, free_max_output_tokens, paid_max_output_tokens, ip_chat_rpm, global_chat_rpm, global_daily_token_limit, queue_enabled, queue_default_provider_concurrency, queue_free_reserved_pct, queue_sse_wait_secs, queue_max_depth, queue_provider_overrides",
       )
       .eq("id", 1)
       .maybeSingle();
@@ -747,6 +759,32 @@ Deno.serve(async (req: Request) => {
   }
   if (typeof cfg.global_daily_token_limit === "number" && cfg.global_daily_token_limit >= 0) {
     globalDailyTokenLimit = Math.floor(cfg.global_daily_token_limit);
+  }
+  if (typeof cfg.queue_enabled === "boolean") {
+    queueEnabled = cfg.queue_enabled;
+  }
+  if (typeof cfg.queue_default_provider_concurrency === "number" && cfg.queue_default_provider_concurrency >= 1) {
+    queueDefaultProviderConcurrency = Math.min(1000, Math.floor(cfg.queue_default_provider_concurrency));
+  }
+  if (typeof cfg.queue_free_reserved_pct === "number" && cfg.queue_free_reserved_pct >= 0) {
+    queueFreeReservedPct = Math.min(80, Math.floor(cfg.queue_free_reserved_pct));
+  }
+  if (typeof cfg.queue_sse_wait_secs === "number" && cfg.queue_sse_wait_secs >= 5) {
+    queueSseWaitSecs = Math.min(90, Math.floor(cfg.queue_sse_wait_secs));
+  }
+  if (typeof cfg.queue_max_depth === "number" && cfg.queue_max_depth >= 10) {
+    queueMaxDepth = Math.min(5000, Math.floor(cfg.queue_max_depth));
+  }
+  if (cfg.queue_provider_overrides && typeof cfg.queue_provider_overrides === "object" && !Array.isArray(cfg.queue_provider_overrides)) {
+    const parsedOverrides: Record<string, number> = {};
+    for (const [k, v] of Object.entries(cfg.queue_provider_overrides as Record<string, unknown>)) {
+      const cleanKey = k.trim().toLowerCase();
+      const numVal = typeof v === "number" ? v : Number(v);
+      if (cleanKey && Number.isFinite(numVal) && numVal >= 1) {
+        parsedOverrides[cleanKey] = Math.min(1000, Math.floor(numVal));
+      }
+    }
+    queueProviderOverrides = parsedOverrides;
   }
 
   if (!aiEnabled) {
@@ -1513,6 +1551,77 @@ Deno.serve(async (req: Request) => {
     await releaseChatSlotAndRecordTokens(userId, rl.leaseMember, actualTokens);
   };
 
+  // 4b. Per-provider / per-model priority queue (Ultra > Paid > Free with reserved Free slots).
+  //     BYOK bypasses the queue since it uses the user's own upstream API key.
+  const shouldQueue = !isByok && queueEnabled && upstreamCandidates.length > 0;
+  const queueTier: QueueTier = Boolean(passMeta.is_ultra)
+    ? "ultra"
+    : isPaid
+      ? "paid"
+      : "free";
+  const rawTicketHdr = (req.headers.get("x-openmi-queue-ticket") ?? "").trim();
+  const queueTicketId = /^[a-zA-Z0-9_-]{8,80}$/.test(rawTicketHdr)
+    ? rawTicketHdr
+    : crypto.randomUUID();
+  const redisQueueMember = `${userId}:${queueTicketId}`;
+  const primaryPoolId = upstreamCandidates.length > 0
+    ? normalizeProviderPoolId(upstreamCandidates[0].baseUrl, upstreamModel, queueProviderOverrides)
+    : "default";
+  const primaryPoolCap = resolvePoolConfiguredCap(
+    primaryPoolId,
+    upstreamModel,
+    queueDefaultProviderConcurrency,
+    queueProviderOverrides,
+  );
+
+  let queueSlotReleased = false;
+  let keepTicketOnHandoff = false;
+  let queueAcquiredAtMs = 0;
+  let streamSucceeded = false;
+
+  const releaseQueueSlot = async (succeeded: boolean) => {
+    if (!shouldQueue || queueSlotReleased || keepTicketOnHandoff) return;
+    queueSlotReleased = true;
+    const durationMs = queueAcquiredAtMs > 0 ? Math.max(0, Date.now() - queueAcquiredAtMs) : 0;
+    await releaseProviderQueueSlot(
+      primaryPoolId,
+      redisQueueMember,
+      durationMs,
+      succeeded,
+      primaryPoolCap,
+    );
+  };
+
+  const initialQueueStep = shouldQueue
+    ? await stepProviderQueue({
+      poolId: primaryPoolId,
+      ticketId: redisQueueMember,
+      tier: queueTier,
+      configuredCap: primaryPoolCap,
+      freeReservedPct: queueFreeReservedPct,
+      maxDepth: queueMaxDepth,
+    })
+    : null;
+
+  if (initialQueueStep && initialQueueStep.status === "queue_full") {
+    await Promise.all([refundIfNewlyPurchased(), releaseSlot(0)]);
+    return jsonResponse(
+      {
+        error: "queue_full",
+        message: `High demand on ${primaryPoolId} (queue full). Please retry in a few seconds.`,
+        retry_after: 5,
+        pool: primaryPoolId,
+        upgrade_url: upgradeLink,
+      },
+      429,
+      { "Retry-After": "5" },
+    );
+  }
+
+  if (initialQueueStep && initialQueueStep.acquired) {
+    queueAcquiredAtMs = Date.now();
+  }
+
   // 5. Call upstream OpenAI-compatible chat completions API with streaming + usage reporting
   //    If fallbacks are configured, silently reroute on any upstream error before streaming starts.
   const attemptTimeoutMs = upstreamCandidates.length > 1
@@ -1597,152 +1706,182 @@ Deno.serve(async (req: Request) => {
   let winningDroppedCount = 0;
   const failedFreeProviders: Array<{ name: string; reason: string }> = [];
 
-  for (let cIdx = 0; cIdx < upstreamCandidates.length; cIdx++) {
-    const candidate = upstreamCandidates[cIdx];
-    const trimResult = isFreeApiAuto && candidate.contextWindow
-      ? trimMessagesForContextWindow(
-        upstreamMessages as Array<Record<string, unknown>>,
-        candidate.contextWindow,
-      )
-      : { messages: upstreamMessages as Array<Record<string, unknown>>, trimmed: false, droppedCount: 0 };
+  const acquireUpstreamResponse = async (): Promise<Response | null> => {
+    for (let cIdx = 0; cIdx < upstreamCandidates.length; cIdx++) {
+      if (req.signal.aborted) return null;
+      const candidate = upstreamCandidates[cIdx];
+      const trimResult = isFreeApiAuto && candidate.contextWindow
+        ? trimMessagesForContextWindow(
+          upstreamMessages as Array<Record<string, unknown>>,
+          candidate.contextWindow,
+        )
+        : { messages: upstreamMessages as Array<Record<string, unknown>>, trimmed: false, droppedCount: 0 };
 
-    let resp: Response;
-    try {
-      let useStreamOptions = true;
-      let useReasoningEffort = Boolean(reasoningEffort);
-      resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
-      if (resp.status === 400) {
-        const probeText = await resp.clone().text().catch(() => "");
-        let shouldRetry = false;
-        if (!isByok && useStreamOptions && /stream_options/i.test(probeText)) {
-          useStreamOptions = false;
-          shouldRetry = true;
+      let resp: Response;
+      try {
+        let useStreamOptions = true;
+        let useReasoningEffort = Boolean(reasoningEffort);
+        resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
+        if (resp.status === 400) {
+          const probeText = await resp.clone().text().catch(() => "");
+          let shouldRetry = false;
+          if (!isByok && useStreamOptions && /stream_options/i.test(probeText)) {
+            useStreamOptions = false;
+            shouldRetry = true;
+          }
+          if (useReasoningEffort && /reasoning_effort|reasoning/i.test(probeText)) {
+            useReasoningEffort = false;
+            shouldRetry = true;
+          }
+          if (shouldRetry) {
+            resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
+          }
         }
-        if (useReasoningEffort && /reasoning_effort|reasoning/i.test(probeText)) {
-          useReasoningEffort = false;
-          shouldRetry = true;
+      } catch (err) {
+        lastNetworkError = err instanceof Error ? err.message : String(err);
+        lastErrorStatus = 502;
+        lastErrorText = "";
+        if (isFreeApiAuto) {
+          const pName = candidate.providerName ?? candidate.label;
+          failedFreeProviders.push({ name: pName, reason: "timeout" });
+          await markFreeApiCooldown(candidate, `Timeout/network error: ${lastNetworkError}`);
         }
-        if (shouldRetry) {
-          resp = await fetchCandidate(candidate, useStreamOptions, useReasoningEffort, trimResult.messages);
+        if (cIdx + 1 < upstreamCandidates.length) {
+          console.warn(
+            `[chat] ${candidate.label} (${candidate.model}) network/timeout error: ${lastNetworkError} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
+          );
+          continue;
         }
+        break;
       }
-    } catch (err) {
-      lastNetworkError = err instanceof Error ? err.message : String(err);
-      lastErrorStatus = 502;
-      lastErrorText = "";
+
+      if (resp.ok && resp.body) {
+        if (cIdx > 0) {
+          console.info(
+            `[chat] Rerouted '${requestedModel}' successfully to ${candidate.label} (${candidate.model})`,
+          );
+        }
+        upstreamResp = resp;
+        winningCandidate = candidate;
+        winningTrimmed = trimResult.trimmed;
+        winningDroppedCount = trimResult.droppedCount;
+        if (isFreeApiAuto) {
+          byokProviderName = candidate.providerName ?? byokProviderName;
+          void clearFreeApiCooldown(candidate);
+        }
+        return resp;
+      }
+
+      lastErrorStatus = resp.status;
+      lastErrorText = (await resp.text().catch(() => "")) || resp.statusText;
+      lastNetworkError = "";
+      if (!isByok && resp.status === 429) {
+        const candPoolId = normalizeProviderPoolId(candidate.baseUrl, candidate.model, queueProviderOverrides);
+        const candCap = resolvePoolConfiguredCap(
+          candPoolId,
+          candidate.model,
+          queueDefaultProviderConcurrency,
+          queueProviderOverrides,
+        );
+        void recordProviderUpstream429(candPoolId, candCap);
+      }
       if (isFreeApiAuto) {
         const pName = candidate.providerName ?? candidate.label;
-        failedFreeProviders.push({ name: pName, reason: "timeout" });
-        await markFreeApiCooldown(candidate, `Timeout/network error: ${lastNetworkError}`);
+        const reason = resp.status === 429 ? "rate_limited" : `HTTP ${resp.status}`;
+        failedFreeProviders.push({ name: pName, reason });
+        await markFreeApiCooldown(candidate, `${reason}: ${lastErrorText.slice(0, 160)}`);
       }
       if (cIdx + 1 < upstreamCandidates.length) {
         console.warn(
-          `[chat] ${candidate.label} (${candidate.model}) network/timeout error: ${lastNetworkError} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
+          `[chat] ${candidate.label} (${candidate.model}) returned HTTP ${resp.status} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
         );
         continue;
       }
-      break;
     }
+    return null;
+  };
 
-    if (resp.ok && resp.body) {
-      if (cIdx > 0) {
-        console.info(
-          `[chat] Rerouted '${requestedModel}' successfully to ${candidate.label} (${candidate.model})`,
+  const needsQueueWait = Boolean(initialQueueStep && initialQueueStep.status === "queued");
+
+  if (!needsQueueWait) {
+    upstreamResp = await acquireUpstreamResponse();
+    if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
+      await Promise.all([refundIfNewlyPurchased(), releaseSlot(0), releaseQueueSlot(false)]);
+      if (isFreeApiAuto) {
+        const tried = failedFreeProviders.map((f) => `${f.name} (${f.reason})`).join(", ");
+        return jsonResponse(
+          {
+            error: "free_api_all_failed",
+            status: lastErrorStatus,
+            message: tried
+              ? `All Free API providers failed and were placed on a 1-minute timeout: ${tried}.`
+              : `Free API failed (HTTP ${lastErrorStatus}): ${lastErrorText.slice(0, 300)}`,
+          },
+          502,
         );
       }
-      upstreamResp = resp;
-      winningCandidate = candidate;
-      winningTrimmed = trimResult.trimmed;
-      winningDroppedCount = trimResult.droppedCount;
-      if (isFreeApiAuto) {
-        byokProviderName = candidate.providerName ?? byokProviderName;
-        void clearFreeApiCooldown(candidate);
+      if (lastNetworkError && !lastErrorText) {
+        return jsonResponse(
+          { error: "upstream_unreachable", message: lastNetworkError },
+          502,
+        );
       }
-      break;
-    }
-
-    lastErrorStatus = resp.status;
-    lastErrorText = (await resp.text().catch(() => "")) || resp.statusText;
-    lastNetworkError = "";
-    if (isFreeApiAuto) {
-      const pName = candidate.providerName ?? candidate.label;
-      const reason = resp.status === 429 ? "rate_limited" : `HTTP ${resp.status}`;
-      failedFreeProviders.push({ name: pName, reason });
-      await markFreeApiCooldown(candidate, `${reason}: ${lastErrorText.slice(0, 160)}`);
-    }
-    if (cIdx + 1 < upstreamCandidates.length) {
-      console.warn(
-        `[chat] ${candidate.label} (${candidate.model}) returned HTTP ${resp.status} — rerouting to ${upstreamCandidates[cIdx + 1].label} (${upstreamCandidates[cIdx + 1].model})`,
-      );
-      continue;
-    }
-  }
-
-  if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
-    await Promise.all([refundIfNewlyPurchased(), releaseSlot(0)]);
-    if (isFreeApiAuto) {
-      const tried = failedFreeProviders.map((f) => `${f.name} (${f.reason})`).join(", ");
+      if (isByok) {
+        const snippet = lastErrorText.slice(0, 400);
+        return jsonResponse(
+          {
+            error: "byok_upstream_error",
+            status: lastErrorStatus,
+            message: `BYOK provider '${byokProviderName}' returned HTTP ${lastErrorStatus}: ${snippet}`,
+          },
+          502,
+        );
+      }
+      // Never forward upstream provider 401/402/403 directly as the Edge Function's HTTP status,
+      // because clients treat 401/403 as an expired Openmi login and 402 as exhausted Openmi credits.
+      const clientStatus =
+        lastErrorStatus >= 400 &&
+        lastErrorStatus < 500 &&
+        lastErrorStatus !== 401 &&
+        lastErrorStatus !== 402 &&
+        lastErrorStatus !== 403
+          ? lastErrorStatus
+          : 502;
       return jsonResponse(
         {
-          error: "free_api_all_failed",
+          error: "upstream_error",
           status: lastErrorStatus,
-          message: tried
-            ? `All Free API providers failed and were placed on a 1-minute timeout: ${tried}.`
-            : `Free API failed (HTTP ${lastErrorStatus}): ${lastErrorText.slice(0, 300)}`,
+          message: lastErrorText.slice(0, 500),
         },
-        502,
+        clientStatus,
       );
     }
-    if (lastNetworkError && !lastErrorText) {
-      return jsonResponse(
-        { error: "upstream_unreachable", message: lastNetworkError },
-        502,
-      );
-    }
-    if (isByok) {
-      const snippet = lastErrorText.slice(0, 400);
-      return jsonResponse(
-        {
-          error: "byok_upstream_error",
-          status: lastErrorStatus,
-          message: `BYOK provider '${byokProviderName}' returned HTTP ${lastErrorStatus}: ${snippet}`,
-        },
-        502,
-      );
-    }
-    // Never forward upstream provider 401/402/403 directly as the Edge Function's HTTP status,
-    // because clients treat 401/403 as an expired Openmi login and 402 as exhausted Openmi credits.
-    const clientStatus =
-      lastErrorStatus >= 400 &&
-      lastErrorStatus < 500 &&
-      lastErrorStatus !== 401 &&
-      lastErrorStatus !== 402 &&
-      lastErrorStatus !== 403
-        ? lastErrorStatus
-        : 502;
-    return jsonResponse(
-      {
-        error: "upstream_error",
-        status: lastErrorStatus,
-        message: lastErrorText.slice(0, 500),
-      },
-      clientStatus,
-    );
   }
 
   // 6. Translate upstream OpenAI SSE stream into Openmi SSE chunks and record input+output tokens
-  const upstreamReader = upstreamResp.body.getReader();
+  let upstreamReader: ReadableStreamDefaultReader<Uint8Array> | null = upstreamResp?.body
+    ? upstreamResp.body.getReader()
+    : null;
   const decoder = new TextDecoder();
 
   let reportedTokens = 0;
   let outputChars = 0;
   let commitPromise: Promise<void> | null = null;
+  let upstreamStarted = !needsQueueWait;
 
   const commitTokenUsage = (): Promise<void> => {
     if (commitPromise) return commitPromise;
     commitPromise = (async () => {
+      if (!upstreamStarted) {
+        await Promise.allSettled([
+          refundIfNewlyPurchased(),
+          releaseSlot(0),
+          releaseQueueSlot(false),
+        ]);
+        return;
+      }
       if (isByok) {
-        await releaseSlot(0);
+        await Promise.allSettled([releaseSlot(0), releaseQueueSlot(streamSucceeded)]);
         return;
       }
       // Fall back to an input+output estimate so a cancelled or usage-less stream
@@ -1759,6 +1898,7 @@ Deno.serve(async (req: Request) => {
             p_tokens: tokensToRecord,
           }),
           releaseSlot(tokensToRecord),
+          releaseQueueSlot(streamSucceeded),
         ]);
         return;
       }
@@ -1772,15 +1912,33 @@ Deno.serve(async (req: Request) => {
           p_paid_only: chargePaidOnly,
         }),
         releaseSlot(tokensToRecord),
+        releaseQueueSlot(streamSucceeded),
       ]);
     })();
     return commitPromise;
   };
 
+  const sleepAbortable = (ms: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (req.signal.aborted) {
+        resolve(false);
+        return;
+      }
+      const timer = setTimeout(() => {
+        req.signal.removeEventListener("abort", onAbort);
+        resolve(true);
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      req.signal.addEventListener("abort", onAbort, { once: true });
+    });
+
   // A client disconnect (Ctrl+C) aborts the request; stop reading upstream and
   // settle the partial turn here too, in case the runtime does not drive cancel().
   req.signal.addEventListener("abort", () => {
-    upstreamReader.cancel().catch(() => {});
+    upstreamReader?.cancel().catch(() => {});
     void commitTokenUsage();
   });
 
@@ -1823,6 +1981,106 @@ Deno.serve(async (req: Request) => {
       };
 
       try {
+        if (needsQueueWait && initialQueueStep) {
+          let currentStep = initialQueueStep;
+          const waitStartedMs = Date.now();
+          const effectiveHoldMs = (currentStep.position > 80 ? Math.min(queueSseWaitSecs, 6) : queueSseWaitSecs) * 1000;
+
+          while (!currentStep.acquired) {
+            if (req.signal.aborted) {
+              return;
+            }
+            controller.enqueue(
+              sseLine({
+                type: "queue",
+                status: "waiting",
+                position: currentStep.position,
+                estimated_wait_sec: currentStep.estimatedWaitSecs,
+                tier: queueTier,
+                pool: primaryPoolId,
+                ticket_id: queueTicketId,
+                active: currentStep.activeCount,
+                capacity: currentStep.effectiveCap,
+              }),
+            );
+            lastEmitMs = Date.now();
+
+            if (Date.now() - waitStartedMs >= effectiveHoldMs) {
+              keepTicketOnHandoff = true;
+              controller.enqueue(
+                sseLine({
+                  type: "queue_handoff",
+                  ticket_id: queueTicketId,
+                  position: currentStep.position,
+                  estimated_wait_sec: currentStep.estimatedWaitSecs,
+                  tier: queueTier,
+                  pool: primaryPoolId,
+                  retry_after: 2,
+                }),
+              );
+              return;
+            }
+
+            const okSleep = await sleepAbortable(1000);
+            if (!okSleep || req.signal.aborted) {
+              return;
+            }
+
+            currentStep = await stepProviderQueue({
+              poolId: primaryPoolId,
+              ticketId: redisQueueMember,
+              tier: queueTier,
+              configuredCap: primaryPoolCap,
+              freeReservedPct: queueFreeReservedPct,
+              maxDepth: queueMaxDepth,
+            });
+            if (currentStep.status === "queue_full") {
+              controller.enqueue(
+                sseLine({
+                  type: "error",
+                  code: "queue_full",
+                  message: `High demand on ${primaryPoolId} (queue full). Please retry in a few seconds.`,
+                }),
+              );
+              return;
+            }
+          }
+
+          queueAcquiredAtMs = Date.now();
+          controller.enqueue(
+            sseLine({
+              type: "queue",
+              status: "admitted",
+              position: 0,
+              estimated_wait_sec: 0,
+              tier: queueTier,
+              pool: primaryPoolId,
+              ticket_id: queueTicketId,
+            }),
+          );
+          lastEmitMs = Date.now();
+
+          upstreamResp = await acquireUpstreamResponse();
+          if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
+            controller.enqueue(
+              sseLine({
+                type: "error",
+                code: "upstream_error",
+                message: lastErrorText
+                  ? lastErrorText.slice(0, 500)
+                  : lastNetworkError || `Upstream provider returned HTTP ${lastErrorStatus}.`,
+              }),
+            );
+            return;
+          }
+          upstreamReader = upstreamResp.body.getReader();
+          upstreamStarted = true;
+        }
+
+        if (!upstreamReader) {
+          return;
+        }
+
         if (isFreeApiAuto && winningCandidate) {
           const switched = failedFreeProviders.length > 0 || Boolean(skippedPrimaryName);
           if (switched) {
@@ -1990,6 +2248,7 @@ Deno.serve(async (req: Request) => {
         }
 
         flushToolCalls();
+        streamSucceeded = true;
         await commitTokenUsage();
         controller.enqueue(sseLine({ type: "done", finish_reason: finishReason }));
       } catch (err) {
@@ -2012,7 +2271,7 @@ Deno.serve(async (req: Request) => {
     },
     cancel() {
       // Returning the promise keeps the isolate alive until the charge is written.
-      upstreamReader.cancel().catch(() => {});
+      upstreamReader?.cancel().catch(() => {});
       return commitTokenUsage();
     },
   });
@@ -2037,6 +2296,9 @@ Deno.serve(async (req: Request) => {
   extraHeaders["X-RateLimit-Limit-RPM"] = String(isPaid ? paidRpm : freeRpm);
   extraHeaders["X-RateLimit-Remaining-RPM"] = String(rl.remaining);
   extraHeaders["X-RateLimit-Reset"] = String(rl.resetSecs);
+  if (shouldQueue) {
+    extraHeaders["X-Openmi-Queue-Ticket"] = queueTicketId;
+  }
   if (isFreeApiAuto && winningCandidate) {
     extraHeaders["X-Openmi-Free-Api-Provider"] = winningCandidate.providerName ?? winningCandidate.label;
     extraHeaders["X-Openmi-Free-Api-Model"] = winningCandidate.model;

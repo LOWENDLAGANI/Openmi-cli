@@ -42,6 +42,21 @@ impl<W: Write + Send> EventRenderer for TextRenderer<W> {
                 self.break_text_line()?;
                 writeln!(self.out, "[free-api] ⚡ {message}")?;
             }
+            AgentEvent::QueueStatus {
+                status,
+                position,
+                estimated_wait_sec,
+                tier,
+                ..
+            } => {
+                if status == "waiting" {
+                    self.break_text_line()?;
+                    writeln!(
+                        self.out,
+                        "[queue] Queued (#{position}) · Est. ~{estimated_wait_sec}s · Priority: {tier}"
+                    )?;
+                }
+            }
             AgentEvent::ToolCallRequested {
                 tool_name,
                 arguments_json,
