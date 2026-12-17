@@ -105,6 +105,15 @@ impl ModelSelectorState {
     }
 }
 
+/// Interactive one-time data-collection consent modal state for flagged models.
+#[derive(Debug, Clone)]
+pub struct DataConsentModalState {
+    pub model: ModelInfo,
+    pub checked: bool,
+    pub pending_prompt: Option<String>,
+    pub error: Option<String>,
+}
+
 /// Interactive `/effort` selector modal state.
 #[derive(Debug, Clone)]
 pub struct EffortSelectorState {
@@ -351,6 +360,7 @@ pub struct TuiApp {
     pub pending_approval: Option<PendingApproval>,
     pub approval_selected: usize,
     pub full_access_modal: Option<FullAccessModalState>,
+    pub data_consent_modal: Option<DataConsentModalState>,
     pub model_selector: Option<ModelSelectorState>,
     pub effort_selector: Option<EffortSelectorState>,
     pub folder_picker: Option<FolderPickerState>,
@@ -371,6 +381,10 @@ pub struct TuiApp {
     pub paid_only_models: std::collections::HashSet<String>,
     /// Model IDs marked `ultra_only` in the live catalog (excluding BYOK models).
     pub ultra_only_models: std::collections::HashSet<String>,
+    /// Model IDs marked `requires_data_consent` in the live catalog.
+    pub data_consent_required_models: std::collections::HashSet<String>,
+    /// Model IDs for which the user has already accepted data-collection consent.
+    pub data_consent_accepted_models: std::collections::HashSet<String>,
     /// Live structured task checklist managed via `todo_write`.
     pub todos: Vec<TodoItem>,
     /// Active interactive `ask_user` clarification modal.
@@ -466,6 +480,7 @@ impl TuiApp {
             pending_approval: None,
             approval_selected: 0,
             full_access_modal: None,
+            data_consent_modal: None,
             model_selector: None,
             effort_selector: None,
             folder_picker: None,
@@ -482,6 +497,8 @@ impl TuiApp {
             model_names: std::collections::HashMap::new(),
             paid_only_models: std::collections::HashSet::new(),
             ultra_only_models: std::collections::HashSet::new(),
+            data_consent_required_models: std::collections::HashSet::new(),
+            data_consent_accepted_models: std::collections::HashSet::new(),
             todos: Vec::new(),
             ask_user_modal: None,
             skills,
@@ -657,6 +674,22 @@ impl TuiApp {
             .filter(|m| m.ultra_only && !m.is_byok)
             .map(|m| m.id.clone())
             .collect();
+        self.data_consent_required_models = models
+            .iter()
+            .filter(|m| m.requires_data_consent && !m.is_byok)
+            .map(|m| m.id.clone())
+            .collect();
+        for m in models {
+            if m.data_consent_accepted {
+                self.data_consent_accepted_models.insert(m.id.clone());
+            }
+        }
+    }
+
+    /// True if `id` requires one-time data-collection consent and the user hasn't accepted it yet.
+    pub fn needs_data_consent(&self, id: &str) -> bool {
+        self.data_consent_required_models.contains(id)
+            && !self.data_consent_accepted_models.contains(id)
     }
 
     /// True if `id` is marked `paid_only` in the loaded model catalog.
@@ -1042,6 +1075,11 @@ impl TuiApp {
 
         if self.folder_picker.is_some() {
             self.folder_picker = None;
+            return false;
+        }
+
+        if self.data_consent_modal.is_some() {
+            self.data_consent_modal = None;
             return false;
         }
 

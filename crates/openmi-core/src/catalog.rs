@@ -60,6 +60,12 @@ pub struct ModelInfo {
     /// Optional provider display name for BYOK models (e.g. `OpenRouter`, `OpenAI`).
     #[serde(default)]
     pub provider_name: Option<String>,
+    /// True when the admin requires a one-time data-collection consent prompt before using this model.
+    #[serde(default)]
+    pub requires_data_consent: bool,
+    /// True when the authenticated user has already accepted the data-collection consent for this model.
+    #[serde(default)]
+    pub data_consent_accepted: bool,
 }
 
 impl ModelInfo {
@@ -329,6 +335,8 @@ pub fn fallback_models() -> Vec<ModelInfo> {
         description: None,
         is_byok: false,
         provider_name: None,
+        requires_data_consent: false,
+        data_consent_accepted: false,
     }]
 }
 
@@ -380,6 +388,43 @@ async fn fetch_models_remote(
         return Err(CatalogError::UnexpectedStatus(resp.status().as_u16()));
     }
     Ok(resp.json::<Vec<ModelInfo>>().await?)
+}
+
+/// Record the authenticated user's one-time data-collection consent for `model_id`
+/// against the `/functions/v1/models` endpoint.
+pub async fn accept_model_data_consent(
+    endpoint: &str,
+    bearer_token: &str,
+    model_id: &str,
+) -> Result<(), CatalogError> {
+    let client = reqwest::Client::builder().build()?;
+    let resp = client
+        .post(endpoint)
+        .bearer_auth(bearer_token)
+        .json(&serde_json::json!({
+            "action": "accept_data_consent",
+            "model_id": model_id,
+        }))
+        .send()
+        .await?;
+    if resp.status().as_u16() == 401 {
+        return Err(CatalogError::Unauthorized);
+    }
+    if !resp.status().is_success() {
+        let status = resp.status().as_u16();
+        let body = resp.text().await.unwrap_or_default();
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(msg) = val
+                .get("message")
+                .or_else(|| val.get("error"))
+                .and_then(|v| v.as_str())
+            {
+                return Err(CatalogError::ApiMessage(msg.to_string()));
+            }
+        }
+        return Err(CatalogError::UnexpectedStatus(status));
+    }
+    Ok(())
 }
 
 /// Fetch credit balance from the managed proxy endpoint (rustls-only).
@@ -528,6 +573,8 @@ mod tests {
             description: None,
             is_byok: false,
             provider_name: None,
+            requires_data_consent: false,
+            data_consent_accepted: false,
         }];
         fs::write(&cache, serde_json::to_vec(&cached).unwrap()).unwrap();
 
@@ -549,6 +596,8 @@ mod tests {
             description: None,
             is_byok: false,
             provider_name: None,
+            requires_data_consent: false,
+            data_consent_accepted: false,
         };
         assert_eq!(m.name(), "DeepSeek Fast");
         m.display_name = None;

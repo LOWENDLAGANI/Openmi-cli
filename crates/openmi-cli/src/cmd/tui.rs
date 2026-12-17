@@ -15,8 +15,8 @@ use crossterm::terminal::{
 use futures_util::StreamExt;
 use openmi_checkpoints::CheckpointStore;
 use openmi_core::{
-    fetch_credit_status, fetch_models_with_fallback, AgentEvent, ApprovalDecision, CreditStatus,
-    ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
+    accept_model_data_consent, fetch_credit_status, fetch_models_with_fallback, AgentEvent,
+    ApprovalDecision, CreditStatus, ModelInfo, PermissionMode, ProxyConfig, ReasoningEffort,
 };
 use openmi_platform::AppPaths;
 use ratatui::backend::CrosstermBackend;
@@ -31,8 +31,9 @@ use crate::session::{build_session_with_options, generate_starter_openmi_md};
 use crate::session_store::{SavedSession, SessionStore};
 use crate::settings::UserSettings;
 use crate::tui::app::{
-    resolve_folder_input, AskUserModalState, EffortSelectorState, FolderPickerState,
-    FullAccessModalState, ModelSelectorState, ResumePickerState, SettingsModalState, TuiApp,
+    resolve_folder_input, AskUserModalState, DataConsentModalState, EffortSelectorState,
+    FolderPickerState, FullAccessModalState, ModelSelectorState, ResumePickerState,
+    SettingsModalState, TuiApp,
 };
 use crate::tui::approval::{
     PendingApproval, PendingAskUser, TuiApprovalHandler, TuiAskUserHandler,
@@ -226,6 +227,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                             modal.typed.push_str(normalized.trim());
                             modal.error = None;
                         } else if app.pending_approval.is_none()
+                            && app.data_consent_modal.is_none()
                             && app.model_selector.is_none()
                             && app.effort_selector.is_none()
                             && app.folder_picker.is_none()
@@ -275,6 +277,18 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         || (chosen.paid_only && !can_use_paid));
                                 if locked {
                                     app.push_system(format_model_switch_message(&app, &chosen));
+                                } else if !chosen.is_byok
+                                    && (app.needs_data_consent(&chosen.id)
+                                        || (chosen.requires_data_consent
+                                            && !chosen.data_consent_accepted
+                                            && !app.data_consent_accepted_models.contains(&chosen.id)))
+                                {
+                                    app.data_consent_modal = Some(DataConsentModalState {
+                                        model: chosen,
+                                        checked: false,
+                                        pending_prompt: None,
+                                        error: None,
+                                    });
                                 } else {
                                     app.model = chosen.id.clone();
                                     app.settings.last_model = Some(chosen.id.clone());
@@ -285,6 +299,75 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         pending_updates.model = Some(chosen.id.clone());
                                     }
                                     app.push_system(format_model_switch_message(&app, &chosen));
+                                }
+                            }
+                            KeyAction::AcceptDataConsent(chosen, pending_prompt) => {
+                                let ep = format!("{base_url_for_credits}/functions/v1/models");
+                                match accept_model_data_consent(&ep, &bearer_for_credits, &chosen.id).await {
+                                    Ok(()) => {
+                                        app.data_consent_accepted_models.insert(chosen.id.clone());
+                                        app.model = chosen.id.clone();
+                                        app.settings.last_model = Some(chosen.id.clone());
+                                        let _ = app.settings.save_default();
+                                        if let Some(s) = session.as_mut() {
+                                            s.set_model(chosen.id.clone());
+                                        } else {
+                                            pending_updates.model = Some(chosen.id.clone());
+                                        }
+                                        if let Some(prompt_text) = pending_prompt {
+                                            if let Some(mut sess) = session.take() {
+                                                pending_updates.apply_to(&mut sess);
+                                                let attachments = crate::tui::mention::load_image_attachments(
+                                                    &prompt_text,
+                                                    &workdir,
+                                                );
+                                                checkpoints
+                                                    .lock()
+                                                    .unwrap_or_else(|e| {
+                                                        eprintln!("Warning: checkpoint mutex poisoned; recovering");
+                                                        e.into_inner()
+                                                    })
+                                                    .begin_run();
+                                                app.push_user(prompt_text.clone());
+                                                let cancel = CancellationToken::new();
+                                                active_cancel = Some(cancel.clone());
+                                                let tx = agent_tx.clone();
+                                                let done_tx = turn_done_tx.clone();
+                                                let api_url = api_url_override.clone();
+                                                tokio::spawn(async move {
+                                                    if let Err(err) = run_tui_turn_with_auth_retry(
+                                                        &mut sess,
+                                                        &prompt_text,
+                                                        attachments,
+                                                        tx.clone(),
+                                                        cancel,
+                                                        api_url.as_deref(),
+                                                    )
+                                                    .await
+                                                    {
+                                                        if let Some((code, message)) =
+                                                            format_tui_turn_error(&err)
+                                                        {
+                                                            let _ = tx
+                                                                .send(AgentEvent::Error { code, message })
+                                                                .await;
+                                                        }
+                                                    }
+                                                    let _ = done_tx.send(sess).await;
+                                                });
+                                            }
+                                        } else {
+                                            app.push_system(format_model_switch_message(&app, &chosen));
+                                        }
+                                    }
+                                    Err(err) => {
+                                        app.data_consent_modal = Some(DataConsentModalState {
+                                            model: chosen,
+                                            checked: true,
+                                            pending_prompt,
+                                            error: Some(format!("Failed to save consent: {err}")),
+                                        });
+                                    }
                                 }
                             }
                             KeyAction::SelectedEffort(effort) => {
@@ -581,6 +664,27 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 app.push_system(format!(
                                                     "Locked: {shown} requires an active Paid or Ultra pass. Upgrade: {url}"
                                                 ));
+                                            } else if app.needs_data_consent(&m) {
+                                                app.data_consent_modal = Some(DataConsentModalState {
+                                                    model: ModelInfo {
+                                                        id: m.clone(),
+                                                        label: shown.clone(),
+                                                        context_window: 128_000,
+                                                        credit_cost: 3,
+                                                        token_multiplier: 1.0,
+                                                        paid_only: app.is_model_paid_only(&m),
+                                                        ultra_only: app.is_model_ultra_only(&m),
+                                                        display_name: Some(shown),
+                                                        description: None,
+                                                        is_byok: false,
+                                                        provider_name: None,
+                                                        requires_data_consent: true,
+                                                        data_consent_accepted: false,
+                                                    },
+                                                    checked: false,
+                                                    pending_prompt: None,
+                                                    error: None,
+                                                });
                                             } else {
                                                 app.model = m.clone();
                                                 app.settings.last_model = Some(m.clone());
@@ -786,6 +890,29 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             app.should_quit = true;
                                         }
                                     }
+                                } else if app.needs_data_consent(&app.model) {
+                                    let shown = app.model_display().to_string();
+                                    let id = app.model.clone();
+                                    app.data_consent_modal = Some(DataConsentModalState {
+                                        model: ModelInfo {
+                                            id: id.clone(),
+                                            label: shown.clone(),
+                                            context_window: 128_000,
+                                            credit_cost: 3,
+                                            token_multiplier: 1.0,
+                                            paid_only: app.is_model_paid_only(&id),
+                                            ultra_only: app.is_model_ultra_only(&id),
+                                            display_name: Some(shown),
+                                            description: None,
+                                            is_byok: false,
+                                            provider_name: None,
+                                            requires_data_consent: true,
+                                            data_consent_accepted: false,
+                                        },
+                                        checked: false,
+                                        pending_prompt: Some(input_text),
+                                        error: None,
+                                    });
                                 } else if let Some(mut sess) = session.take() {
                                     pending_updates.apply_to(&mut sess);
                                     let attachments = crate::tui::mention::load_image_attachments(
@@ -1085,6 +1212,7 @@ enum KeyAction {
     Submit(String),
     ConfirmedFullAccess,
     SelectedModel(ModelInfo),
+    AcceptDataConsent(ModelInfo, Option<String>),
     SelectedEffort(ReasoningEffort),
     OpenByokProvider,
     SelectedFolder(PathBuf),
@@ -1200,6 +1328,27 @@ fn handle_key_event(
             KeyCode::Char(c) => {
                 modal.typed.push(c);
                 modal.error = None;
+            }
+            _ => {}
+        }
+        return KeyAction::None;
+    }
+
+    // 2c. One-time data-collection consent modal intercepts Space (toggle checkbox) and Enter.
+    if let Some(modal) = app.data_consent_modal.as_mut() {
+        match key.code {
+            KeyCode::Char(' ') => {
+                modal.checked = !modal.checked;
+                modal.error = None;
+            }
+            KeyCode::Enter => {
+                if modal.checked {
+                    if let Some(done) = app.data_consent_modal.take() {
+                        return KeyAction::AcceptDataConsent(done.model, done.pending_prompt);
+                    }
+                } else {
+                    modal.error = Some("Press Space to check the box before continuing.".to_string());
+                }
             }
             _ => {}
         }

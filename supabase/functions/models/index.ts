@@ -23,6 +23,8 @@ interface ModelInfo {
   ultra_only: boolean;
   free_unlimited?: boolean;
   supports_vision?: boolean;
+  requires_data_consent?: boolean;
+  data_consent_accepted?: boolean;
   display_name?: string;
   description?: string;
   is_byok?: boolean;
@@ -44,7 +46,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
       "Cache-Control": "public, max-age=15",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       ...(extraHeaders ?? {}),
     },
   });
@@ -76,6 +78,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
     const ultraOnly = Boolean(m.ultra_only);
     const paidOnly = ultraOnly || Boolean(m.paid_only);
     const supportsVision = typeof m.supports_vision === "boolean" ? m.supports_vision : undefined;
+    const requiresDataConsent = Boolean(m.requires_data_consent);
     // NOTE: only public fields are copied. `api_key`, `base_url`, and `secret_daily_*`
     // are intentionally dropped because this endpoint is readable by every client.
     const displayName = typeof m.display_name === "string" ? m.display_name.trim() : "";
@@ -90,6 +93,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       ultra_only: ultraOnly,
       ...(freeUnlimited ? { free_unlimited: true } : {}),
       ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
+      ...(requiresDataConsent ? { requires_data_consent: true } : {}),
       ...(displayName ? { display_name: displayName } : {}),
       ...(description ? { description } : {}),
     });
@@ -114,7 +118,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return jsonResponse({ ok: true }, 200);
   }
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
@@ -128,6 +132,56 @@ Deno.serve(async (req: Request) => {
         { "Retry-After": String(rl.resetSecs) },
       );
     }
+  }
+
+  if (req.method === "POST") {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!supabaseUrl || !serviceRoleKey) {
+      return jsonResponse({ error: "server_not_configured" }, 500);
+    }
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!bearer) {
+      return jsonResponse({ error: "unauthorized", message: "Sign in required." }, 401);
+    }
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userErr } = await admin.auth.getUser(bearer);
+    const userId = userData?.user?.id;
+    if (userErr || !userId) {
+      return jsonResponse({ error: "unauthorized", message: "Invalid or expired session." }, 401);
+    }
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch (_) {
+      return jsonResponse({ error: "invalid_json", message: "Expected JSON body." }, 400);
+    }
+    const modelId = typeof body.model_id === "string" ? body.model_id.trim() : "";
+    if (!modelId || modelId.length > 200) {
+      return jsonResponse({ error: "invalid_model_id", message: "A valid model_id is required." }, 400);
+    }
+    const acceptedAt = new Date().toISOString();
+    const { error: upsertErr } = await admin
+      .from("user_model_consents")
+      .upsert(
+        { user_id: userId, model_id: modelId, accepted_at: acceptedAt },
+        { onConflict: "user_id,model_id" },
+      );
+    if (upsertErr) {
+      return jsonResponse(
+        { error: "consent_save_failed", message: upsertErr.message },
+        500,
+        { "Cache-Control": "private, no-store" },
+      );
+    }
+    return jsonResponse(
+      { ok: true, model_id: modelId, data_consent_accepted: true, accepted_at: acceptedAt },
+      200,
+      { "Cache-Control": "private, no-store" },
+    );
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -163,6 +217,25 @@ Deno.serve(async (req: Request) => {
         const userId = userData?.user?.id;
         if (userId) {
           hasUserByok = true;
+          try {
+            const { data: consentRows } = await admin
+              .from("user_model_consents")
+              .select("model_id")
+              .eq("user_id", userId);
+            if (Array.isArray(consentRows) && consentRows.length > 0) {
+              const acceptedSet = new Set(
+                consentRows
+                  .map((r) => (typeof r.model_id === "string" ? r.model_id.trim() : ""))
+                  .filter(Boolean),
+              );
+              catalog = catalog.map((m) =>
+                acceptedSet.has(m.id) ? { ...m, data_consent_accepted: true } : m,
+              );
+            }
+          } catch (_) {
+            // Ignore if user_model_consents table is not migrated yet.
+          }
+
           const { data: providers } = await admin
             .from("user_providers")
             .select("id, name, models, is_free_api, free_api_enabled, free_api_priority, free_api_context_window")

@@ -14,7 +14,8 @@ pub mod web_fetch;
 pub use background::BackgroundTaskManager;
 pub use catalog::{
     convert_coins_to_quota, convert_wallet_coins_to_pass, fetch_active_sponsors,
-    fetch_credit_status, fetch_models_with_fallback, format_token_count, ConvertCoinsResult,
+    accept_model_data_consent, fetch_credit_status, fetch_models_with_fallback, format_token_count,
+    ConvertCoinsResult,
     ConvertQuotaResult, CreditStatus, ModelInfo, SponsorAd,
 };
 pub use env_context::{build_runtime_environment_prompt, RuntimePlatform};

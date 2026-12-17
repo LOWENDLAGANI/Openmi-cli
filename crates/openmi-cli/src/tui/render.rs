@@ -7,9 +7,9 @@ use ratatui::Frame;
 
 use crate::auth::store::now_unix_secs;
 use crate::tui::app::{
-    format_friendly_path, friendly_tool_title, AskUserModalState, EffortSelectorState, FolderEntry,
-    FolderPickerState, FullAccessModalState, ModelSelectorState, ResumePickerState,
-    SettingsModalState, TranscriptKind, TuiApp,
+    format_friendly_path, friendly_tool_title, AskUserModalState, DataConsentModalState,
+    EffortSelectorState, FolderEntry, FolderPickerState, FullAccessModalState, ModelSelectorState,
+    ResumePickerState, SettingsModalState, TranscriptKind, TuiApp,
 };
 use crate::tui::markdown::{render_markdown_lines, MarkdownTheme};
 use crate::tui::slash::FULL_ACCESS_MODAL_WARNING;
@@ -845,6 +845,7 @@ fn render_input(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     if app.pending_approval.is_none()
         && app.ask_user_modal.is_none()
         && app.full_access_modal.is_none()
+        && app.data_consent_modal.is_none()
         && app.model_selector.is_none()
         && app.effort_selector.is_none()
         && app.folder_picker.is_none()
@@ -1749,6 +1750,8 @@ mod tests {
                     description: Some("Balanced everyday model".into()),
                     is_byok: false,
                     provider_name: None,
+                    requires_data_consent: false,
+                    data_consent_accepted: false,
                 },
                 ModelInfo {
                     id: "anthropic/claude-3.5-sonnet".into(),
@@ -1762,6 +1765,8 @@ mod tests {
                     description: None,
                     is_byok: false,
                     provider_name: None,
+                    requires_data_consent: false,
+                    data_consent_accepted: false,
                 },
                 ModelInfo {
                     id: "byok:11111111-1111-1111-1111-111111111111:gpt-4o".into(),
@@ -1775,6 +1780,8 @@ mod tests {
                     description: Some("BYOK · OpenAI (gpt-4o)".into()),
                     is_byok: true,
                     provider_name: Some("OpenAI".into()),
+                    requires_data_consent: false,
+                    data_consent_accepted: false,
                 },
             ],
             "openmi-default",
@@ -2014,6 +2021,8 @@ mod tests {
                 description: Some(format!("Description for model {i}")),
                 is_byok: false,
                 provider_name: None,
+                requires_data_consent: false,
+                data_consent_accepted: false,
             })
             .collect();
         app.model_selector = Some(ModelSelectorState::new(models, "m-14"));

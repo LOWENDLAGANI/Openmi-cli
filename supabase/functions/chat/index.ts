@@ -433,6 +433,7 @@ interface CatalogModel {
   paid_only?: boolean;
   ultra_only?: boolean;
   free_unlimited?: boolean;
+  requires_data_consent?: boolean;
   secret_daily_token_limit?: number;
   secret_daily_request_limit?: number;
   base_url?: string;
@@ -527,6 +528,7 @@ function resolveModelPricing(
   paidOnly: boolean;
   ultraOnly: boolean;
   freeUnlimited: boolean;
+  requiresDataConsent: boolean;
   secretDailyTokenLimit: number;
   secretDailyRequestLimit: number;
 } {
@@ -565,6 +567,7 @@ function resolveModelPricing(
         : Boolean(byUpstream?.paid_only));
   const freeSource = byRequested ?? (isDefaultAlias ? byUpstream : matched);
   const freeUnlimited = Boolean(freeSource?.free_unlimited);
+  const requiresDataConsent = Boolean(freeSource?.requires_data_consent);
   const rawTokenLimit = Number(freeSource?.secret_daily_token_limit ?? 0);
   const secretDailyTokenLimit =
     Number.isFinite(rawTokenLimit) && rawTokenLimit > 0 ? Math.floor(rawTokenLimit) : 0;
@@ -578,6 +581,7 @@ function resolveModelPricing(
     paidOnly,
     ultraOnly,
     freeUnlimited,
+    requiresDataConsent,
     secretDailyTokenLimit,
     secretDailyRequestLimit,
   };
@@ -1090,6 +1094,7 @@ Deno.serve(async (req: Request) => {
       paidOnly,
       ultraOnly,
       freeUnlimited,
+      requiresDataConsent,
       secretDailyTokenLimit,
       secretDailyRequestLimit,
     } = resolveModelPricing(
@@ -1103,6 +1108,52 @@ Deno.serve(async (req: Request) => {
     chargeModelId = upstreamModel || passModelId;
     chargePaidOnly = paidOnly;
     isFreeUnlimited = freeUnlimited;
+
+    if (requiresDataConsent) {
+      const consentModelId = passModelId || upstreamModel;
+      const candidateIds = Array.from(
+        new Set([consentModelId, requestedModel, upstreamModel].map((s) => s.trim()).filter(Boolean)),
+      );
+      if (body.data_consent_accepted === true) {
+        try {
+          const acceptedAt = new Date().toISOString();
+          await admin
+            .from("user_model_consents")
+            .upsert(
+              candidateIds.map((id) => ({ user_id: userId, model_id: id, accepted_at: acceptedAt })),
+              { onConflict: "user_id,model_id" },
+            );
+        } catch (_) {
+          // Proceed if consent table is temporarily unavailable.
+        }
+      } else {
+        let hasConsent = false;
+        try {
+          const { data: consentRows } = await admin
+            .from("user_model_consents")
+            .select("model_id")
+            .eq("user_id", userId)
+            .in("model_id", candidateIds)
+            .limit(1);
+          hasConsent = Array.isArray(consentRows) && consentRows.length > 0;
+        } catch (_) {
+          // If the table is not migrated yet, do not fail closed on unrelated errors.
+          hasConsent = false;
+        }
+        if (!hasConsent) {
+          return jsonResponse(
+            {
+              error: "data_consent_required",
+              model_id: consentModelId,
+              message:
+                "Providers of this model MAY keep or train on your inputs. Do not enter personal data of others or sensitive data. If you object, this model is not available to you.",
+              checkbox_label: "I understand my prompts and code may be used by providers.",
+            },
+            403,
+          );
+        }
+      }
+    }
 
     if (isFreeUnlimited) {
       // Free / Unmetered model: never deduct from user_credits and allow 0-balance users.
