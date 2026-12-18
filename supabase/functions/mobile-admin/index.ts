@@ -831,6 +831,11 @@ Deno.serve(async (req: Request) => {
             secret_daily_request_limit: secretDailyRequestLimit,
             ...(supportsVision !== undefined ? { supports_vision: supportsVision } : {}),
             fallbacks: Array.isArray(prev?.fallbacks) ? prev.fallbacks : [],
+            ...(Array.isArray(m.free_pool_models)
+              ? { free_pool_models: m.free_pool_models }
+              : Array.isArray(prev?.free_pool_models)
+                ? { free_pool_models: prev.free_pool_models }
+                : {}),
           };
         });
     }

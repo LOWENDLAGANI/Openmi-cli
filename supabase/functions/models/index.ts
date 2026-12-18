@@ -13,6 +13,13 @@ import {
   normalizeByokModels,
 } from "../_shared/byok.ts";
 
+interface FreePoolModel {
+  id: string;
+  label?: string;
+  active?: boolean;
+  note?: string;
+}
+
 interface ModelInfo {
   id: string;
   label: string;
@@ -27,8 +34,38 @@ interface ModelInfo {
   data_consent_accepted?: boolean;
   display_name?: string;
   description?: string;
+  free_pool_models?: FreePoolModel[];
   is_byok?: boolean;
   provider_name?: string;
+}
+
+const MAX_FREE_POOL_MODELS = 20;
+
+function normalizeFreePoolModels(value: unknown): FreePoolModel[] {
+  if (!Array.isArray(value)) return [];
+  const out: FreePoolModel[] = [];
+  for (const raw of value) {
+    if (out.length >= MAX_FREE_POOL_MODELS) break;
+    if (typeof raw === "string") {
+      const id = raw.trim().slice(0, 160);
+      if (id) out.push({ id });
+      continue;
+    }
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === "string" ? item.id.trim().slice(0, 160) : "";
+    if (!id) continue;
+    const label = typeof item.label === "string" ? item.label.trim().slice(0, 100) : "";
+    const note = typeof item.note === "string" ? item.note.trim().slice(0, 80) : "";
+    const active = item.active === true;
+    out.push({
+      id,
+      ...(label ? { label } : {}),
+      ...(active ? { active: true } : {}),
+      ...(note ? { note } : {}),
+    });
+  }
+  return out;
 }
 
 const DEFAULT_MODELS: ModelInfo[] = [
@@ -83,6 +120,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
     // are intentionally dropped because this endpoint is readable by every client.
     const displayName = typeof m.display_name === "string" ? m.display_name.trim() : "";
     const description = typeof m.description === "string" ? m.description.trim() : "";
+    const freePoolModels = normalizeFreePoolModels(m.free_pool_models);
     out.push({
       id,
       label,
@@ -96,6 +134,7 @@ function normalizeModelList(value: unknown): ModelInfo[] | null {
       ...(requiresDataConsent ? { requires_data_consent: true } : {}),
       ...(displayName ? { display_name: displayName } : {}),
       ...(description ? { description } : {}),
+      ...(freePoolModels.length > 0 ? { free_pool_models: freePoolModels } : {}),
     });
   }
   return out.length > 0 ? out : null;
