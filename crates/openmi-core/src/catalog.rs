@@ -98,7 +98,7 @@ pub struct CreditStatus {
     pub daily_quota_used: i64,
     #[serde(default)]
     pub daily_quota_limit: Option<i64>,
-    /// One-time free starter quota granted into `quota_wallet` on signup (default 1,000,000).
+    /// One-time free starter quota granted into `quota_wallet` on signup (default 2,000,000).
     #[serde(default)]
     pub free_starter_quota: Option<i64>,
     #[serde(default)]
@@ -179,11 +179,11 @@ impl CreditStatus {
         }
     }
 
-    /// Effective one-time free starter quota (default: 1,000,000 units).
+    /// Effective one-time free starter quota (default: 2,000,000 units).
     pub fn effective_free_starter_quota(&self) -> i64 {
         self.free_starter_quota
             .filter(|&v| v >= 0)
-            .unwrap_or(1_000_000)
+            .unwrap_or(2_000_000)
     }
 
     /// Effective total units in the active pass bundle (0 when no active pass).

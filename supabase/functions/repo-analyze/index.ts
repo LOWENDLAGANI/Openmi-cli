@@ -973,7 +973,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (code === -1) {
       return jsonResponse(
         {
-          error: "You've used all 3 free chats for the 48-hour window. Install Openmi CLI for 1M free starter tokens or BYOK.",
+          error: "You've used all 3 free chats for the 48-hour window. Install Openmi CLI for 2M free starter tokens or BYOK.",
           code: "prompt_limit_reached",
           prompts_used: usedP,
           prompts_limit: MAX_PROMPTS,
