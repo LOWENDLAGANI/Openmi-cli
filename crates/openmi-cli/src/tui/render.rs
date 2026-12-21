@@ -701,6 +701,7 @@ fn render_welcome(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     lines.push(Line::from(Span::styled("█ █ █ █", pink)));
 
     lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("Making for everyone", muted)));
     lines.push(Line::from(vec![
         Span::styled(app.model_display(), chrome.add_modifier(Modifier::BOLD)),
         Span::styled(" · ", muted),

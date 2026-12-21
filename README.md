@@ -2,7 +2,7 @@
 
 **Fast Rust AI coding agent for your terminal — companion to [Openmi Android](https://github.com/LOWENDLAGANI/Openmi-Android) and [Openmi Desktop](https://github.com/LOWENDLAGANI/Openmi-Desktop).**
 
-> **Openmi — your AI coding agent, on your phone, terminal, and desktop.**
+> **Openmi — Making for everyone** · your AI coding agent, on your phone, terminal, and desktop.
 >
 > **Open Source Notice:** The client apps (`Openmi-Android`, `Openmi-Desktop`, `Openmi-cli`) are open source under the **MIT License**. The hosted Openmi Cloud backend is not open source.
 
