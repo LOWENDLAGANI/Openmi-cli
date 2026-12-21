@@ -35,6 +35,7 @@ interface ModelInfo {
   display_name?: string;
   description?: string;
   free_pool_models?: FreePoolModel[];
+  free_pool_availability_pct?: number;
   is_byok?: boolean;
   provider_name?: string;
 }
@@ -234,14 +235,42 @@ Deno.serve(async (req: Request) => {
     });
 
     try {
-      const { data } = await admin
+      let { data, error } = await admin
         .from("app_settings")
-        .select("models")
+        .select("models, free_pool_total_tokens, free_pool_remaining_tokens")
         .eq("id", 1)
         .maybeSingle();
+      if (error) {
+        // Fallback if free_pool_* columns are not migrated yet.
+        const fallback = await admin
+          .from("app_settings")
+          .select("models")
+          .eq("id", 1)
+          .maybeSingle();
+        data = fallback.data as typeof data;
+      }
       const normalized = normalizeModelList(data?.models);
       if (normalized) {
         catalog = normalized;
+      }
+      const rawTotal = (data as Record<string, unknown> | null)?.free_pool_total_tokens;
+      const rawRemaining = (data as Record<string, unknown> | null)?.free_pool_remaining_tokens;
+      if (rawTotal !== undefined && rawTotal !== null && rawRemaining !== undefined && rawRemaining !== null) {
+        const total = Number(rawTotal);
+        const remaining = Number(rawRemaining);
+        if (Number.isFinite(total) && Number.isFinite(remaining)) {
+          const freePoolPct =
+            total <= 0 || remaining <= 0
+              ? 0
+              : Math.max(0, Math.min(100, Math.round((remaining / total) * 100)));
+          catalog = catalog.map((m) => {
+            const label = `${m.display_name || ""} ${m.label || ""}`.toLowerCase();
+            if (m.free_unlimited === true || label.includes("openmi free")) {
+              return { ...m, free_pool_availability_pct: freePoolPct };
+            }
+            return m;
+          });
+        }
       }
     } catch (_) {
       // Fall back to env/default if app_settings is not migrated yet.
