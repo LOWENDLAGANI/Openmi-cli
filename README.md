@@ -4,10 +4,10 @@
 
 > **Openmi — Making for everyone** · your AI coding agent, on your phone, terminal, and desktop.
 >
-> **Open Source Notice:** The client apps (`Openmi-Android`, `Openmi-Desktop`, `Openmi-cli`) are open source under the **MIT License**. The hosted Openmi Cloud backend is not open source.
+> **Open Source Notice:** This repository (`Openmi-cli`) is open source under the **MIT License**, including the Rust CLI/TUI client and the Supabase Edge Functions & migrations in `supabase/`.
 
 ```text
-╭─ Openmi v0.3.27 · openmi-default · api-server ────────── 2M free tokens ╮
+╭─ Openmi v0.3.28 · openmi-default · api-server ────────── 2M free tokens ╮
 │ > Add rate limiting to @src/routes/auth.ts and run tests                 │
 │ ✓ read_file   src/routes/auth.ts (118 lines)                             │
 │ ✓ edit_file   src/routes/auth.ts (+14 / -2) · checkpoint #4 saved        │
@@ -21,12 +21,12 @@
 
 ## Install
 
-### npm (macOS, Linux, Windows, Termux)
+### npm (macOS Apple Silicon, Linux x64/arm64, Windows x64)
 ```bash
 npm install -g @minetallestmc/openmi
 ```
 
-### curl (macOS / Linux)
+### curl (macOS Apple Silicon / Linux / Termux on Android aarch64)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/LOWENDLAGANI/Openmi-cli/main/install.sh | sh
 ```
@@ -45,18 +45,22 @@ cargo install --git https://github.com/LOWENDLAGANI/Openmi-cli.git openmi-cli
 
 ## Quickstart (2 Minutes)
 
-### Option A — Use your own API key (BYOK, no account required)
-```bash
-export OPENAI_API_KEY="sk-..."
-# or ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY
-openmi
-```
-
-### Option B — Start free with Openmi Cloud (2M tokens, no card)
+### 1. Sign in with Openmi Cloud (2M free starter tokens, no card)
 ```bash
 openmi login
 openmi
 ```
+
+### 2. Optional — Bring Your Own Key (BYOK, 0× Openmi token cost)
+Sign in with `openmi login`, then configure your own provider API keys (OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, Cerebras, SambaNova, or custom OpenAI-compatible endpoints) at **[openmi.space/provider](https://www.openmi.space/provider)**. Keys are encrypted at rest and synced automatically across CLI, Android, Desktop, and Web — select them anytime via `/model`.
+
+### Plans & Quota
+- **Starter (Free):** RM 0 — 2M non-expiring starter tokens
+- **15-Day Pass (`pass-15`):** RM 14.99 — 25M token bundle (15 days)
+- **30-Day Pass (`pass-30`):** RM 29 — 50M token bundle (30 days)
+- **Ultra (`ultra-30`):** RM 89 — 200M token bundle (30 days)
+- **PAYG Top-Up (`wallet-topup`):** RM 1 = 250K non-expiring tokens
+- **BYOK:** RM 0 — 0× Openmi token fee (billed directly by your provider)
 
 ---
 

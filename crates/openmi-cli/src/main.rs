@@ -18,8 +18,8 @@ use crate::exit_codes::{CliError, EXIT_OK, EXIT_USAGE};
 const AFTER_HELP: &str = "\
 PERMISSION MODES:
   read-only    Allow read-only tools only (read_file, list_dir, grep, glob, web_fetch, ask_user, todo_write, read_task_output); block all mutating tools.
-  ask          Prompt for approval before writes/commands (denies without TTY unless --yes).
-  trusted      Auto-approve workspace tools and commands within PathGuard boundaries (default).
+  ask          Prompt for approval before writes/commands (denies without TTY unless --yes) (default).
+  trusted      Auto-approve workspace tools and commands within PathGuard boundaries.
   full-access  Unrestricted tool execution (requires typed confirmation in TUI).
 
 EXIT CODES:
@@ -73,7 +73,7 @@ struct Cli {
     #[arg(long)]
     model: Option<String>,
 
-    /// Permission mode override (default comes from `/settings`, initially `trusted`): read-only, ask, trusted, full-access.
+    /// Permission mode override (default comes from `/settings`, initially `ask`): read-only, ask, trusted, full-access.
     #[arg(long)]
     permission: Option<String>,
 

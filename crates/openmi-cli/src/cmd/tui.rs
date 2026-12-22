@@ -308,8 +308,8 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         .await;
                                 if matches!(consent_res, Err(openmi_core::catalog::CatalogError::Unauthorized)) {
                                     if let Ok((refreshed, _)) = force_refresh_signed_in(
-                                        Some(&bearer_for_credits),
                                         api_url_override.as_deref(),
+                                        Some(&bearer_for_credits),
                                     )
                                     .await
                                     {

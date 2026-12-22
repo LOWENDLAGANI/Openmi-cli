@@ -365,7 +365,7 @@ macro_rules! help_steps {
             "    - Run `/model` to open the picker (Up/Down or j/k, Enter to select),\n",
             "      or `/model <id>` to switch directly.\n",
             "  Step 3. Choose a permission mode\n",
-            "    - Default is `trusted` (auto-approve). Change it in `/settings`, with `/mode <mode>`,\n",
+            "    - Default is `ask` (confirm edits). Change it in `/settings`, with `/mode <mode>`,\n",
             "      or press Shift+Tab to cycle ask -> trusted -> read-only.\n",
             "  Step 4. Send a prompt (with @file mentions)\n",
             "    - Type your request and press Enter to send (Shift+Enter or Alt+Enter for newline).\n",
@@ -423,13 +423,13 @@ macro_rules! help_modes {
     () => {
         concat!(
             "=== PERMISSION MODES & TOOLS ===\n",
-            "  read-only    Allow `read_file`, `list_dir`, `grep`, `glob`, `web_fetch`, `todo_write`, and `ask_user` only; block all writes and commands.\n",
+            "  read-only    Allow `read_file`, `list_dir`, `grep`, `glob`, `web_fetch`, `todo_write`, `ask_user`, and `read_task_output` only; block all writes and commands.\n",
             "  ask          Prompt [y/a/n] before writes (`write_file`, `edit_file`, `delete_file`, `move_file`), `run_command`, and MCP tools.\n",
             "  trusted      Auto-approve structured file tools within PathGuard (`read_file`, `write_file`, `edit_file`, `delete_file`, `move_file`, `list_dir`, `glob`, `grep`).\n",
             "               NOTE: `run_command` runs arbitrary shell commands outside PathGuard (requires workspace trust/approval).\n",
             "               (MCP tools still ask unless listed in the server's `allowlist`).\n",
             "  full-access  Unrestricted tool execution; requires typing `I UNDERSTAND FULL ACCESS`.\n",
-            "  Built-in tools: `read_file`, `list_dir`, `grep`, `glob`, `write_file`, `edit_file`, `delete_file`, `move_file`, `run_command`, `web_fetch`, `todo_write`, `ask_user`.\n"
+            "  Built-in tools: `read_file`, `list_dir`, `grep`, `glob`, `write_file`, `edit_file`, `delete_file`, `move_file`, `run_command`, `read_task_output`, `web_fetch`, `todo_write`, `memory_write`, `ask_user`, `spawn_agent`.\n"
         )
     };
 }
