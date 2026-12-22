@@ -46,5 +46,9 @@ verify_jwt = false
 [functions.mobile-admin]
 verify_jwt = false
 
+[functions.search]
+verify_jwt = false
+
+
 
 

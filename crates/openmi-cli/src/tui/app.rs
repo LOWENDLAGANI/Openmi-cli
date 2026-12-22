@@ -1188,6 +1188,7 @@ pub fn friendly_tool_progress(tool_name: &str) -> String {
         "list_dir" => "Looking at your files...".to_string(),
         "grep" => "Searching code...".to_string(),
         "glob" => "Finding files...".to_string(),
+        "web_search" => "Searching the web...".to_string(),
         "web_fetch" => "Fetching web page...".to_string(),
         "ask_user" => "Waiting for your answer...".to_string(),
         "edit_file" | "write_file" => "Editing a file...".to_string(),
@@ -1209,6 +1210,7 @@ pub fn friendly_tool_title(tool_name: &str) -> String {
         "list_dir" => "View a folder".to_string(),
         "grep" => "Search code".to_string(),
         "glob" => "Find files".to_string(),
+        "web_search" => "Search the web".to_string(),
         "web_fetch" => "Fetch a web page".to_string(),
         "ask_user" => "Ask a question".to_string(),
         "edit_file" => "Edit a file".to_string(),
@@ -1246,6 +1248,7 @@ pub fn extract_tool_target(tool_name: &str, arguments_json: &str) -> String {
                 None
             }
         }
+        "web_search" => val.get("query").and_then(|v| v.as_str()),
         "web_fetch" => val.get("url").and_then(|v| v.as_str()),
         "ask_user" => val.get("question").and_then(|v| v.as_str()),
         "read_task_output" => val.get("task_id").and_then(|v| v.as_str()),
@@ -1276,6 +1279,7 @@ pub fn format_inline_tool_summary(tool_name: &str, target: &str, ok: bool) -> St
         "list_dir" => "Listed",
         "grep" => "Searched",
         "glob" => "Found",
+        "web_search" => "Searched web",
         "web_fetch" => "Fetched",
         "ask_user" => "Asked",
         "edit_file" | "write_file" => "Edited",

@@ -17,7 +17,7 @@ use crate::exit_codes::{CliError, EXIT_OK, EXIT_USAGE};
 
 const AFTER_HELP: &str = "\
 PERMISSION MODES:
-  read-only    Allow read-only tools only (read_file, list_dir, grep, glob, web_fetch, ask_user, todo_write, read_task_output); block all mutating tools.
+  read-only    Allow read-only tools only (read_file, list_dir, grep, glob, web_search, web_fetch, ask_user, todo_write, read_task_output); block all mutating tools.
   ask          Prompt for approval before writes/commands (denies without TTY unless --yes) (default).
   trusted      Auto-approve workspace tools and commands within PathGuard boundaries.
   full-access  Unrestricted tool execution (requires typed confirmation in TUI).

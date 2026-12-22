@@ -31,8 +31,8 @@ pub enum ToolRisk {
 
 pub fn classify_tool_risk(tool_name: &str) -> ToolRisk {
     match tool_name {
-        "read_file" | "list_dir" | "grep" | "glob" | "todo_write" | "web_fetch" | "ask_user"
-        | "read_task_output" => ToolRisk::ReadOnly,
+        "read_file" | "list_dir" | "grep" | "glob" | "todo_write" | "web_fetch" | "web_search"
+        | "ask_user" | "read_task_output" => ToolRisk::ReadOnly,
         _ => ToolRisk::Mutating,
     }
 }
@@ -68,6 +68,9 @@ pub async fn execute_tool(
         "grep" => exec_grep(&args, path_guard, cancel),
         "glob" => exec_glob(&args, path_guard, cancel),
         "web_fetch" => crate::web_fetch::exec_web_fetch(&args, cancel).await,
+        "web_search" => Err(CoreError::Tool(
+            "web_search requires an authenticated Openmi Cloud session".to_string(),
+        )),
         "edit_file" => exec_edit_file(&args, path_guard, before_write_hook),
         "write_file" => exec_write_file(&args, path_guard, before_write_hook),
         "delete_file" => exec_delete_file(&args, path_guard, before_write_hook),

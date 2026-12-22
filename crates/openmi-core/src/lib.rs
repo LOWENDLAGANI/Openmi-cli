@@ -10,6 +10,7 @@ pub mod registry;
 pub mod session;
 pub mod tools;
 pub mod web_fetch;
+pub mod web_search;
 
 pub use background::BackgroundTaskManager;
 pub use catalog::{
