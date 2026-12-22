@@ -41,10 +41,9 @@ pub async fn execute(json: bool, api_url: Option<String>) -> Result<(), CliError
                     "Free"
                 };
                 println!(
-                    "{:<28} {:<24} x{:<4.1}      {:<7}  {}k ctx",
+                    "{:<28} {:<24} {:<7}  {}k ctx",
                     m.id,
                     m.name(),
-                    m.token_multiplier,
                     tier,
                     m.context_window / 1000
                 );

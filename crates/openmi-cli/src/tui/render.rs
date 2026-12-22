@@ -1306,15 +1306,6 @@ fn render_model_selector_modal(frame: &mut Frame<'_>, app: &TuiApp, selector: &M
                     Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
                 ));
             } else {
-                let meter_label = if m.token_multiplier == 1.0 {
-                    "x1 tokens".to_string()
-                } else {
-                    format!("x{:.1} tokens", m.token_multiplier)
-                };
-                spans.push(Span::styled(
-                    format!("  ·  {meter_label}"),
-                    Style::default().fg(MUTED),
-                ));
                 if m.ultra_only {
                     let (badge, badge_color) = if is_ultra_user {
                         ("  [Ultra]", ACCENT)

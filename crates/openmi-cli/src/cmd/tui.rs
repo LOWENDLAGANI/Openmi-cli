@@ -1130,9 +1130,8 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Locked: {} (x{:.1} tokens) requires an active Ultra pass. Upgrade: {url}",
+            "Locked: {} requires an active Ultra pass. Upgrade: {url}",
             chosen.name(),
-            chosen.token_multiplier
         );
     }
     if chosen.paid_only && !can_use_paid {
@@ -1142,15 +1141,13 @@ fn format_model_switch_message(app: &TuiApp, chosen: &ModelInfo) -> String {
             .map(|cs| cs.effective_upgrade_url())
             .unwrap_or("https://www.openmi.space/pay");
         return format!(
-            "Locked: {} (x{:.1} tokens) requires an active Paid or Ultra pass. Upgrade: {url}",
+            "Locked: {} requires an active Paid or Ultra pass. Upgrade: {url}",
             chosen.name(),
-            chosen.token_multiplier
         );
     }
     format!(
-        "Switched to {} (x{:.1} tokens per turn). Charged from your quota balance when the turn finishes.",
+        "Switched to {}. Charged from your quota balance when the turn finishes.",
         chosen.name(),
-        chosen.token_multiplier
     )
 }
 
