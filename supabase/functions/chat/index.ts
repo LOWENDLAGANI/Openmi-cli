@@ -46,8 +46,11 @@ const MAX_HARD_BODY_BYTES = 8 * 1024 * 1024; // 8 MB hard ceiling before JSON pa
 const MAX_FREE_BODY_BYTES = 4 * 1024 * 1024; // 4 MB free tier body cap
 const MAX_PAID_BODY_BYTES = 8 * 1024 * 1024; // 8 MB paid tier body cap
 const MAX_EXTRA_TOOLS_BYTES = 32 * 1024; // 32 KB cap on client-registered MCP tool schemas
-const UPSTREAM_TIMEOUT_MS = 120_000;
-const FALLBACK_ATTEMPT_TIMEOUT_MS = 30_000;
+const UPSTREAM_TIMEOUT_MS = 130_000;
+const FALLBACK_ATTEMPT_TIMEOUT_MS = 60_000;
+const UPSTREAM_CHUNK_TIMEOUT_MS = 100_000;
+const STREAM_KEEPALIVE_INTERVAL_MS = 5_000;
+const DEFAULT_WALL_CLOCK_BUDGET_MS = 135_000; // Clean handoff before Supabase Free 150s isolate hard-kill
 const MAX_MODEL_FALLBACKS = 10;
 const DEFAULT_MODEL = "openai/gpt-4o-mini";
 const DEFAULT_PAYMENT_LINK = "https://sociabuzz.com/minetallestmc/tribe";
@@ -594,6 +597,13 @@ function resolveModelPricing(
 }
 
 Deno.serve(async (req: Request) => {
+  const requestStartedMs = Date.now();
+  const rawWallBudget = Number(Deno.env.get("EDGE_WALL_CLOCK_BUDGET_MS") ?? "");
+  const wallClockBudgetMs =
+    Number.isFinite(rawWallBudget) && rawWallBudget >= 60_000
+      ? Math.min(385_000, Math.floor(rawWallBudget))
+      : DEFAULT_WALL_CLOCK_BUDGET_MS;
+
   if (req.method === "OPTIONS") {
     return jsonResponse({ ok: true }, 200);
   }
@@ -1664,9 +1674,17 @@ Deno.serve(async (req: Request) => {
     candidateMessages: Array<Record<string, unknown>>,
   ): Promise<Response> => {
     const controller = new AbortController();
+    const remainingWallMs = Math.max(10_000, wallClockBudgetMs - (Date.now() - requestStartedMs));
+    const effectiveTimeoutMs = Math.min(attemptTimeoutMs, remainingWallMs);
+    const onReqAbort = () => controller.abort(new Error("Client disconnected"));
+    if (req.signal.aborted) {
+      onReqAbort();
+    } else {
+      req.signal.addEventListener("abort", onReqAbort, { once: true });
+    }
     const timer = setTimeout(
-      () => controller.abort(new Error(`Upstream timed out after ${attemptTimeoutMs}ms`)),
-      attemptTimeoutMs,
+      () => controller.abort(new Error(`Upstream timed out after ${effectiveTimeoutMs}ms`)),
+      effectiveTimeoutMs,
     );
     try {
       const resp = await fetch(`${candidate.baseUrl}/chat/completions`, {
@@ -1690,9 +1708,11 @@ Deno.serve(async (req: Request) => {
         signal: controller.signal,
       });
       clearTimeout(timer);
+      req.signal.removeEventListener("abort", onReqAbort);
       return resp;
     } catch (err) {
       clearTimeout(timer);
+      req.signal.removeEventListener("abort", onReqAbort);
       throw err;
     }
   };
@@ -1803,71 +1823,16 @@ Deno.serve(async (req: Request) => {
 
   const needsQueueWait = Boolean(initialQueueStep && initialQueueStep.status === "queued");
 
-  if (!needsQueueWait) {
-    upstreamResp = await acquireUpstreamResponse();
-    if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
-      await Promise.all([refundIfNewlyPurchased(), releaseSlot(0), releaseQueueSlot(false)]);
-      if (isFreeApiAuto) {
-        const tried = failedFreeProviders.map((f) => `${f.name} (${f.reason})`).join(", ");
-        return jsonResponse(
-          {
-            error: "free_api_all_failed",
-            status: lastErrorStatus,
-            message: tried
-              ? `All Free API providers failed and were placed on a 1-minute timeout: ${tried}.`
-              : `Free API failed (HTTP ${lastErrorStatus}): ${lastErrorText.slice(0, 300)}`,
-          },
-          502,
-        );
-      }
-      if (lastNetworkError && !lastErrorText) {
-        return jsonResponse(
-          { error: "upstream_unreachable", message: lastNetworkError },
-          502,
-        );
-      }
-      if (isByok) {
-        const snippet = lastErrorText.slice(0, 400);
-        return jsonResponse(
-          {
-            error: "byok_upstream_error",
-            status: lastErrorStatus,
-            message: `BYOK provider '${byokProviderName}' returned HTTP ${lastErrorStatus}: ${snippet}`,
-          },
-          502,
-        );
-      }
-      // Never forward upstream provider 401/402/403 directly as the Edge Function's HTTP status,
-      // because clients treat 401/403 as an expired Openmi login and 402 as exhausted Openmi credits.
-      const clientStatus =
-        lastErrorStatus >= 400 &&
-        lastErrorStatus < 500 &&
-        lastErrorStatus !== 401 &&
-        lastErrorStatus !== 402 &&
-        lastErrorStatus !== 403
-          ? lastErrorStatus
-          : 502;
-      return jsonResponse(
-        {
-          error: "upstream_error",
-          status: lastErrorStatus,
-          message: lastErrorText.slice(0, 500),
-        },
-        clientStatus,
-      );
-    }
-  }
-
-  // 6. Translate upstream OpenAI SSE stream into Openmi SSE chunks and record input+output tokens
-  let upstreamReader: ReadableStreamDefaultReader<Uint8Array> | null = upstreamResp?.body
-    ? upstreamResp.body.getReader()
-    : null;
+  // 6. Translate upstream OpenAI SSE stream into Openmi SSE chunks and record input+output tokens.
+  //    Always open the SSE response stream BEFORE awaiting slow upstream providers so periodic
+  //    `: keepalive` heartbeats prevent gateway/proxy/mobile idle timeouts during slow TTFB or thinking.
+  let upstreamReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   const decoder = new TextDecoder();
 
   let reportedTokens = 0;
   let outputChars = 0;
   let commitPromise: Promise<void> | null = null;
-  let upstreamStarted = !needsQueueWait;
+  let upstreamStarted = false;
 
   const commitTokenUsage = (): Promise<void> => {
     if (commitPromise) return commitPromise;
@@ -1942,32 +1907,229 @@ Deno.serve(async (req: Request) => {
     void commitTokenUsage();
   });
 
+  const buildUpstreamFailurePayload = (): { code: string; message: string } => {
+    if (isFreeApiAuto) {
+      const tried = failedFreeProviders.map((f) => `${f.name} (${f.reason})`).join(", ");
+      return {
+        code: "free_api_all_failed",
+        message: tried
+          ? `All Free API providers failed and were placed on a 1-minute timeout: ${tried}.`
+          : `Free API failed (HTTP ${lastErrorStatus}): ${lastErrorText.slice(0, 300)}`,
+      };
+    }
+    if (lastNetworkError && !lastErrorText) {
+      const isTimeout = /timed?\s*out|abort/i.test(lastNetworkError);
+      return {
+        code: isTimeout ? "upstream_timeout" : "upstream_unreachable",
+        message: lastNetworkError,
+      };
+    }
+    if (isByok) {
+      const snippet = lastErrorText.slice(0, 400);
+      return {
+        code: "byok_upstream_error",
+        message: `BYOK provider '${byokProviderName}' returned HTTP ${lastErrorStatus}: ${snippet}`,
+      };
+    }
+    return {
+      code: lastErrorStatus === 504 || lastErrorStatus === 408 ? "upstream_timeout" : "upstream_error",
+      message: lastErrorText
+        ? lastErrorText.slice(0, 500)
+        : `Upstream provider returned HTTP ${lastErrorStatus}.`,
+    };
+  };
+
+  let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  const stopKeepalive = () => {
+    if (keepaliveTimer !== null) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let buffer = "";
       let finishReason = "stop";
+      let sawFinishReason = false;
+      let sawUpstreamDone = false;
+      let sawTextDelta = false;
+      let sawThinkingDelta = false;
+      let emittedToolCalls = 0;
+      let hadTruncatedToolCall = false;
+      let nextSyntheticToolIndex = 0;
       const pendingCalls = new Map<number, PendingToolCall>();
       let lastEmitMs = Date.now();
+      let streamClosed = false;
       const encoder = new TextEncoder();
-      const maybeKeepalive = () => {
-        const now = Date.now();
-        if (now - lastEmitMs >= 5000) {
-          controller.enqueue(encoder.encode(": keepalive\n\n"));
-          lastEmitMs = now;
+
+      const safeEnqueue = (chunk: Uint8Array) => {
+        if (streamClosed) return;
+        try {
+          controller.enqueue(chunk);
+          lastEmitMs = Date.now();
+        } catch {
+          streamClosed = true;
+          stopKeepalive();
         }
       };
 
-      const flushToolCalls = () => {
+      const safeClose = () => {
+        stopKeepalive();
+        if (streamClosed) return;
+        streamClosed = true;
+        try {
+          controller.close();
+        } catch {
+          // Already closed (e.g. early return on upstream error or cancelled stream).
+        }
+      };
+
+      // Flush an initial SSE comment immediately and maintain a 5s timer heartbeat
+      // so slow provider TTFB, reasoning, or tool generation never triggers proxy/client idle timeouts.
+      safeEnqueue(encoder.encode(": connected\n\n"));
+      keepaliveTimer = setInterval(() => {
+        if (streamClosed || req.signal.aborted) {
+          stopKeepalive();
+          return;
+        }
+        if (Date.now() - lastEmitMs >= STREAM_KEEPALIVE_INTERVAL_MS - 250) {
+          safeEnqueue(encoder.encode(": keepalive\n\n"));
+        }
+      }, STREAM_KEEPALIVE_INTERVAL_MS);
+
+      const recordUsageFromChunk = (parsed: Record<string, unknown>) => {
+        if (!parsed.usage || typeof parsed.usage !== "object") return;
+        const u = parsed.usage as Record<string, unknown>;
+        const promptTok =
+          typeof u.prompt_tokens === "number" && Number.isFinite(u.prompt_tokens)
+            ? Math.max(0, Math.floor(u.prompt_tokens))
+            : typeof u.input_tokens === "number" && Number.isFinite(u.input_tokens)
+              ? Math.max(0, Math.floor(u.input_tokens))
+              : 0;
+        const completionTok =
+          typeof u.completion_tokens === "number" && Number.isFinite(u.completion_tokens)
+            ? Math.max(0, Math.floor(u.completion_tokens))
+            : typeof u.output_tokens === "number" && Number.isFinite(u.output_tokens)
+              ? Math.max(0, Math.floor(u.output_tokens))
+              : 0;
+        const totalTok =
+          typeof u.total_tokens === "number" && Number.isFinite(u.total_tokens)
+            ? Math.max(0, Math.floor(u.total_tokens))
+            : 0;
+        const promptDetails =
+          u.prompt_tokens_details && typeof u.prompt_tokens_details === "object"
+            ? (u.prompt_tokens_details as Record<string, unknown>)
+            : u.input_tokens_details && typeof u.input_tokens_details === "object"
+              ? (u.input_tokens_details as Record<string, unknown>)
+              : null;
+        const cachedTokRaw =
+          promptDetails &&
+          typeof promptDetails.cached_tokens === "number" &&
+          Number.isFinite(promptDetails.cached_tokens)
+            ? Math.max(0, Math.floor(promptDetails.cached_tokens))
+            : typeof u.cache_read_input_tokens === "number" &&
+                Number.isFinite(u.cache_read_input_tokens)
+              ? Math.max(0, Math.floor(u.cache_read_input_tokens))
+              : 0;
+        const cachedTok = Math.min(promptTok, cachedTokRaw);
+        const effectivePromptTok = (promptTok - cachedTok) + Math.ceil(cachedTok * 0.1);
+        const combined = effectivePromptTok + completionTok;
+        if (combined > 0 || totalTok > 0) {
+          reportedTokens = combined > 0 ? combined : totalTok;
+        }
+      };
+
+      const ingestDeltaOrMessage = (obj: Record<string, unknown>) => {
+        const reasoningChunk =
+          typeof obj.reasoning_content === "string" && obj.reasoning_content.length > 0
+            ? obj.reasoning_content
+            : typeof obj.reasoning === "string" && obj.reasoning.length > 0
+              ? obj.reasoning
+              : typeof obj.thinking === "string" && obj.thinking.length > 0
+                ? obj.thinking
+                : "";
+        if (reasoningChunk) {
+          sawThinkingDelta = true;
+          outputChars += reasoningChunk.length;
+          safeEnqueue(sseLine({ type: "thinking_delta", text: reasoningChunk }));
+        }
+        if (typeof obj.content === "string" && obj.content.length > 0) {
+          sawTextDelta = true;
+          outputChars += obj.content.length;
+          safeEnqueue(sseLine({ type: "text_delta", text: obj.content }));
+        }
+        const tcDeltas = obj.tool_calls as Array<Record<string, unknown>> | undefined;
+        if (Array.isArray(tcDeltas)) {
+          for (const tcd of tcDeltas) {
+            let idx: number;
+            if (typeof tcd.index === "number" && Number.isFinite(tcd.index)) {
+              idx = tcd.index;
+              if (idx >= nextSyntheticToolIndex) nextSyntheticToolIndex = idx + 1;
+            } else {
+              // Some providers omit `index` on parallel tool_calls; avoid colliding distinct call IDs into index 0.
+              const incomingId = typeof tcd.id === "string" ? tcd.id : "";
+              const existingZero = pendingCalls.get(0);
+              if (incomingId && existingZero && existingZero.id && existingZero.id !== incomingId) {
+                let matchedIdx = -1;
+                for (const [k, v] of pendingCalls.entries()) {
+                  if (v.id === incomingId) {
+                    matchedIdx = k;
+                    break;
+                  }
+                }
+                idx = matchedIdx >= 0 ? matchedIdx : nextSyntheticToolIndex++;
+              } else {
+                idx = Math.max(0, nextSyntheticToolIndex - 1);
+                if (nextSyntheticToolIndex === 0) nextSyntheticToolIndex = 1;
+              }
+            }
+            const entry = pendingCalls.get(idx) ?? { id: "", name: "", arguments: "" };
+            if (typeof tcd.id === "string" && tcd.id) entry.id = tcd.id;
+            const fn = tcd.function as Record<string, unknown> | undefined;
+            if (fn) {
+              if (typeof fn.name === "string" && fn.name) {
+                outputChars += fn.name.length;
+                entry.name += fn.name;
+              }
+              if (typeof fn.arguments === "string" && fn.arguments) {
+                outputChars += fn.arguments.length;
+                entry.arguments += fn.arguments;
+              } else if (fn.arguments && typeof fn.arguments === "object") {
+                const serialized = JSON.stringify(fn.arguments);
+                outputChars += serialized.length;
+                entry.arguments = serialized;
+              }
+            }
+            pendingCalls.set(idx, entry);
+          }
+        }
+      };
+
+      const flushToolCalls = (isTruncated: boolean) => {
         const sorted = [...pendingCalls.entries()].sort((a, b) => a[0] - b[0]);
         for (const [idx, tc] of sorted) {
-          if (!tc.name) continue;
-          let parsedArgs: unknown = {};
-          try {
-            parsedArgs = tc.arguments.trim() ? JSON.parse(tc.arguments) : {};
-          } catch (_) {
-            parsedArgs = { raw: tc.arguments };
+          if (!tc.name) {
+            if (isTruncated && tc.arguments.trim().length > 0) {
+              hadTruncatedToolCall = true;
+            }
+            continue;
           }
-          controller.enqueue(
+          let parsedArgs: unknown = {};
+          const trimmedArgs = tc.arguments.trim();
+          if (trimmedArgs) {
+            try {
+              parsedArgs = JSON.parse(trimmedArgs);
+            } catch (_) {
+              if (isTruncated) {
+                // Do not execute corrupted partial JSON from a cut-off / length-capped stream.
+                hadTruncatedToolCall = true;
+                continue;
+              }
+              parsedArgs = { raw: tc.arguments };
+            }
+          }
+          safeEnqueue(
             sseLine({
               type: "tool_call",
               call_id: tc.id || `call_${idx}`,
@@ -1975,9 +2137,45 @@ Deno.serve(async (req: Request) => {
               arguments: parsedArgs,
             }),
           );
-          lastEmitMs = Date.now();
+          emittedToolCalls++;
         }
         pendingCalls.clear();
+      };
+
+      const readNextChunk = async (
+        reader: ReadableStreamDefaultReader<Uint8Array>,
+      ): Promise<
+        | { kind: "data"; done: boolean; value?: Uint8Array }
+        | { kind: "chunk_timeout" }
+        | { kind: "wall_clock" }
+        | { kind: "aborted" }
+      > => {
+        if (req.signal.aborted) return { kind: "aborted" };
+        const remainingWallMs = wallClockBudgetMs - (Date.now() - requestStartedMs);
+        if (remainingWallMs <= 1000) return { kind: "wall_clock" };
+
+        const waitMs = Math.min(UPSTREAM_CHUNK_TIMEOUT_MS, remainingWallMs);
+        const timeoutKind: "chunk_timeout" | "wall_clock" =
+          remainingWallMs <= UPSTREAM_CHUNK_TIMEOUT_MS ? "wall_clock" : "chunk_timeout";
+
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        let onAbort: (() => void) | null = null;
+        try {
+          const timeoutPromise = new Promise<{ kind: "chunk_timeout" | "wall_clock" | "aborted" }>((resolve) => {
+            timer = setTimeout(() => resolve({ kind: timeoutKind }), waitMs);
+            onAbort = () => resolve({ kind: "aborted" });
+            req.signal.addEventListener("abort", onAbort, { once: true });
+          });
+          const readPromise = reader.read().then((res) => ({
+            kind: "data" as const,
+            done: res.done,
+            value: res.value,
+          }));
+          return await Promise.race([readPromise, timeoutPromise]);
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+          if (onAbort !== null) req.signal.removeEventListener("abort", onAbort);
+        }
       };
 
       try {
@@ -1990,7 +2188,7 @@ Deno.serve(async (req: Request) => {
             if (req.signal.aborted) {
               return;
             }
-            controller.enqueue(
+            safeEnqueue(
               sseLine({
                 type: "queue",
                 status: "waiting",
@@ -2003,11 +2201,10 @@ Deno.serve(async (req: Request) => {
                 capacity: currentStep.effectiveCap,
               }),
             );
-            lastEmitMs = Date.now();
 
             if (Date.now() - waitStartedMs >= effectiveHoldMs) {
               keepTicketOnHandoff = true;
-              controller.enqueue(
+              safeEnqueue(
                 sseLine({
                   type: "queue_handoff",
                   ticket_id: queueTicketId,
@@ -2035,7 +2232,7 @@ Deno.serve(async (req: Request) => {
               maxDepth: queueMaxDepth,
             });
             if (currentStep.status === "queue_full") {
-              controller.enqueue(
+              safeEnqueue(
                 sseLine({
                   type: "error",
                   code: "queue_full",
@@ -2047,7 +2244,7 @@ Deno.serve(async (req: Request) => {
           }
 
           queueAcquiredAtMs = Date.now();
-          controller.enqueue(
+          safeEnqueue(
             sseLine({
               type: "queue",
               status: "admitted",
@@ -2058,28 +2255,21 @@ Deno.serve(async (req: Request) => {
               ticket_id: queueTicketId,
             }),
           );
-          lastEmitMs = Date.now();
-
-          upstreamResp = await acquireUpstreamResponse();
-          if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
-            controller.enqueue(
-              sseLine({
-                type: "error",
-                code: "upstream_error",
-                message: lastErrorText
-                  ? lastErrorText.slice(0, 500)
-                  : lastNetworkError || `Upstream provider returned HTTP ${lastErrorStatus}.`,
-              }),
-            );
-            return;
-          }
-          upstreamReader = upstreamResp.body.getReader();
-          upstreamStarted = true;
         }
 
-        if (!upstreamReader) {
+        upstreamResp = await acquireUpstreamResponse();
+        if (!upstreamResp || !upstreamResp.ok || !upstreamResp.body) {
+          const failure = buildUpstreamFailurePayload();
+          safeEnqueue(
+            sseLine({
+              type: "error",
+              code: failure.code,
+              message: failure.message,
+            }),
+          );
           return;
         }
+        upstreamStarted = true;
 
         if (isFreeApiAuto && winningCandidate) {
           const switched = failedFreeProviders.length > 0 || Boolean(skippedPrimaryName);
@@ -2095,7 +2285,7 @@ Deno.serve(async (req: Request) => {
                 : reason.startsWith("on ")
                   ? reason
                   : `${reason} (1m timeout)`;
-            controller.enqueue(
+            safeEnqueue(
               sseLine({
                 type: "failover",
                 from_provider: fromName,
@@ -2107,11 +2297,83 @@ Deno.serve(async (req: Request) => {
                 message: `Switched to ${toName} (${winningCandidate.model}) — ${fromName} ${reasonLabel}${trimNote}`,
               }),
             );
-            lastEmitMs = Date.now();
           }
         }
+
+        const upstreamContentType = (upstreamResp.headers.get("content-type") ?? "").toLowerCase();
+        if (upstreamContentType.includes("application/json")) {
+          // Some OpenAI-compatible routers ignore `stream: true` and return a single JSON completion object.
+          const rawJsonText = await upstreamResp.text();
+          let parsed: Record<string, unknown> | null = null;
+          try {
+            const raw = JSON.parse(rawJsonText);
+            if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+              parsed = raw as Record<string, unknown>;
+            }
+          } catch (_) {
+            parsed = null;
+          }
+          if (!parsed) {
+            safeEnqueue(
+              sseLine({
+                type: "error",
+                code: "stream_truncated",
+                message: "Upstream provider returned an invalid JSON response.",
+              }),
+            );
+            return;
+          }
+          recordUsageFromChunk(parsed);
+          if (parsed.error && typeof parsed.error === "object") {
+            const e = parsed.error as Record<string, unknown>;
+            safeEnqueue(
+              sseLine({
+                type: "error",
+                code: String(e.code ?? "upstream_error"),
+                message: String(e.message ?? "Upstream error"),
+              }),
+            );
+            return;
+          }
+          const choices = parsed.choices as Array<Record<string, unknown>> | undefined;
+          const choice = choices?.[0];
+          if (choice) {
+            const msg = (choice.message ?? choice.delta) as Record<string, unknown> | undefined;
+            if (msg) ingestDeltaOrMessage(msg);
+            if (typeof choice.finish_reason === "string" && choice.finish_reason) {
+              finishReason = choice.finish_reason;
+              sawFinishReason = true;
+            }
+          }
+          sawUpstreamDone = true;
+          flushToolCalls(finishReason === "length");
+          if (outputChars === 0 && emittedToolCalls === 0) {
+            safeEnqueue(
+              sseLine({
+                type: "error",
+                code: "stream_truncated",
+                message: "Upstream provider returned an empty response.",
+              }),
+            );
+            return;
+          }
+          streamSucceeded = true;
+          await commitTokenUsage();
+          safeEnqueue(sseLine({ type: "done", finish_reason: finishReason }));
+          return;
+        }
+
+        upstreamReader = upstreamResp.body.getReader();
+        let stoppedReason: "chunk_timeout" | "wall_clock" | "aborted" | null = null;
+
         while (true) {
-          const { done, value } = await upstreamReader.read();
+          const step = await readNextChunk(upstreamReader);
+          if (step.kind !== "data") {
+            stoppedReason = step.kind;
+            upstreamReader.cancel().catch(() => {});
+            break;
+          }
+          const { done, value } = step;
           if (done) {
             buffer += decoder.decode();
             if (buffer.length > 0 && !buffer.endsWith("\n")) {
@@ -2127,7 +2389,11 @@ Deno.serve(async (req: Request) => {
             buffer = buffer.slice(nl + 1);
             if (!line.startsWith("data:")) continue;
             const data = line.slice(5).trim();
-            if (!data || data === "[DONE]") continue;
+            if (!data) continue;
+            if (data === "[DONE]") {
+              sawUpstreamDone = true;
+              continue;
+            }
 
             let parsed: Record<string, unknown>;
             try {
@@ -2138,52 +2404,11 @@ Deno.serve(async (req: Request) => {
               continue;
             }
 
-            // Capture OpenAI-compatible usage chunk (prompt_tokens + completion_tokens),
-            // discounting cached prompt tokens (weighted at 10% to match upstream cache pricing).
-            if (parsed.usage && typeof parsed.usage === "object") {
-              const u = parsed.usage as Record<string, unknown>;
-              const promptTok =
-                typeof u.prompt_tokens === "number" && Number.isFinite(u.prompt_tokens)
-                  ? Math.max(0, Math.floor(u.prompt_tokens))
-                  : typeof u.input_tokens === "number" && Number.isFinite(u.input_tokens)
-                    ? Math.max(0, Math.floor(u.input_tokens))
-                    : 0;
-              const completionTok =
-                typeof u.completion_tokens === "number" && Number.isFinite(u.completion_tokens)
-                  ? Math.max(0, Math.floor(u.completion_tokens))
-                  : typeof u.output_tokens === "number" && Number.isFinite(u.output_tokens)
-                    ? Math.max(0, Math.floor(u.output_tokens))
-                    : 0;
-              const totalTok =
-                typeof u.total_tokens === "number" && Number.isFinite(u.total_tokens)
-                  ? Math.max(0, Math.floor(u.total_tokens))
-                  : 0;
-              const promptDetails =
-                u.prompt_tokens_details && typeof u.prompt_tokens_details === "object"
-                  ? (u.prompt_tokens_details as Record<string, unknown>)
-                  : u.input_tokens_details && typeof u.input_tokens_details === "object"
-                    ? (u.input_tokens_details as Record<string, unknown>)
-                    : null;
-              const cachedTokRaw =
-                promptDetails &&
-                typeof promptDetails.cached_tokens === "number" &&
-                Number.isFinite(promptDetails.cached_tokens)
-                  ? Math.max(0, Math.floor(promptDetails.cached_tokens))
-                  : typeof u.cache_read_input_tokens === "number" &&
-                      Number.isFinite(u.cache_read_input_tokens)
-                    ? Math.max(0, Math.floor(u.cache_read_input_tokens))
-                    : 0;
-              const cachedTok = Math.min(promptTok, cachedTokRaw);
-              const effectivePromptTok = (promptTok - cachedTok) + Math.ceil(cachedTok * 0.1);
-              const combined = effectivePromptTok + completionTok;
-              if (combined > 0 || totalTok > 0) {
-                reportedTokens = combined > 0 ? combined : totalTok;
-              }
-            }
+            recordUsageFromChunk(parsed);
 
             if (parsed.error && typeof parsed.error === "object") {
               const e = parsed.error as Record<string, unknown>;
-              controller.enqueue(
+              safeEnqueue(
                 sseLine({
                   type: "error",
                   code: String(e.code ?? "upstream_error"),
@@ -2191,7 +2416,7 @@ Deno.serve(async (req: Request) => {
                 }),
               );
               await commitTokenUsage();
-              controller.close();
+              safeClose();
               return;
             }
 
@@ -2199,61 +2424,77 @@ Deno.serve(async (req: Request) => {
             const choice = choices?.[0];
             if (!choice) continue;
 
-            const delta = choice.delta as Record<string, unknown> | undefined;
+            const delta = (choice.delta ?? choice.message) as Record<string, unknown> | undefined;
             if (delta) {
-              const reasoningChunk =
-                typeof delta.reasoning_content === "string" && delta.reasoning_content.length > 0
-                  ? delta.reasoning_content
-                  : typeof delta.reasoning === "string" && delta.reasoning.length > 0
-                    ? delta.reasoning
-                    : "";
-              if (reasoningChunk) {
-                outputChars += reasoningChunk.length;
-                controller.enqueue(sseLine({ type: "thinking_delta", text: reasoningChunk }));
-                lastEmitMs = Date.now();
-              }
-              if (typeof delta.content === "string" && delta.content.length > 0) {
-                outputChars += delta.content.length;
-                controller.enqueue(sseLine({ type: "text_delta", text: delta.content }));
-                lastEmitMs = Date.now();
-              }
-              const tcDeltas = delta.tool_calls as Array<Record<string, unknown>> | undefined;
-              if (Array.isArray(tcDeltas)) {
-                for (const tcd of tcDeltas) {
-                  const idx = typeof tcd.index === "number" ? tcd.index : 0;
-                  const entry = pendingCalls.get(idx) ?? { id: "", name: "", arguments: "" };
-                  if (typeof tcd.id === "string" && tcd.id) entry.id = tcd.id;
-                  const fn = tcd.function as Record<string, unknown> | undefined;
-                  if (fn) {
-                    if (typeof fn.name === "string" && fn.name) {
-                      outputChars += fn.name.length;
-                      entry.name += fn.name;
-                    }
-                    if (typeof fn.arguments === "string" && fn.arguments) {
-                      outputChars += fn.arguments.length;
-                      entry.arguments += fn.arguments;
-                    }
-                  }
-                  pendingCalls.set(idx, entry);
-                }
-                maybeKeepalive();
-              }
+              ingestDeltaOrMessage(delta);
             }
 
             if (typeof choice.finish_reason === "string" && choice.finish_reason) {
               finishReason = choice.finish_reason;
+              sawFinishReason = true;
             }
           }
           if (done) break;
         }
 
-        flushToolCalls();
+        if (stoppedReason === "aborted") {
+          return;
+        }
+
+        const hitWallClock = stoppedReason === "wall_clock";
+        const hitChunkTimeout = stoppedReason === "chunk_timeout";
+        const prematureEof = !hitWallClock && !hitChunkTimeout && !sawUpstreamDone && !sawFinishReason;
+        const isTruncated = hitWallClock || hitChunkTimeout || prematureEof || finishReason === "length";
+
+        flushToolCalls(isTruncated);
+
+        if (hitWallClock || hitChunkTimeout || prematureEof) {
+          await commitTokenUsage();
+          if (emittedToolCalls > 0 && !hadTruncatedToolCall) {
+            streamSucceeded = true;
+            safeEnqueue(sseLine({ type: "done", finish_reason: "tool_calls" }));
+          } else if (sawTextDelta) {
+            safeEnqueue(sseLine({ type: "done", finish_reason: "interrupted" }));
+          } else {
+            safeEnqueue(
+              sseLine({
+                type: "error",
+                code: hitChunkTimeout ? "upstream_timeout" : "stream_truncated",
+                message: hitWallClock
+                  ? "Slow provider reached the edge time limit before finishing this step."
+                  : hitChunkTimeout
+                    ? "Slow upstream provider stalled mid-response."
+                    : "Upstream provider closed the stream prematurely before completing this step.",
+              }),
+            );
+          }
+          return;
+        }
+
+        if (hadTruncatedToolCall && finishReason === "length") {
+          await commitTokenUsage();
+          safeEnqueue(sseLine({ type: "done", finish_reason: "length" }));
+          return;
+        }
+
+        if (!sawTextDelta && !sawThinkingDelta && emittedToolCalls === 0 && finishReason !== "length") {
+          await commitTokenUsage();
+          safeEnqueue(
+            sseLine({
+              type: "error",
+              code: "stream_truncated",
+              message: "Upstream provider returned an empty response.",
+            }),
+          );
+          return;
+        }
+
         streamSucceeded = true;
         await commitTokenUsage();
-        controller.enqueue(sseLine({ type: "done", finish_reason: finishReason }));
+        safeEnqueue(sseLine({ type: "done", finish_reason: finishReason }));
       } catch (err) {
         await commitTokenUsage();
-        controller.enqueue(
+        safeEnqueue(
           sseLine({
             type: "error",
             code: "stream_error",
@@ -2262,15 +2503,12 @@ Deno.serve(async (req: Request) => {
         );
       } finally {
         await commitTokenUsage();
-        try {
-          controller.close();
-        } catch {
-          // Already closed (e.g. early return on upstream error or cancelled stream).
-        }
+        safeClose();
       }
     },
     cancel() {
       // Returning the promise keeps the isolate alive until the charge is written.
+      stopKeepalive();
       upstreamReader?.cancel().catch(() => {});
       return commitTokenUsage();
     },
@@ -2298,13 +2536,6 @@ Deno.serve(async (req: Request) => {
   extraHeaders["X-RateLimit-Reset"] = String(rl.resetSecs);
   if (shouldQueue) {
     extraHeaders["X-Openmi-Queue-Ticket"] = queueTicketId;
-  }
-  if (isFreeApiAuto && winningCandidate) {
-    extraHeaders["X-Openmi-Free-Api-Provider"] = winningCandidate.providerName ?? winningCandidate.label;
-    extraHeaders["X-Openmi-Free-Api-Model"] = winningCandidate.model;
-    if (failedFreeProviders.length > 0 || skippedPrimaryName) {
-      extraHeaders["X-Openmi-Free-Api-Failover"] = "1";
-    }
   }
 
   return new Response(stream, {

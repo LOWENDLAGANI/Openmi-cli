@@ -574,8 +574,11 @@ impl AgentSession {
         cancel: &CancellationToken,
     ) -> Result<(), CoreError> {
         const MAX_LENGTH_CONTINUATIONS: u32 = 3;
+        const MAX_EMPTY_RETRIES: u32 = 2;
         let mut step: u32 = 0;
         let mut length_continuations: u32 = 0;
+        let mut empty_retries: u32 = 0;
+        let mut ran_any_tool = false;
         loop {
             step = step.saturating_add(1);
             if cancel.is_cancelled() {
@@ -608,14 +611,33 @@ impl AgentSession {
             }
 
             if resp.tool_calls.is_empty() {
-                if resp.finish_reason == "length" && length_continuations < MAX_LENGTH_CONTINUATIONS
+                if (resp.finish_reason == "length" || resp.finish_reason == "interrupted")
+                    && length_continuations < MAX_LENGTH_CONTINUATIONS
                 {
                     length_continuations += 1;
+                    let prompt = if resp.finish_reason == "length" {
+                        "Your previous response or tool call was cut off because it reached the output token limit. Continue right where you left off (split large files into smaller edits if needed) and complete the remaining steps."
+                    } else {
+                        "Your previous response was interrupted mid-stream by a slow provider timeout. Continue right where you left off and complete the remaining steps."
+                    };
+                    self.history.push(Message::text(Role::User, prompt));
+                    continue;
+                }
+
+                if resp.text.trim().is_empty() && ran_any_tool && empty_retries < MAX_EMPTY_RETRIES {
+                    empty_retries += 1;
                     self.history.push(Message::text(
                         Role::User,
-                        "Your previous response was cut off because it reached the output token limit. Continue right where you left off and complete the task.",
+                        "Your previous turn produced no visible response or tool call. Continue executing the next step of the task or provide your final summary.",
                     ));
                     continue;
+                }
+
+                if resp.text.trim().is_empty() && ran_any_tool {
+                    return Err(CoreError::Llm(
+                        "The provider stopped responding after running tools. Send a follow-up message to continue."
+                            .to_string(),
+                    ));
                 }
 
                 run_stop_hooks(
@@ -634,6 +656,8 @@ impl AgentSession {
             }
 
             length_continuations = 0;
+            empty_retries = 0;
+            ran_any_tool = true;
 
             for call in resp.tool_calls {
                 if cancel.is_cancelled() {
@@ -1693,5 +1717,46 @@ mod tests {
         assert!(session.history()[1]
             .content
             .contains("Found secret-finding-123 in notes.txt"));
+    }
+
+    #[tokio::test]
+    async fn slow_provider_recovers_from_interrupted_and_truncated_streams() {
+        let tmp = tempfile::tempdir().unwrap();
+        let endpoint = spawn_mock_sse_server(|req_idx| match req_idx {
+            // Request 0: premature EOF with partial text (no `done` chunk) -> treated as `interrupted`, auto-continues
+            0 => (
+                200,
+                "data: {\"type\":\"text_delta\",\"text\":\"Starting build...\"}\n\n".to_string(),
+            ),
+            // Request 1: slow provider emits transient `stream_truncated` error with no output -> auto-retried
+            1 => (
+                200,
+                "data: {\"type\":\"error\",\"code\":\"stream_truncated\",\"message\":\"Slow provider closed stream\"}\n\n"
+                    .to_string(),
+            ),
+            // Request 2: succeeds with final answer
+            _ => (
+                200,
+                "data: {\"type\":\"text_delta\",\"text\":\"Finished build.\"}\n\ndata: {\"type\":\"done\",\"finish_reason\":\"stop\"}\n\n"
+                    .to_string(),
+            ),
+        })
+        .await;
+
+        let mut session = AgentSession::new(tmp.path(), "openmi-default").unwrap();
+        session.set_proxy_config(Some(ProxyConfig {
+            endpoint,
+            bearer_token: "tok".to_string(),
+        }));
+
+        let (tx, _rx) = mpsc::channel(32);
+        session
+            .run_turn("build app", tx, CancellationToken::new())
+            .await
+            .unwrap();
+
+        let last = session.history().last().unwrap();
+        assert_eq!(last.role, Role::Assistant);
+        assert_eq!(last.content, "Finished build.");
     }
 }

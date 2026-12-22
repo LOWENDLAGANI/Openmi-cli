@@ -183,7 +183,7 @@ fn shared_http_client() -> Result<&'static reqwest::Client, CoreError> {
         .map_err(|e| CoreError::Llm(e.clone()))
 }
 
-const STREAM_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+const STREAM_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Stream a single model step over Server-Sent Events (`text/event-stream`).
 #[allow(clippy::too_many_arguments)]
@@ -262,7 +262,7 @@ pub async fn stream_step(
     }
 
     const MAX_RATE_LIMIT_RETRIES: u8 = 3;
-    const MAX_TRANSIENT_RETRIES: u8 = 2;
+    const MAX_TRANSIENT_RETRIES: u8 = 3;
     const MAX_QUEUE_HANDOFFS: u8 = 24;
     let mut rate_limit_attempt: u8 = 0;
     let mut transient_attempt: u8 = 0;
@@ -610,18 +610,32 @@ pub async fn stream_step(
                         let lower_msg = message.to_ascii_lowercase();
                         let is_transient_sse = matches!(
                             code.as_str(),
-                            "502" | "503" | "504" | "upstream_error" | "overloaded"
-                        ) || lower_msg.contains("temporarily unavailable")
+                            "502"
+                                | "503"
+                                | "504"
+                                | "upstream_error"
+                                | "upstream_timeout"
+                                | "upstream_unreachable"
+                                | "stream_truncated"
+                                | "stream_error"
+                                | "overloaded"
+                        ) || lower_msg.contains("timed out")
+                            || lower_msg.contains("timeout")
+                            || lower_msg.contains("stalled")
+                            || lower_msg.contains("closed the stream")
+                            || lower_msg.contains("edge time limit")
+                            || lower_msg.contains("temporarily unavailable")
                             || lower_msg.contains("overloaded")
                             || lower_msg.contains("bad gateway")
                             || lower_msg.contains("retry your request");
 
                         if is_transient_sse
+                            && text.is_empty()
                             && tool_calls.is_empty()
                             && transient_attempt < MAX_TRANSIENT_RETRIES
                         {
                             transient_attempt += 1;
-                            let wait_secs = u64::from(transient_attempt) * 2;
+                            let wait_secs = (u64::from(transient_attempt) * 2).min(8);
                             tokio::select! {
                                 _ = cancel.cancelled() => return Err(CoreError::Cancelled),
                                 _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}
@@ -635,9 +649,18 @@ pub async fn stream_step(
         }
 
         if !saw_done && tool_calls.is_empty() {
-            if text.is_empty() && transient_attempt < MAX_TRANSIENT_RETRIES {
+            if !text.is_empty() {
+                // Partial text was already streamed before an abrupt EOF (e.g. slow provider / edge wall-clock).
+                // Let the agent loop auto-continue seamlessly instead of dropping the turn.
+                return Ok(StepResponse {
+                    text,
+                    tool_calls,
+                    finish_reason: "interrupted".to_string(),
+                });
+            }
+            if transient_attempt < MAX_TRANSIENT_RETRIES {
                 transient_attempt += 1;
-                let wait_secs = u64::from(transient_attempt) * 2;
+                let wait_secs = (u64::from(transient_attempt) * 2).min(8);
                 tokio::select! {
                     _ = cancel.cancelled() => return Err(CoreError::Cancelled),
                     _ = tokio::time::sleep(std::time::Duration::from_secs(wait_secs)) => {}

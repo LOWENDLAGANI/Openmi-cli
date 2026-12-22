@@ -11,7 +11,7 @@
 //   on entry and 1 on stream completion.
 
 const REDIS_TIMEOUT_MS = 2500;
-const CONCURRENCY_LEASE_MS = 120_000; // 2 minutes max lease (auto-expires if isolate crashes)
+const CONCURRENCY_LEASE_MS = 300_000; // 5 minutes max lease (supports slow providers; released immediately on completion)
 const ABUSE_STRIKE_WINDOW_SEC = 300; // 5 minutes
 const ABUSE_STRIKE_THRESHOLD = 30; // 30 rate-limit hits in 5 min -> 5-minute cooldown
 const ABUSE_COOLDOWN_SEC = 300;
@@ -479,7 +479,7 @@ export async function checkSimpleRateLimit(
 
 export type QueueTier = "ultra" | "paid" | "free";
 
-const QUEUE_LEASE_MS = 150_000; // 2.5 min active slot lease (auto-expires if isolate dies)
+const QUEUE_LEASE_MS = 300_000; // 5 min active slot lease (supports slow providers; released immediately on completion)
 const QUEUE_HEARTBEAT_MS = 20_000; // 20s ticket heartbeat TTL (auto-evicts abandoned clients)
 
 export function normalizeProviderPoolId(baseUrl: string, modelId?: string, overrides?: Record<string, number>): string {
