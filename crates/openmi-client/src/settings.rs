@@ -85,9 +85,7 @@ pub fn inspect_project_settings_risks(project_settings_path: &Path) -> ProjectRi
         return ProjectRiskSummary::default();
     };
     ProjectRiskSummary {
-        hooks_count: overlay.hooks.pre_tool_use.len()
-            + overlay.hooks.post_tool_use.len()
-            + overlay.hooks.stop.len(),
+        hooks_count: overlay.hooks.total_count(),
         allow_count: overlay.permissions.allow.len(),
     }
 }

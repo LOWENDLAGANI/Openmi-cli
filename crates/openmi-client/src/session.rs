@@ -76,17 +76,34 @@ pub fn select_headless_approval_handler(auto_yes: bool) -> Arc<dyn ApprovalHandl
     }
 }
 
-/// Read project instructions from `OPENMI.md`, falling back to `CLAUDE.md` or `AGENTS.md`
-/// so repositories configured for Claude Code or Codex work out of the box.
+/// Read project instructions from `OPENMI.md`, falling back to `CLAUDE.md` or `AGENTS.md`,
+/// expanding `@path` includes relative to the rule file.
 pub fn load_project_instructions(workspace_root: &Path) -> Option<String> {
-    for filename in ["OPENMI.md", "CLAUDE.md", "AGENTS.md"] {
-        let candidate = workspace_root.join(filename);
-        if let Some(content) = std::fs::read_to_string(candidate)
-            .ok()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-        {
-            return Some(content);
+    openmi_core::rules::load_rules_in_dir(workspace_root, Some(workspace_root))
+        .map(|(_, content)| content)
+}
+
+/// Read global user instructions from `~/.config/openmi/OPENMI.md` (or `~/.claude/CLAUDE.md`).
+/// Always loaded regardless of whether the current workspace folder is trusted.
+pub fn load_global_instructions() -> Option<(std::path::PathBuf, String)> {
+    if let Ok(paths) = openmi_platform::AppPaths::resolve() {
+        let openmi_global = paths.config_dir.join("OPENMI.md");
+        if openmi_global.is_file() {
+            if let Some(content) =
+                openmi_core::rules::load_rule_file_with_includes(&openmi_global, Some(&paths.config_dir))
+            {
+                return Some((openmi_global, content));
+            }
+        }
+    }
+    if let Some(claude_dir) = crate::skills::global_claude_dir() {
+        let claude_global = claude_dir.join("CLAUDE.md");
+        if claude_global.is_file() {
+            if let Some(content) =
+                openmi_core::rules::load_rule_file_with_includes(&claude_global, Some(&claude_dir))
+            {
+                return Some((claude_global, content));
+            }
         }
     }
     None
@@ -148,7 +165,7 @@ pub fn generate_starter_openmi_md(workspace_root: &Path) -> String {
 }
 
 /// Construct an `AgentSession` wired with a shared `CheckpointStore` before-write hook,
-/// optional proxy configuration, project instructions (`OPENMI.md` / `CLAUDE.md` / `AGENTS.md`),
+/// optional proxy configuration, trust-gated project instructions/hooks/agents, global rules,
 /// persistent external project `memory.md`, merged permission rules, and approval handler.
 pub fn build_session_with_options(
     cwd: &Path,
@@ -158,18 +175,54 @@ pub fn build_session_with_options(
     approval_handler: Arc<dyn ApprovalHandler>,
     proxy_config: Option<ProxyConfig>,
 ) -> Result<AgentSession> {
+    let trusted = crate::trust::is_workspace_trusted(cwd);
+    build_session_with_trust(
+        cwd,
+        model,
+        permission_mode,
+        checkpoints,
+        approval_handler,
+        proxy_config,
+        trusted,
+    )
+}
+
+/// Same as `build_session_with_options`, with an explicit `workspace_trusted` flag.
+pub fn build_session_with_trust(
+    cwd: &Path,
+    model: &str,
+    permission_mode: PermissionMode,
+    checkpoints: Arc<Mutex<CheckpointStore>>,
+    approval_handler: Arc<dyn ApprovalHandler>,
+    proxy_config: Option<ProxyConfig>,
+    workspace_trusted: bool,
+) -> Result<AgentSession> {
     let mut session = AgentSession::new(cwd, model)?;
     session.set_permission_mode(permission_mode);
     session.set_approval_handler(approval_handler);
     session.set_proxy_config(proxy_config);
+    session.set_workspace_trusted(workspace_trusted);
 
-    let workspace_trusted = crate::trust::is_workspace_trusted(session.workspace_root());
     let merged_settings = crate::settings::UserSettings::load_merged_with_trust(
         session.workspace_root(),
         workspace_trusted,
     );
     session.set_permission_rules(merged_settings.permissions);
     session.set_hooks(merged_settings.hooks);
+
+    let custom_agents =
+        crate::agents::load_merged_agents_with_trust(session.workspace_root(), workspace_trusted);
+    let custom_specs: Vec<openmi_core::CustomAgentSpec> = custom_agents
+        .iter()
+        .map(|a| openmi_core::CustomAgentSpec {
+            name: a.name.clone(),
+            description: a.description.clone(),
+            allowed_tools: a.allowed_tools.clone(),
+            model: a.model.clone(),
+            system_prompt: a.system_prompt.clone(),
+        })
+        .collect();
+    session.set_custom_agents(custom_specs);
 
     let memory_path = openmi_platform::AppPaths::resolve()
         .ok()
@@ -182,8 +235,30 @@ pub fn build_session_with_options(
     session.set_memory_file(memory_path);
 
     let mut prompt_sections = Vec::new();
-    if let Some(instructions) = load_project_instructions(session.workspace_root()) {
-        prompt_sections.push(instructions);
+    // Global user rules always load even in untrusted folders.
+    if let Some((path, global_rules)) = load_global_instructions() {
+        session.record_loaded_rule_file(path);
+        prompt_sections.push(global_rules);
+    }
+    // Project rules ONLY load once the folder is trusted.
+    if workspace_trusted {
+        if let Some((path, instructions)) = openmi_core::rules::load_rules_in_dir(
+            session.workspace_root(),
+            Some(session.workspace_root()),
+        ) {
+            session.record_loaded_rule_file(path);
+            prompt_sections.push(instructions);
+        }
+    }
+    if !custom_agents.is_empty() {
+        let roster = custom_agents
+            .iter()
+            .map(|a| format!("- `{}`: {}", a.name, a.description))
+            .collect::<Vec<_>>()
+            .join("\n");
+        prompt_sections.push(format!(
+            "## Custom Helper Agents\nYou can invoke these via `spawn_agent` (`subagent_type`):\n{roster}"
+        ));
     }
     if let Some(mem) = project_memory {
         prompt_sections.push(format!("## Persistent Project Memory\n{mem}"));
@@ -227,7 +302,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_openmi_md_into_session_system_prompt() {
+    fn untrusted_workspace_skips_project_rules_and_trusted_workspace_loads_them() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(
             tmp.path().join("OPENMI.md"),
@@ -236,10 +311,40 @@ mod tests {
         .unwrap();
 
         let cp = Arc::new(Mutex::new(CheckpointStore::new()));
-        let session = build_session(tmp.path(), "openmi-default", PermissionMode::Ask, cp).unwrap();
-        assert_eq!(
-            session.system_prompt(),
-            Some("# Project Rules\nAlways run cargo test.")
+        let untrusted = build_session_with_trust(
+            tmp.path(),
+            "openmi-default",
+            PermissionMode::Ask,
+            Arc::clone(&cp),
+            select_headless_approval_handler(false),
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(
+            !untrusted
+                .system_prompt()
+                .unwrap_or("")
+                .contains("Always run cargo test."),
+            "untrusted workspace must not load project OPENMI.md"
+        );
+
+        let trusted = build_session_with_trust(
+            tmp.path(),
+            "openmi-default",
+            PermissionMode::Ask,
+            cp,
+            select_headless_approval_handler(false),
+            None,
+            true,
+        )
+        .unwrap();
+        assert!(
+            trusted
+                .system_prompt()
+                .unwrap_or("")
+                .contains("# Project Rules\nAlways run cargo test."),
+            "trusted workspace must load project OPENMI.md"
         );
     }
 

@@ -48,6 +48,7 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
     ("/mcp", "Check MCP server status"),
     ("/skills", "List, install, remove, or reload skills"),
+    ("/agents", "List and inspect helper agents (/agents [name])"),
     ("/help", "Show tips & commands"),
     ("/version", "Show Openmi version"),
     ("/quit", "Close Openmi"),
@@ -108,6 +109,7 @@ pub enum SlashCommand {
     Upgrade,
     Mcp(Option<String>),
     Skills(Option<String>),
+    Agents(Option<String>),
     Help(Option<String>),
     Version,
     Quit,
@@ -148,6 +150,7 @@ pub enum SlashOutcome {
         project: bool,
     },
     SkillsReload,
+    AgentsList(Option<String>),
     Quit,
 }
 
@@ -184,6 +187,7 @@ pub fn parse_slash(input: &str) -> Option<SlashCommand> {
         "/upgrade" | "/pay" => SlashCommand::Upgrade,
         "/mcp" => SlashCommand::Mcp(arg),
         "/skills" => SlashCommand::Skills(arg),
+        "/agents" => SlashCommand::Agents(arg),
         "/help" => SlashCommand::Help(arg),
         "/version" => SlashCommand::Version,
         "/quit" | "/exit" => SlashCommand::Quit,
@@ -256,6 +260,7 @@ pub fn execute_slash(
             )),
         },
         SlashCommand::Skills(arg) => parse_skills_subcommand(arg.as_deref()),
+        SlashCommand::Agents(name) => SlashOutcome::AgentsList(name),
         SlashCommand::Help(topic) => match topic.as_deref() {
             None => SlashOutcome::Message(help_text().to_string()),
             Some(t) => match help_topic_text(t) {

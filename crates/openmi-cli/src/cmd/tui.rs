@@ -200,6 +200,10 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
         });
     }
 
+    if let Some(sess) = session.as_ref() {
+        sess.fire_session_start_hooks(&CancellationToken::new()).await;
+    }
+
     let mut events = EventStream::new();
     let mut ticker = interval(Duration::from_millis(120));
     let mut dirty = true;
@@ -1007,6 +1011,55 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 app.skills.len()
                                             ));
                                         }
+                                        SlashOutcome::AgentsList(inspect_name) => {
+                                            let custom = crate::agents::load_merged_agents(&workdir);
+                                            if let Some(target) = inspect_name {
+                                                let q = target.trim().to_ascii_lowercase();
+                                                match q.as_str() {
+                                                    "explore" => app.push_system("Agent `explore` [built-in]\nDescription: Read-only codebase explorer\nTools: read_file, list_dir, grep, glob, web_search, web_fetch"),
+                                                    "researcher" => app.push_system("Agent `researcher` [built-in]\nDescription: Read-only web & codebase researcher\nTools: web_search, web_fetch, read_file, grep, glob"),
+                                                    "worker" => app.push_system("Agent `worker` [built-in]\nDescription: Full workspace implementation helper\nTools: read_file, write_file, edit_file, delete_file, move_file, list_dir, grep, glob, run_command, web_search, web_fetch"),
+                                                    _ => {
+                                                        if let Some(a) = custom.iter().find(|a| a.name.eq_ignore_ascii_case(&q)) {
+                                                            let tools = a.allowed_tools.as_ref().map(|t| t.join(", ")).unwrap_or_else(|| "default".to_string());
+                                                            let model = a.model.as_deref().unwrap_or("inherit");
+                                                            let preview: String = a.system_prompt.chars().take(400).collect();
+                                                            app.push_system(format!(
+                                                                "Agent `{}` [{}]\nSource: {}\nDescription: {}\nModel: {}\nTools: {}\n\nPrompt:\n{}",
+                                                                a.name,
+                                                                a.origin.label(),
+                                                                a.source.display(),
+                                                                a.description,
+                                                                model,
+                                                                tools,
+                                                                preview
+                                                            ));
+                                                        } else {
+                                                            app.push_error(format!("Helper agent `{target}` not found. Run `/agents` to list all."));
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                let mut lines = vec![
+                                                    "explore             [built-in]         Read-only codebase exploration".to_string(),
+                                                    "researcher          [built-in]         Read-only web & source research".to_string(),
+                                                    "worker              [built-in]         Workspace implementation helper".to_string(),
+                                                ];
+                                                for a in &custom {
+                                                    lines.push(format!(
+                                                        "{:<19} [{:<14}]  {}",
+                                                        a.name,
+                                                        a.origin.label(),
+                                                        a.description
+                                                    ));
+                                                }
+                                                app.push_system(format!(
+                                                    "Available helper agents ({}) — use `/agents <name>` to inspect:\n{}",
+                                                    lines.len(),
+                                                    lines.join("\n")
+                                                ));
+                                            }
+                                        }
                                         SlashOutcome::Quit => {
                                             app.should_quit = true;
                                         }
@@ -1145,6 +1198,10 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
         {
             session = Some(returned);
         }
+    }
+    if let Some(sess) = session.as_ref() {
+        sess.fire_session_end_hooks("exit", &CancellationToken::new())
+            .await;
     }
 
     if let Some(mgr) = mcp_manager.as_mut() {

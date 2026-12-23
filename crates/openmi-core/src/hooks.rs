@@ -35,22 +35,56 @@ pub struct HooksConfig {
     pub post_tool_use: Vec<HookRule>,
     #[serde(default, rename = "Stop", alias = "stop")]
     pub stop: Vec<HookRule>,
+    #[serde(default, rename = "SessionStart", alias = "session_start")]
+    pub session_start: Vec<HookRule>,
+    #[serde(default, rename = "SessionEnd", alias = "session_end")]
+    pub session_end: Vec<HookRule>,
+    #[serde(default, rename = "UserPromptSubmit", alias = "user_prompt_submit")]
+    pub user_prompt_submit: Vec<HookRule>,
+    #[serde(default, rename = "PermissionRequest", alias = "permission_request")]
+    pub permission_request: Vec<HookRule>,
+    #[serde(default, rename = "PreCompact", alias = "pre_compact")]
+    pub pre_compact: Vec<HookRule>,
+    #[serde(default, rename = "Notification", alias = "notification")]
+    pub notification: Vec<HookRule>,
+    #[serde(default, rename = "SubagentStop", alias = "subagent_stop")]
+    pub subagent_stop: Vec<HookRule>,
 }
 
 impl HooksConfig {
+    pub fn total_count(&self) -> usize {
+        self.pre_tool_use.len()
+            + self.post_tool_use.len()
+            + self.stop.len()
+            + self.session_start.len()
+            + self.session_end.len()
+            + self.user_prompt_submit.len()
+            + self.permission_request.len()
+            + self.pre_compact.len()
+            + self.notification.len()
+            + self.subagent_stop.len()
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.pre_tool_use.is_empty() && self.post_tool_use.is_empty() && self.stop.is_empty()
+        self.total_count() == 0
     }
 
     pub fn merge(&self, other: &HooksConfig) -> HooksConfig {
         let mut merged = self.clone();
-        merged
-            .pre_tool_use
-            .extend(other.pre_tool_use.iter().cloned());
-        merged
-            .post_tool_use
-            .extend(other.post_tool_use.iter().cloned());
+        merged.pre_tool_use.extend(other.pre_tool_use.iter().cloned());
+        merged.post_tool_use.extend(other.post_tool_use.iter().cloned());
         merged.stop.extend(other.stop.iter().cloned());
+        merged.session_start.extend(other.session_start.iter().cloned());
+        merged.session_end.extend(other.session_end.iter().cloned());
+        merged
+            .user_prompt_submit
+            .extend(other.user_prompt_submit.iter().cloned());
+        merged
+            .permission_request
+            .extend(other.permission_request.iter().cloned());
+        merged.pre_compact.extend(other.pre_compact.iter().cloned());
+        merged.notification.extend(other.notification.iter().cloned());
+        merged.subagent_stop.extend(other.subagent_stop.iter().cloned());
         merged
     }
 }
@@ -196,6 +230,201 @@ pub async fn run_stop_hooks(
 
     for rule in hooks {
         let _ = exec_single_hook(rule, "Stop", None, &payload, cwd, cancel).await;
+    }
+}
+
+/// Execute `UserPromptSubmit` hooks before sending a user prompt. A non-zero exit blocks submission.
+pub async fn run_user_prompt_hooks(
+    hooks: &[HookRule],
+    prompt: &str,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) -> HookOutcome {
+    if hooks.is_empty() {
+        return HookOutcome::Allow(None);
+    }
+    let payload = serde_json::json!({
+        "event": "UserPromptSubmit",
+        "prompt": prompt,
+    })
+    .to_string();
+
+    for rule in hooks {
+        match exec_single_hook(rule, "UserPromptSubmit", None, &payload, cwd, cancel).await {
+            Ok((0, _)) => {}
+            Ok((code, feedback)) => {
+                let msg = if feedback.trim().is_empty() {
+                    format!(
+                        "UserPromptSubmit hook `{}` blocked prompt (exit {code})",
+                        rule.command
+                    )
+                } else {
+                    format!(
+                        "UserPromptSubmit hook blocked prompt (exit {code}): {}",
+                        feedback.trim()
+                    )
+                };
+                return HookOutcome::Block(msg);
+            }
+            Err(err) => {
+                return HookOutcome::Block(format!(
+                    "UserPromptSubmit hook `{}` failed: {err}",
+                    rule.command
+                ));
+            }
+        }
+    }
+    HookOutcome::Allow(None)
+}
+
+/// Execute `PermissionRequest` hooks when a tool requires user approval.
+pub async fn run_permission_request_hooks(
+    hooks: &[HookRule],
+    tool_name: &str,
+    summary: &str,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "PermissionRequest",
+        "tool_name": tool_name,
+        "summary": summary,
+    })
+    .to_string();
+
+    for rule in hooks {
+        if !hook_matcher_matches(&rule.matcher, tool_name) {
+            continue;
+        }
+        let _ = exec_single_hook(rule, "PermissionRequest", Some(tool_name), &payload, cwd, cancel)
+            .await;
+    }
+}
+
+/// Execute `PreCompact` hooks before chat history compaction.
+pub async fn run_pre_compact_hooks(
+    hooks: &[HookRule],
+    message_count: usize,
+    focus: Option<&str>,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "PreCompact",
+        "message_count": message_count,
+        "focus": focus,
+    })
+    .to_string();
+
+    for rule in hooks {
+        let _ = exec_single_hook(rule, "PreCompact", None, &payload, cwd, cancel).await;
+    }
+}
+
+/// Execute `SubagentStop` hooks when a helper agent finishes.
+pub async fn run_subagent_stop_hooks(
+    hooks: &[HookRule],
+    subagent_name: &str,
+    success: bool,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "SubagentStop",
+        "subagent_name": subagent_name,
+        "success": success,
+    })
+    .to_string();
+
+    for rule in hooks {
+        if !hook_matcher_matches(&rule.matcher, subagent_name) {
+            continue;
+        }
+        let _ = exec_single_hook(
+            rule,
+            "SubagentStop",
+            Some(subagent_name),
+            &payload,
+            cwd,
+            cancel,
+        )
+        .await;
+    }
+}
+
+/// Execute `SessionStart` hooks when a chat session begins.
+pub async fn run_session_start_hooks(
+    hooks: &[HookRule],
+    model: &str,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "SessionStart",
+        "model": model,
+        "cwd": cwd.display().to_string(),
+    })
+    .to_string();
+
+    for rule in hooks {
+        let _ = exec_single_hook(rule, "SessionStart", None, &payload, cwd, cancel).await;
+    }
+}
+
+/// Execute `SessionEnd` hooks when a chat session ends.
+pub async fn run_session_end_hooks(
+    hooks: &[HookRule],
+    reason: &str,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "SessionEnd",
+        "reason": reason,
+        "cwd": cwd.display().to_string(),
+    })
+    .to_string();
+
+    for rule in hooks {
+        let _ = exec_single_hook(rule, "SessionEnd", None, &payload, cwd, cancel).await;
+    }
+}
+
+/// Execute `Notification` hooks when Openmi emits a user notification.
+pub async fn run_notification_hooks(
+    hooks: &[HookRule],
+    title: &str,
+    message: &str,
+    cwd: &Path,
+    cancel: &CancellationToken,
+) {
+    if hooks.is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "event": "Notification",
+        "title": title,
+        "message": message,
+    })
+    .to_string();
+
+    for rule in hooks {
+        let _ = exec_single_hook(rule, "Notification", None, &payload, cwd, cancel).await;
     }
 }
 

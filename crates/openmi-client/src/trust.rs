@@ -18,12 +18,15 @@ struct TrustStoreFile {
     trusted_workspaces: BTreeSet<String>,
 }
 
-/// Summary of executable/permissive workspace configuration found under `.openmi/`.
+/// Summary of project-level configuration found in a workspace that requires folder trust.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkspaceConfigRisks {
     pub settings_hooks_count: usize,
     pub settings_allow_count: usize,
     pub mcp_server_names: Vec<String>,
+    pub project_rule_files: Vec<String>,
+    pub project_skills_count: usize,
+    pub project_agents_count: usize,
 }
 
 impl WorkspaceConfigRisks {
@@ -31,10 +34,31 @@ impl WorkspaceConfigRisks {
         self.settings_hooks_count > 0
             || self.settings_allow_count > 0
             || !self.mcp_server_names.is_empty()
+            || !self.project_rule_files.is_empty()
+            || self.project_skills_count > 0
+            || self.project_agents_count > 0
     }
 
     pub fn describe(&self) -> Vec<String> {
         let mut lines = Vec::new();
+        if !self.project_rule_files.is_empty() {
+            lines.push(format!(
+                "project rule file(s): {}",
+                self.project_rule_files.join(", ")
+            ));
+        }
+        if self.project_skills_count > 0 {
+            lines.push(format!(
+                "{} project skill/command file(s)",
+                self.project_skills_count
+            ));
+        }
+        if self.project_agents_count > 0 {
+            lines.push(format!(
+                "{} project helper agent(s)",
+                self.project_agents_count
+            ));
+        }
         if self.settings_hooks_count > 0 {
             lines.push(format!(
                 ".openmi/settings.json defines {} shell hook(s)",
@@ -49,7 +73,7 @@ impl WorkspaceConfigRisks {
         }
         if !self.mcp_server_names.is_empty() {
             lines.push(format!(
-                ".openmi/mcp.json defines {} MCP server(s): {}",
+                "project MCP config defines {} server(s): {}",
                 self.mcp_server_names.len(),
                 self.mcp_server_names.join(", ")
             ));
@@ -92,8 +116,8 @@ fn env_trust_override() -> bool {
         .unwrap_or(false)
 }
 
-/// Inspect `<workspace>/.openmi/settings.json` and `<workspace>/.openmi/mcp.json`
-/// for hooks, auto-allow permission rules, or stdio MCP servers.
+/// Inspect a workspace for project rules, skills/commands, agents, hooks, auto-allow rules,
+/// and MCP servers (`.openmi/mcp.json` or `.mcp.json`).
 pub fn inspect_workspace_risks(workspace_root: &Path) -> WorkspaceConfigRisks {
     let ProjectRiskSummary {
         hooks_count,
@@ -102,17 +126,58 @@ pub fn inspect_workspace_risks(workspace_root: &Path) -> WorkspaceConfigRisks {
         &workspace_root.join(".openmi").join("settings.json"),
     );
 
-    let mcp_path = workspace_root.join(".openmi").join("mcp.json");
-    let mcp_server_names = fs::read(&mcp_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<McpConfigFile>(&bytes).ok())
-        .map(|cfg| cfg.mcp_servers.keys().cloned().collect())
-        .unwrap_or_default();
+    let mut mcp_names = BTreeSet::new();
+    for mcp_path in [
+        workspace_root.join(".mcp.json"),
+        workspace_root.join(".openmi").join("mcp.json"),
+    ] {
+        if let Some(cfg) = fs::read(&mcp_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<McpConfigFile>(&bytes).ok())
+        {
+            for name in cfg.mcp_servers.keys() {
+                mcp_names.insert(name.clone());
+            }
+        }
+    }
+
+    let project_rule_files: Vec<String> = openmi_core::rules::RULE_FILENAMES
+        .iter()
+        .filter(|name| workspace_root.join(name).is_file())
+        .map(|name| (*name).to_string())
+        .collect();
+
+    let project_skills_count =
+        crate::skills::load_skills_from_dir(&workspace_root.join(".openmi").join("skills")).len()
+            + crate::skills::load_claude_skills_from_dir(
+                &workspace_root.join(".claude").join("skills"),
+                crate::skills::SkillSource::ProjectClaude,
+            )
+            .len()
+            + crate::skills::load_claude_commands_from_dir(
+                &workspace_root.join(".claude").join("commands"),
+                crate::skills::SkillSource::ProjectClaude,
+            )
+            .len();
+
+    let project_agents_count = crate::agents::load_agents_from_dir(
+        &workspace_root.join(".openmi").join("agents"),
+        crate::agents::AgentSource::ProjectOpenmi,
+    )
+    .len()
+        + crate::agents::load_agents_from_dir(
+            &workspace_root.join(".claude").join("agents"),
+            crate::agents::AgentSource::ProjectClaude,
+        )
+        .len();
 
     WorkspaceConfigRisks {
         settings_hooks_count: hooks_count,
         settings_allow_count: allow_count,
-        mcp_server_names,
+        mcp_server_names: mcp_names.into_iter().collect(),
+        project_rule_files,
+        project_skills_count,
+        project_agents_count,
     }
 }
 

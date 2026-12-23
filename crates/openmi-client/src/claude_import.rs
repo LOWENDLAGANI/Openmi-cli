@@ -448,6 +448,13 @@ fn parse_claude_hooks(json: &Value) -> Option<HooksConfig> {
     cfg.pre_tool_use = extract("PreToolUse");
     cfg.post_tool_use = extract("PostToolUse");
     cfg.stop = extract("Stop");
+    cfg.session_start = extract("SessionStart");
+    cfg.session_end = extract("SessionEnd");
+    cfg.user_prompt_submit = extract("UserPromptSubmit");
+    cfg.permission_request = extract("PermissionRequest");
+    cfg.pre_compact = extract("PreCompact");
+    cfg.notification = extract("Notification");
+    cfg.subagent_stop = extract("SubagentStop");
     Some(cfg)
 }
 
@@ -456,16 +463,6 @@ fn display_rel(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/")
-}
-
-trait HooksCountExt {
-    fn total_count(&self) -> usize;
-}
-
-impl HooksCountExt for HooksConfig {
-    fn total_count(&self) -> usize {
-        self.pre_tool_use.len() + self.post_tool_use.len() + self.stop.len()
-    }
 }
 
 #[cfg(test)]

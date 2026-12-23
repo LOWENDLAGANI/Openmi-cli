@@ -10,7 +10,9 @@ use tokio_util::sync::CancellationToken;
 use crate::background::BackgroundTaskManager;
 use crate::events::{AgentEvent, ControlState, TodoItem, TodoStatus};
 use crate::hooks::{
-    run_post_tool_hooks, run_pre_tool_hooks, run_stop_hooks, HookOutcome, HooksConfig,
+    run_notification_hooks, run_permission_request_hooks, run_post_tool_hooks,
+    run_pre_compact_hooks, run_pre_tool_hooks, run_session_end_hooks, run_session_start_hooks,
+    run_stop_hooks, run_subagent_stop_hooks, run_user_prompt_hooks, HookOutcome, HooksConfig,
 };
 use crate::llm::{stream_step, ProxyConfig, ReasoningEffort};
 use crate::permissions::{
@@ -19,6 +21,7 @@ use crate::permissions::{
     PermissionOutcome, PermissionRules,
 };
 use crate::registry::ToolRegistry;
+use crate::rules::discover_subfolder_rules;
 use crate::tools::execute_tool;
 use openmi_platform::{atomic_write, PathGuard, PathGuardError};
 
@@ -161,6 +164,16 @@ pub struct CompactReport {
     pub summary: String,
 }
 
+/// Custom helper agent definition callable via `spawn_agent`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomAgentSpec {
+    pub name: String,
+    pub description: String,
+    pub allowed_tools: Option<Vec<String>>,
+    pub model: Option<String>,
+    pub system_prompt: String,
+}
+
 /// UI-agnostic agent session state and turn runner.
 pub struct AgentSession {
     model: String,
@@ -182,6 +195,10 @@ pub struct AgentSession {
     todos: Vec<TodoItem>,
     memory_file: Option<PathBuf>,
     allowed_tools: Option<Vec<String>>,
+    custom_agents: Vec<CustomAgentSpec>,
+    workspace_trusted: bool,
+    loaded_rule_files: HashSet<PathBuf>,
+    extra_dirs: Vec<PathBuf>,
     subagent_depth: u8,
     max_steps: Option<u32>,
     max_tool_result_chars: Option<usize>,
@@ -211,11 +228,112 @@ impl AgentSession {
             todos: Vec::new(),
             memory_file: None,
             allowed_tools: None,
+            custom_agents: Vec::new(),
+            workspace_trusted: false,
+            loaded_rule_files: HashSet::new(),
+            extra_dirs: Vec::new(),
             subagent_depth: 0,
             max_steps: None,
             max_tool_result_chars: None,
             bg_tasks: BackgroundTaskManager::new(),
         })
+    }
+
+    pub fn set_custom_agents(&mut self, agents: Vec<CustomAgentSpec>) {
+        self.custom_agents = agents;
+    }
+
+    pub fn custom_agents(&self) -> &[CustomAgentSpec] {
+        &self.custom_agents
+    }
+
+    pub fn set_workspace_trusted(&mut self, trusted: bool) {
+        self.workspace_trusted = trusted;
+    }
+
+    pub fn is_workspace_trusted(&self) -> bool {
+        self.workspace_trusted
+    }
+
+    pub fn record_loaded_rule_file(&mut self, path: PathBuf) {
+        let canon = std::fs::canonicalize(&path).unwrap_or(path);
+        self.loaded_rule_files.insert(canon);
+    }
+
+    pub fn loaded_rule_files(&self) -> &HashSet<PathBuf> {
+        &self.loaded_rule_files
+    }
+
+    pub fn add_extra_dir(&mut self, dir: PathBuf) -> Result<PathBuf, CoreError> {
+        let canon = std::fs::canonicalize(&dir)
+            .map_err(|e| CoreError::Tool(format!("cannot add directory `{}`: {e}", dir.display())))?;
+        if !canon.is_dir() {
+            return Err(CoreError::Tool(format!(
+                "`{}` is not a directory",
+                canon.display()
+            )));
+        }
+        if !self.extra_dirs.contains(&canon) {
+            self.extra_dirs.push(canon.clone());
+            let note = format!(
+                "Additional working directory added to session: {}",
+                canon.display()
+            );
+            match &mut self.system_prompt {
+                Some(sp) => {
+                    sp.push_str("\n\n");
+                    sp.push_str(&note);
+                }
+                None => self.system_prompt = Some(note),
+            }
+        }
+        Ok(canon)
+    }
+
+    pub fn extra_dirs(&self) -> &[PathBuf] {
+        &self.extra_dirs
+    }
+
+    pub async fn fire_session_start_hooks(&self, cancel: &CancellationToken) {
+        if !self.hooks.session_start.is_empty() {
+            run_session_start_hooks(
+                &self.hooks.session_start,
+                &self.model,
+                self.path_guard.root(),
+                cancel,
+            )
+            .await;
+        }
+    }
+
+    pub async fn fire_session_end_hooks(&self, reason: &str, cancel: &CancellationToken) {
+        if !self.hooks.session_end.is_empty() {
+            run_session_end_hooks(
+                &self.hooks.session_end,
+                reason,
+                self.path_guard.root(),
+                cancel,
+            )
+            .await;
+        }
+    }
+
+    pub async fn fire_notification_hooks(
+        &self,
+        title: &str,
+        message: &str,
+        cancel: &CancellationToken,
+    ) {
+        if !self.hooks.notification.is_empty() {
+            run_notification_hooks(
+                &self.hooks.notification,
+                title,
+                message,
+                self.path_guard.root(),
+                cancel,
+            )
+            .await;
+        }
     }
 
     pub fn tool_registry(&self) -> &ToolRegistry {
@@ -368,6 +486,17 @@ impl AgentSession {
                 chars_after: chars_before,
                 summary: "Conversation is already short; nothing to compact.".to_string(),
             });
+        }
+
+        if !self.hooks.pre_compact.is_empty() {
+            run_pre_compact_hooks(
+                &self.hooks.pre_compact,
+                messages_before,
+                focus,
+                self.path_guard.root(),
+                cancel,
+            )
+            .await;
         }
 
         let summary = if let Some(proxy) = self.proxy_config.clone() {
@@ -528,6 +657,25 @@ impl AgentSession {
         event_tx: mpsc::Sender<AgentEvent>,
         cancel: CancellationToken,
     ) -> Result<(), CoreError> {
+        if self.subagent_depth == 0 && !self.hooks.user_prompt_submit.is_empty() {
+            if let HookOutcome::Block(reason) = run_user_prompt_hooks(
+                &self.hooks.user_prompt_submit,
+                prompt,
+                self.path_guard.root(),
+                &cancel,
+            )
+            .await
+            {
+                let _ = event_tx
+                    .send(AgentEvent::Error {
+                        code: "hook_blocked".to_string(),
+                        message: reason.clone(),
+                    })
+                    .await;
+                return Err(CoreError::Tool(reason));
+            }
+        }
+
         self.history.push(Message {
             role: Role::User,
             content: prompt.to_string(),
@@ -780,6 +928,17 @@ impl AgentSession {
                         })
                         .await;
 
+                    if !self.hooks.permission_request.is_empty() {
+                        run_permission_request_hooks(
+                            &self.hooks.permission_request,
+                            &call.tool_name,
+                            &summary,
+                            self.path_guard.root(),
+                            cancel,
+                        )
+                        .await;
+                    }
+
                     let decision = tokio::select! {
                         _ = cancel.cancelled() => return Err(CoreError::Cancelled),
                         d = self.approval_handler.request_approval(ApprovalRequest {
@@ -847,6 +1006,8 @@ impl AgentSession {
                         tool_name: call.tool_name.clone(),
                     })
                     .await;
+
+                self.maybe_load_subfolder_rules(&call.tool_name, &call.arguments_json);
 
                 let is_bg_command = call.tool_name == "run_command"
                     && serde_json::from_str::<serde_json::Value>(&call.arguments_json)
@@ -1217,6 +1378,8 @@ impl AgentSession {
         child.subagent_depth = self.subagent_depth + 1;
         child.set_proxy_config(Some(proxy.clone()));
         child.set_permission_rules(self.permission_rules.clone());
+        child.set_hooks(self.hooks.clone());
+        child.set_workspace_trusted(self.workspace_trusted);
         child.set_approval_handler(Arc::clone(&self.approval_handler));
         if let Some(hook) = &self.before_write_hook {
             child.set_before_write_hook(Arc::clone(hook));
@@ -1273,9 +1436,53 @@ impl AgentSession {
                 child.set_system_prompt(self.system_prompt.clone());
             }
             other => {
-                return Err(CoreError::Tool(format!(
-                    "unknown subagent_type `{other}` (expected `explore`, `researcher`, or `worker`)"
-                )));
+                if let Some(custom) = self
+                    .custom_agents
+                    .iter()
+                    .find(|a| a.name.eq_ignore_ascii_case(other))
+                {
+                    if let Some(ref model_override) = custom.model {
+                        child.set_model(model_override.clone());
+                    }
+                    let read_only_tools = custom.allowed_tools.as_ref().is_some_and(|list| {
+                        !list.is_empty()
+                            && list.iter().all(|t| {
+                                matches!(
+                                    t.as_str(),
+                                    "read_file"
+                                        | "list_dir"
+                                        | "grep"
+                                        | "glob"
+                                        | "web_search"
+                                        | "web_fetch"
+                                )
+                            })
+                    });
+                    if read_only_tools {
+                        child.set_permission_mode(PermissionMode::ReadOnly);
+                    } else {
+                        child.set_permission_mode(self.permission_mode);
+                    }
+                    // Strip spawn_agent from allowed tools to prevent nesting
+                    let filtered_tools = custom.allowed_tools.as_ref().map(|list| {
+                        list.iter()
+                            .filter(|t| t.as_str() != "spawn_agent")
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    });
+                    child.set_allowed_tools(filtered_tools);
+                    child.max_steps = Some(25);
+                    child.set_system_prompt(Some(custom.system_prompt.clone()));
+                } else {
+                    let mut available = vec!["explore", "researcher", "worker"];
+                    for a in &self.custom_agents {
+                        available.push(a.name.as_str());
+                    }
+                    return Err(CoreError::Tool(format!(
+                        "unknown subagent_type `{other}` (available: {})",
+                        available.join(", ")
+                    )));
+                }
             }
         }
 
@@ -1283,6 +1490,17 @@ impl AgentSession {
         let drain_task = tokio::spawn(async move { while sub_rx.recv().await.is_some() {} });
         let run_res = Box::pin(child.run_turn(&child_prompt, sub_tx, cancel.clone())).await;
         let _ = drain_task.await;
+
+        if !self.hooks.subagent_stop.is_empty() {
+            run_subagent_stop_hooks(
+                &self.hooks.subagent_stop,
+                &subagent_type,
+                run_res.is_ok(),
+                self.path_guard.root(),
+                cancel,
+            )
+            .await;
+        }
 
         match run_res {
             Ok(()) => {
@@ -1297,6 +1515,62 @@ impl AgentSession {
             }
             Err(CoreError::Cancelled) => Err(CoreError::Cancelled),
             Err(err) => Err(err),
+        }
+    }
+
+    fn maybe_load_subfolder_rules(&mut self, tool_name: &str, arguments_json: &str) {
+        if !self.workspace_trusted {
+            return;
+        }
+        if !matches!(
+            tool_name,
+            "read_file"
+                | "write_file"
+                | "edit_file"
+                | "delete_file"
+                | "move_file"
+                | "list_dir"
+                | "grep"
+                | "glob"
+        ) {
+            return;
+        }
+        let Ok(args) = serde_json::from_str::<serde_json::Value>(arguments_json) else {
+            return;
+        };
+        let raw_path = args
+            .get("path")
+            .or_else(|| args.get("file_path"))
+            .or_else(|| args.get("from"))
+            .or_else(|| args.get("to"))
+            .or_else(|| args.get("directory"))
+            .and_then(|v| v.as_str());
+        let Some(raw) = raw_path else {
+            return;
+        };
+        let candidate = {
+            let p = Path::new(raw);
+            if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                self.path_guard.root().join(p)
+            }
+        };
+        let discovered =
+            discover_subfolder_rules(self.path_guard.root(), &candidate, &mut self.loaded_rule_files);
+        for (rule_path, content) in discovered {
+            let rel = rule_path
+                .strip_prefix(self.path_guard.root())
+                .unwrap_or(&rule_path)
+                .display();
+            let block = format!("## Subfolder Rules ({rel})\n{content}");
+            match &mut self.system_prompt {
+                Some(sp) => {
+                    sp.push_str("\n\n");
+                    sp.push_str(&block);
+                }
+                None => self.system_prompt = Some(block),
+            }
         }
     }
 }

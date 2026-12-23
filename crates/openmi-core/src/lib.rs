@@ -7,6 +7,7 @@ pub mod llm;
 pub mod mcp;
 pub mod permissions;
 pub mod registry;
+pub mod rules;
 pub mod session;
 pub mod tools;
 pub mod web_fetch;
@@ -21,7 +22,11 @@ pub use catalog::{
 };
 pub use env_context::{build_runtime_environment_prompt, RuntimePlatform};
 pub use events::{AgentEvent, ControlState, TodoItem, TodoStatus};
-pub use hooks::{HookOutcome, HookRule, HooksConfig};
+pub use hooks::{
+    run_notification_hooks, run_permission_request_hooks, run_pre_compact_hooks,
+    run_session_end_hooks, run_session_start_hooks, run_subagent_stop_hooks,
+    run_user_prompt_hooks, HookOutcome, HookRule, HooksConfig,
+};
 pub use llm::{ProxyConfig, ReasoningEffort};
 pub use mcp::{
     load_merged_mcp_config, load_merged_mcp_config_with_trust, McpConfigFile, McpError, McpManager,
@@ -34,6 +39,6 @@ pub use permissions::{
 };
 pub use registry::{format_mcp_tool_name, DynamicTool, DynamicToolSpec, ToolRegistry};
 pub use session::{
-    encode_base64, AgentSession, BeforeWriteHook, CompactReport, CoreError, ImageAttachment,
-    Message, Role,
+    encode_base64, AgentSession, BeforeWriteHook, CompactReport, CoreError, CustomAgentSpec,
+    ImageAttachment, Message, Role,
 };
