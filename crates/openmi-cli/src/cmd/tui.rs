@@ -905,6 +905,108 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 app.push_system("No MCP servers configured.");
                                             }
                                         }
+                                        SlashOutcome::SkillsList => {
+                                            if app.skills.is_empty() {
+                                                app.push_system("No skills loaded. Use `/skills install <file-or-https-url> [--project]` or add `.md` files in `~/.config/openmi/skills/` or `.openmi/skills/`.");
+                                            } else {
+                                                let lines = app
+                                                    .skills
+                                                    .iter()
+                                                    .map(|s| {
+                                                        format!(
+                                                            "/{:<18} [{}]  {}",
+                                                            s.name,
+                                                            s.origin.label(),
+                                                            s.description
+                                                        )
+                                                    })
+                                                    .collect::<Vec<_>>()
+                                                    .join("\n");
+                                                app.push_system(format!(
+                                                    "Loaded skills ({}):\n{}",
+                                                    app.skills.len(),
+                                                    lines
+                                                ));
+                                            }
+                                        }
+                                        SlashOutcome::SkillsInstall {
+                                            source,
+                                            project,
+                                            force,
+                                        } => {
+                                            let scope = if project {
+                                                crate::skills::SkillScope::Project
+                                            } else {
+                                                crate::skills::SkillScope::Global
+                                            };
+                                            match crate::skills::install_skill_from_source(
+                                                &source,
+                                                scope,
+                                                &workdir,
+                                                force,
+                                            )
+                                            .await
+                                            {
+                                                Ok(installed) => {
+                                                    app.skills =
+                                                        crate::skills::load_merged_skills(&workdir);
+                                                    let verb = if installed.overwritten {
+                                                        "Updated"
+                                                    } else {
+                                                        "Installed"
+                                                    };
+                                                    let mut msg = format!(
+                                                        "{verb} {} skill `/{}` ({}) — available immediately under `/`.",
+                                                        installed.scope.label(),
+                                                        installed.skill.name,
+                                                        installed.path.display()
+                                                    );
+                                                    if project
+                                                        && !crate::trust::is_workspace_trusted(&workdir)
+                                                    {
+                                                        msg.push_str(" Note: trust this folder to load project skills.");
+                                                    }
+                                                    app.push_system(msg);
+                                                }
+                                                Err(err) => {
+                                                    app.push_error(format!(
+                                                        "Skill install failed: {err}"
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                        SlashOutcome::SkillsRemove { name, project } => {
+                                            let scope = if project {
+                                                crate::skills::SkillScope::Project
+                                            } else {
+                                                crate::skills::SkillScope::Global
+                                            };
+                                            match crate::skills::remove_skill(&name, scope, &workdir)
+                                            {
+                                                Ok(removed) => {
+                                                    app.skills =
+                                                        crate::skills::load_merged_skills(&workdir);
+                                                    app.push_system(format!(
+                                                        "Removed {} skill `{}` ({}).",
+                                                        scope.label(),
+                                                        name.trim_start_matches('/'),
+                                                        removed.display()
+                                                    ));
+                                                }
+                                                Err(err) => {
+                                                    app.push_error(format!(
+                                                        "Skill remove failed: {err}"
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                        SlashOutcome::SkillsReload => {
+                                            app.skills = crate::skills::load_merged_skills(&workdir);
+                                            app.push_system(format!(
+                                                "Reloaded {} skill(s).",
+                                                app.skills.len()
+                                            ));
+                                        }
                                         SlashOutcome::Quit => {
                                             app.should_quit = true;
                                         }

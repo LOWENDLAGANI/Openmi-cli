@@ -73,8 +73,9 @@ pub struct McpServerStatus {
     pub error: Option<String>,
 }
 
-/// Load and merge `~/.config/openmi/mcp.json` (global) and optionally `<workspace>/.openmi/mcp.json` (project).
-/// Project definitions override global servers with the same name when `include_project` is `true`.
+/// Load and merge MCP configs with precedence:
+/// `project .openmi/mcp.json > project .mcp.json > global ~/.config/openmi/mcp.json > global ~/.claude/.mcp.json`.
+/// Project definitions are only loaded when `include_project` is `true`.
 pub fn load_merged_mcp_config_with_trust(
     global_path: Option<&Path>,
     workspace_root: &Path,
@@ -82,6 +83,23 @@ pub fn load_merged_mcp_config_with_trust(
 ) -> Result<McpConfigFile, McpError> {
     let mut merged = McpConfigFile::default();
 
+    // 1. Lowest priority: global Claude (~/.claude/.mcp.json) when using default global resolution
+    if global_path.is_none() {
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+            let global_claude_mcp = std::path::PathBuf::from(home).join(".claude").join(".mcp.json");
+            if global_claude_mcp.exists() {
+                if let Ok(raw) = fs::read(&global_claude_mcp) {
+                    if let Ok(parsed) = serde_json::from_slice::<McpConfigFile>(&raw) {
+                        for (k, v) in parsed.mcp_servers {
+                            merged.mcp_servers.insert(k, v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Global Openmi (~/.config/openmi/mcp.json)
     let resolved_global = match global_path {
         Some(p) => Some(p.to_path_buf()),
         None => AppPaths::resolve().ok().map(|p| p.mcp_config_file()),
@@ -97,7 +115,19 @@ pub fn load_merged_mcp_config_with_trust(
         }
     }
 
+    // 3 & 4. Project MCP configs (only when workspace is trusted)
     if include_project {
+        let project_claude_mcp = workspace_root.join(".mcp.json");
+        if project_claude_mcp.exists() {
+            if let Ok(raw) = fs::read(&project_claude_mcp) {
+                if let Ok(parsed) = serde_json::from_slice::<McpConfigFile>(&raw) {
+                    for (k, v) in parsed.mcp_servers {
+                        merged.mcp_servers.insert(k, v);
+                    }
+                }
+            }
+        }
+
         let project_path = workspace_root.join(".openmi").join("mcp.json");
         if project_path.exists() {
             let raw = fs::read(&project_path)?;

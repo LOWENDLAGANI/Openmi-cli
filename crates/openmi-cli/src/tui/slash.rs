@@ -47,6 +47,7 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ("/balance", "Check your Quota wallet & Rewards"),
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
     ("/mcp", "Check MCP server status"),
+    ("/skills", "List, install, remove, or reload skills"),
     ("/help", "Show tips & commands"),
     ("/version", "Show Openmi version"),
     ("/quit", "Close Openmi"),
@@ -106,6 +107,7 @@ pub enum SlashCommand {
     Credits,
     Upgrade,
     Mcp(Option<String>),
+    Skills(Option<String>),
     Help(Option<String>),
     Version,
     Quit,
@@ -135,6 +137,17 @@ pub enum SlashOutcome {
     OpenUpgrade,
     McpStatus,
     McpRestart(Option<String>),
+    SkillsList,
+    SkillsInstall {
+        source: String,
+        project: bool,
+        force: bool,
+    },
+    SkillsRemove {
+        name: String,
+        project: bool,
+    },
+    SkillsReload,
     Quit,
 }
 
@@ -170,6 +183,7 @@ pub fn parse_slash(input: &str) -> Option<SlashCommand> {
         "/quota" | "/credits" | "/balance" => SlashCommand::Credits,
         "/upgrade" | "/pay" => SlashCommand::Upgrade,
         "/mcp" => SlashCommand::Mcp(arg),
+        "/skills" => SlashCommand::Skills(arg),
         "/help" => SlashCommand::Help(arg),
         "/version" => SlashCommand::Version,
         "/quit" | "/exit" => SlashCommand::Quit,
@@ -241,6 +255,7 @@ pub fn execute_slash(
                 "Unknown `/mcp` subcommand `{other}`. Use `/mcp status` or `/mcp restart [server]`."
             )),
         },
+        SlashCommand::Skills(arg) => parse_skills_subcommand(arg.as_deref()),
         SlashCommand::Help(topic) => match topic.as_deref() {
             None => SlashOutcome::Message(help_text().to_string()),
             Some(t) => match help_topic_text(t) {
@@ -255,6 +270,82 @@ pub fn execute_slash(
         SlashCommand::Unknown(name) => {
             SlashOutcome::Error(format!("Unknown slash command `{name}`. Try `/help`."))
         }
+    }
+}
+
+fn parse_skills_subcommand(arg: Option<&str>) -> SlashOutcome {
+    let trimmed = arg.unwrap_or("").trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("list") {
+        return SlashOutcome::SkillsList;
+    }
+    if trimmed.eq_ignore_ascii_case("reload") {
+        return SlashOutcome::SkillsReload;
+    }
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    match tokens.first().map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("install") => {
+            let mut project = false;
+            let mut force = false;
+            let mut source: Option<String> = None;
+            for tok in &tokens[1..] {
+                match *tok {
+                    "--project" | "-p" => project = true,
+                    "--force" | "-f" => force = true,
+                    other if other.starts_with('-') => {
+                        return SlashOutcome::Error(format!(
+                            "Unknown `/skills install` flag `{other}`. Use `--project` or `--force`."
+                        ));
+                    }
+                    other => {
+                        if source.is_none() {
+                            source = Some(other.to_string());
+                        } else {
+                            return SlashOutcome::Error(
+                                "Usage: `/skills install <file-or-https-url> [--project] [--force]`"
+                                    .to_string(),
+                            );
+                        }
+                    }
+                }
+            }
+            match source {
+                Some(src) => SlashOutcome::SkillsInstall {
+                    source: src,
+                    project,
+                    force,
+                },
+                None => SlashOutcome::Error(
+                    "Usage: `/skills install <file-or-https-url> [--project] [--force]`".to_string(),
+                ),
+            }
+        }
+        Some("remove") | Some("rm") => {
+            let mut project = false;
+            let mut name: Option<String> = None;
+            for tok in &tokens[1..] {
+                match *tok {
+                    "--project" | "-p" => project = true,
+                    other if other.starts_with('-') => {
+                        return SlashOutcome::Error(format!(
+                            "Unknown `/skills remove` flag `{other}`. Use `--project`."
+                        ));
+                    }
+                    other => {
+                        if name.is_none() {
+                            name = Some(other.to_string());
+                        }
+                    }
+                }
+            }
+            match name {
+                Some(n) => SlashOutcome::SkillsRemove { name: n, project },
+                None => SlashOutcome::Error("Usage: `/skills remove <name> [--project]`".to_string()),
+            }
+        }
+        _ => SlashOutcome::Error(
+            "Unknown `/skills` subcommand. Use `/skills [list|install <file-or-url> [--project] [--force]|remove <name> [--project]|reload]`."
+                .to_string(),
+        ),
     }
 }
 

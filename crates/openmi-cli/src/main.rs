@@ -4,7 +4,7 @@ mod exit_codes;
 mod output;
 mod tui;
 
-pub use openmi_client::{auth, session, session_store, settings, skills, trust};
+pub use openmi_client::{agents, auth, session, session_store, settings, skills, trust};
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -189,10 +189,32 @@ enum Commands {
         no_browser: bool,
     },
 
-    /// Manage and inspect configured stdio MCP servers.
+    /// Manage and inspect configured MCP servers.
     Mcp {
         #[command(subcommand)]
         command: McpCommands,
+    },
+
+    /// List, install, or remove slash-command skills.
+    Skills {
+        #[command(subcommand)]
+        command: SkillsCommands,
+    },
+
+    /// Copy Claude Code commands, skills, agents, permissions, hooks, and .mcp.json into `.openmi/`.
+    #[command(name = "import-claude")]
+    ImportClaude {
+        /// Overwrite existing files/entries in `.openmi/`.
+        #[arg(long)]
+        force: bool,
+
+        /// Preview what would be copied without modifying any files.
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Working directory for the project root.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
     },
 
     /// Check for updates and replace the `openmi` binary from GitHub Releases.
@@ -256,6 +278,52 @@ enum McpCommands {
         /// Emit raw JSON instead of human-readable text.
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SkillsCommands {
+    /// List loaded skills and where each came from.
+    List {
+        /// Working directory for project skill discovery.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
+
+        /// Emit raw JSON instead of human-readable text.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Install a skill from a local `.md` file or an `https://` URL.
+    Install {
+        /// Local `.md` file path or `https://` URL.
+        source: String,
+
+        /// Install into project `.openmi/skills/` instead of global `~/.config/openmi/skills/`.
+        #[arg(long)]
+        project: bool,
+
+        /// Overwrite an existing skill with the same name.
+        #[arg(long)]
+        force: bool,
+
+        /// Working directory when using `--project`.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
+    },
+
+    /// Remove an installed skill by name.
+    Remove {
+        /// Skill name (without leading `/`).
+        name: String,
+
+        /// Remove from project `.openmi/skills/` instead of global `~/.config/openmi/skills/`.
+        #[arg(long)]
+        project: bool,
+
+        /// Working directory when using `--project`.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
     },
 }
 
@@ -366,6 +434,21 @@ async fn main() -> ExitCode {
         Some(Commands::Mcp { command }) => match command {
             McpCommands::List { cwd, json } => cmd::mcp::list(cwd, json).await,
         },
+        Some(Commands::Skills { command }) => match command {
+            SkillsCommands::List { cwd, json } => cmd::skills::list(cwd, json),
+            SkillsCommands::Install {
+                source,
+                project,
+                force,
+                cwd,
+            } => cmd::skills::install(source, project, force, cwd).await,
+            SkillsCommands::Remove { name, project, cwd } => cmd::skills::remove(name, project, cwd),
+        },
+        Some(Commands::ImportClaude {
+            force,
+            dry_run,
+            cwd,
+        }) => cmd::import_claude::execute(force, dry_run, cwd),
         Some(Commands::Update { check, release_url }) => {
             cmd::update::execute(check, release_url).await
         }

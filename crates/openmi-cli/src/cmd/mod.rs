@@ -1,9 +1,11 @@
 pub mod credits;
+pub mod import_claude;
 pub mod login;
 pub mod logout;
 pub mod mcp;
 pub mod models;
 pub mod run;
+pub mod skills;
 pub mod smoke;
 pub mod tui;
 pub mod update;
