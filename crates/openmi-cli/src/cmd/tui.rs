@@ -200,6 +200,15 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
         });
     }
 
+    struct TurnSnapshot {
+        turn: usize,
+        checkpoint_id: String,
+        prompt_preview: String,
+        history: Vec<openmi_core::Message>,
+        transcript_len: usize,
+    }
+    let mut turn_snapshots: Vec<TurnSnapshot> = Vec::new();
+
     if let Some(sess) = session.as_ref() {
         sess.fire_session_start_hooks(&CancellationToken::new()).await;
     }
@@ -528,7 +537,14 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         pending_updates.apply_to(&mut sess);
                                         let expanded = skill.expand_prompt(trailing_args.as_deref());
                                         let skill_allowed = skill.allowed_tools.clone();
-                                        checkpoints.lock().unwrap_or_else(|e| { eprintln!("Warning: checkpoint mutex poisoned; recovering"); e.into_inner() }).begin_run();
+                                        let cp_id = checkpoints.lock().unwrap_or_else(|e| { eprintln!("Warning: checkpoint mutex poisoned; recovering"); e.into_inner() }).begin_run();
+                                        turn_snapshots.push(TurnSnapshot {
+                                            turn: turn_snapshots.len() + 1,
+                                            checkpoint_id: cp_id,
+                                            prompt_preview: input_text.chars().take(60).collect(),
+                                            history: sess.history().to_vec(),
+                                            transcript_len: app.transcript.len(),
+                                        });
                                         app.push_user(input_text.clone());
                                         let cancel = CancellationToken::new();
                                         active_cancel = Some(cancel.clone());
@@ -872,16 +888,21 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                             if let Some(mgr) = mcp_manager.as_ref() {
                                                 let statuses = mgr.statuses();
                                                 if statuses.is_empty() {
-                                                    app.push_system("No MCP servers configured (add ~/.config/openmi/mcp.json or .openmi/mcp.json).");
+                                                    app.push_system("No MCP servers configured. Use `/mcp add <name> <https-url-or-command> [--project] [--token <tok>]`.");
                                                 } else {
                                                     let summary = statuses
                                                         .iter()
                                                         .map(|s| {
                                                             let st = if s.running { "running" } else { "stopped" };
-                                                            if let Some(err) = &s.error {
-                                                                format!("{} [{}]: error: {}", s.name, st, err)
+                                                            let auth = if s.auth_status.is_empty() {
+                                                                String::new()
                                                             } else {
-                                                                format!("{} [{}]: {} tool(s)", s.name, st, s.tools.len())
+                                                                format!(", auth: {}", s.auth_status)
+                                                            };
+                                                            if let Some(err) = &s.error {
+                                                                format!("{} [{st}{auth}] ({}): error: {}", s.name, s.command, err)
+                                                            } else {
+                                                                format!("{} [{st}{auth}] ({}): {} tool(s)", s.name, s.command, s.tools.len())
                                                             }
                                                         })
                                                         .collect::<Vec<_>>()
@@ -889,7 +910,7 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                     app.push_system(summary);
                                                 }
                                             } else {
-                                                app.push_system("No MCP servers configured.");
+                                                app.push_system("No MCP servers configured. Use `/mcp add <name> <https-url-or-command>`.");
                                             }
                                         }
                                         SlashOutcome::McpRestart(target) => {
@@ -907,6 +928,76 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 }
                                             } else {
                                                 app.push_system("No MCP servers configured.");
+                                            }
+                                        }
+                                        SlashOutcome::McpAdd {
+                                            name,
+                                            target,
+                                            args,
+                                            project,
+                                            token,
+                                        } => {
+                                            match crate::cmd::mcp::save_server_config(
+                                                &name,
+                                                &target,
+                                                args,
+                                                Vec::new(),
+                                                token,
+                                                project,
+                                                &workdir,
+                                            ) {
+                                                Ok((path, cfg)) => {
+                                                    if let Some(sess) = session.as_mut() {
+                                                        let mgr = mcp_manager.get_or_insert_with(|| {
+                                                            openmi_core::McpManager::from_config(
+                                                                &workdir,
+                                                                openmi_core::McpConfigFile::default(),
+                                                            )
+                                                        });
+                                                        match mgr
+                                                            .add_and_start_server(
+                                                                name.clone(),
+                                                                cfg,
+                                                                sess.tool_registry_mut(),
+                                                            )
+                                                            .await
+                                                        {
+                                                            Ok(()) => app.push_system(format!(
+                                                                "Added and connected MCP server `{name}` ({}).",
+                                                                path.display()
+                                                            )),
+                                                            Err(err) => app.push_error(format!(
+                                                                "Saved MCP server `{name}` to {}, but connection failed: {err}",
+                                                                path.display()
+                                                            )),
+                                                        }
+                                                    } else {
+                                                        app.push_system(format!(
+                                                            "Saved MCP server `{name}` to {}. Run `/mcp restart` after the turn finishes.",
+                                                            path.display()
+                                                        ));
+                                                    }
+                                                }
+                                                Err(err) => app.push_error(format!("`/mcp add` failed: {err}")),
+                                            }
+                                        }
+                                        SlashOutcome::McpAuth { name, token } => {
+                                            match openmi_core::save_mcp_token(&name, &token) {
+                                                Ok(()) => {
+                                                    if let (Some(mgr), Some(sess)) =
+                                                        (mcp_manager.as_mut(), session.as_mut())
+                                                    {
+                                                        let _ = mgr
+                                                            .restart(Some(&name), sess.tool_registry_mut())
+                                                            .await;
+                                                    }
+                                                    app.push_system(format!(
+                                                        "Saved sign-in token for MCP server `{name}` and refreshed connection."
+                                                    ));
+                                                }
+                                                Err(err) => app.push_error(format!(
+                                                    "Failed to save MCP token: {err}"
+                                                )),
                                             }
                                         }
                                         SlashOutcome::SkillsList => {
@@ -1060,6 +1151,275 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                                 ));
                                             }
                                         }
+                                        SlashOutcome::RewindList => {
+                                            if turn_snapshots.is_empty() {
+                                                app.push_system("No turns recorded yet to rewind.");
+                                            } else {
+                                                let cp_guard = checkpoints.lock().unwrap_or_else(|e| e.into_inner());
+                                                let lines = turn_snapshots
+                                                    .iter()
+                                                    .map(|snap| {
+                                                        let files_changed = cp_guard
+                                                            .checkpoints()
+                                                            .iter()
+                                                            .find(|c| c.id == snap.checkpoint_id)
+                                                            .map(|c| c.originals.len())
+                                                            .unwrap_or(0);
+                                                        format!(
+                                                            "  #{:<2} ({files_changed} file(s))  {}",
+                                                            snap.turn, snap.prompt_preview
+                                                        )
+                                                    })
+                                                    .collect::<Vec<_>>()
+                                                    .join("\n");
+                                                app.push_system(format!(
+                                                    "Recorded turns — run `/rewind <turn> [chat|files|both]`:\n{lines}"
+                                                ));
+                                            }
+                                        }
+                                        SlashOutcome::RewindTo { turn, target } => {
+                                            let Some(idx) = turn_snapshots.iter().position(|s| s.turn == turn) else {
+                                                app.push_error(format!("Turn #{turn} not found. Run `/rewind` to see available turns."));
+                                                continue;
+                                            };
+                                            let snap_cp_id = turn_snapshots[idx].checkpoint_id.clone();
+                                            let snap_history = turn_snapshots[idx].history.clone();
+                                            let snap_transcript_len = turn_snapshots[idx].transcript_len;
+
+                                            let mut summary_parts = Vec::new();
+                                            if matches!(
+                                                target,
+                                                crate::tui::slash::RewindTarget::Files
+                                                    | crate::tui::slash::RewindTarget::Both
+                                            ) {
+                                                let mut cp_guard = checkpoints.lock().unwrap_or_else(|e| e.into_inner());
+                                                match cp_guard.rewind_files_to(&snap_cp_id) {
+                                                    Ok(n) => summary_parts.push(format!("restored {n} file(s) byte-for-byte")),
+                                                    Err(err) => summary_parts.push(format!("file rewind warning: {err}")),
+                                                }
+                                            }
+                                            if matches!(
+                                                target,
+                                                crate::tui::slash::RewindTarget::Chat
+                                                    | crate::tui::slash::RewindTarget::Both
+                                            ) {
+                                                if let Some(sess) = session.as_mut() {
+                                                    sess.set_history(snap_history);
+                                                }
+                                                app.transcript.truncate(snap_transcript_len);
+                                                turn_snapshots.truncate(idx);
+                                                summary_parts.push(format!("restored chat to before turn #{turn}"));
+                                            }
+                                            app.push_system(format!(
+                                                "Rewind complete: {}.",
+                                                summary_parts.join("; ")
+                                            ));
+                                        }
+                                        SlashOutcome::ShowContext => {
+                                            let (msg_count, est_chars, rule_files, custom_agents_count, mcp_tools_count, extra_dirs) =
+                                                if let Some(sess) = session.as_ref() {
+                                                    (
+                                                        sess.history().len(),
+                                                        sess.estimated_context_chars(),
+                                                        sess.loaded_rule_files().len(),
+                                                        sess.custom_agents().len(),
+                                                        sess.tool_registry().specs().len(),
+                                                        sess.extra_dirs().len(),
+                                                    )
+                                                } else {
+                                                    (0, 0, 0, 0, 0, 0)
+                                                };
+                                            let est_tokens = est_chars / 4;
+                                            let ctx_window = 128_000usize;
+                                            let pct = if ctx_window > 0 {
+                                                (est_tokens as f64 / ctx_window as f64) * 100.0
+                                            } else {
+                                                0.0
+                                            };
+                                            app.push_system(format!(
+                                                "Context usage:\n  Messages: {msg_count} (~{est_tokens} tokens / {ctx_window} window, {pct:.1}%)\n  Rule files loaded: {rule_files}\n  Skills loaded: {}\n  Custom helper agents: {custom_agents_count} (+ 3 built-in)\n  MCP tools loaded: {mcp_tools_count}\n  Extra directories: {extra_dirs}",
+                                                app.skills.len()
+                                            ));
+                                        }
+                                        SlashOutcome::ShowStatus => {
+                                            let trusted = crate::trust::is_workspace_trusted(&workdir);
+                                            let logged_in = !bearer_for_credits.is_empty();
+                                            let mcp_tools = session
+                                                .as_ref()
+                                                .map(|s| s.tool_registry().specs().len())
+                                                .unwrap_or(0);
+                                            let extra_dirs = session
+                                                .as_ref()
+                                                .map(|s| s.extra_dirs().len())
+                                                .unwrap_or(0);
+                                            app.push_system(format!(
+                                                "Openmi Status:\n  Version: v{}\n  Model: {}\n  Folder: {} ({})\n  Extra folders: {extra_dirs}\n  Login: {}\n  Permission mode: {:?}{}\n  Skills: {} | MCP tools: {}",
+                                                env!("CARGO_PKG_VERSION"),
+                                                app.model,
+                                                workdir.display(),
+                                                if trusted { "trusted" } else { "untrusted" },
+                                                if logged_in { "signed in" } else { "not signed in" },
+                                                app.mode,
+                                                if app.plan_mode { " (plan mode)" } else { "" },
+                                                app.skills.len(),
+                                                mcp_tools,
+                                            ));
+                                        }
+                                        SlashOutcome::RunDoctor => {
+                                            let mut checks = Vec::new();
+                                            checks.push(format!("[ok] Binary: openmi v{}", env!("CARGO_PKG_VERSION")));
+                                            match openmi_platform::AppPaths::resolve() {
+                                                Ok(p) => checks.push(format!("[ok] Config dir: {}", p.config_dir.display())),
+                                                Err(e) => checks.push(format!("[err] Config dir: {e}")),
+                                            }
+                                            if !bearer_for_credits.is_empty() {
+                                                checks.push("[ok] Login: credentials present".to_string());
+                                            } else {
+                                                checks.push("[warn] Login: not signed in (run `openmi login`)".to_string());
+                                            }
+                                            let rw_ok = std::fs::read_dir(&workdir).is_ok();
+                                            let trusted = crate::trust::is_workspace_trusted(&workdir);
+                                            checks.push(format!(
+                                                "[{}] Folder access: {} ({})",
+                                                if rw_ok { "ok" } else { "err" },
+                                                workdir.display(),
+                                                if trusted { "trusted" } else { "untrusted" }
+                                            ));
+                                            let api_check = reqwest::Client::builder()
+                                                .timeout(Duration::from_secs(5))
+                                                .build()
+                                                .ok();
+                                            if let Some(client) = api_check {
+                                                let health_url = format!("{base_url_for_credits}/functions/v1/models");
+                                                match client.get(&health_url).send().await {
+                                                    Ok(r) => checks.push(format!("[ok] Network: API reachable (HTTP {})", r.status().as_u16())),
+                                                    Err(e) => checks.push(format!("[warn] Network: API unreachable ({e})")),
+                                                }
+                                            }
+                                            app.push_system(format!("Doctor report:\n{}", checks.join("\n")));
+                                        }
+                                        SlashOutcome::ExportChat { format, path } => {
+                                            let ts = std::time::SystemTime::now()
+                                                .duration_since(std::time::UNIX_EPOCH)
+                                                .map(|d| d.as_secs())
+                                                .unwrap_or(0);
+                                            let ext = match format {
+                                                crate::tui::slash::ExportFormat::Markdown => "md",
+                                                crate::tui::slash::ExportFormat::Json => "json",
+                                            };
+                                            let out_path = match path {
+                                                Some(p) => {
+                                                    let pb = PathBuf::from(&p);
+                                                    if pb.is_absolute() { pb } else { workdir.join(pb) }
+                                                }
+                                                None => workdir.join(format!("openmi-chat-{ts}.{ext}")),
+                                            };
+                                            let history: Vec<openmi_core::Message> = session
+                                                .as_ref()
+                                                .map(|s| s.history().to_vec())
+                                                .unwrap_or_default();
+                                            let content_res: Result<String, String> = match format {
+                                                crate::tui::slash::ExportFormat::Json => {
+                                                    serde_json::to_string_pretty(&history).map_err(|e| e.to_string())
+                                                }
+                                                crate::tui::slash::ExportFormat::Markdown => {
+                                                    let mut md = format!("# Openmi Chat Export\n\n- Model: `{}`\n- Folder: `{}`\n\n", app.model, workdir.display());
+                                                    for m in &history {
+                                                        let role = match m.role {
+                                                            openmi_core::Role::System => "System",
+                                                            openmi_core::Role::User => "User",
+                                                            openmi_core::Role::Assistant => "Assistant",
+                                                            openmi_core::Role::Tool => "Tool",
+                                                        };
+                                                        md.push_str(&format!("## {role}\n\n{}\n\n", m.content.trim()));
+                                                    }
+                                                    Ok(md)
+                                                }
+                                            };
+                                            match content_res.and_then(|body| {
+                                                openmi_platform::atomic_write(&out_path, body.as_bytes())
+                                                    .map_err(|e| e.to_string())
+                                            }) {
+                                                Ok(()) => app.push_system(format!("Exported chat to {}", out_path.display())),
+                                                Err(e) => app.push_error(format!("Export failed: {e}")),
+                                            }
+                                        }
+                                        SlashOutcome::AddDir(dir_str) => {
+                                            let target = {
+                                                let pb = PathBuf::from(&dir_str);
+                                                if pb.is_absolute() { pb } else { workdir.join(pb) }
+                                            };
+                                            if let Some(sess) = session.as_mut() {
+                                                match sess.add_extra_dir(target) {
+                                                    Ok(canon) => app.push_system(format!("Added folder to session: {}", canon.display())),
+                                                    Err(err) => app.push_error(format!("`/add-dir` failed: {err}")),
+                                                }
+                                            } else {
+                                                app.push_system("Wait for the current turn to finish before running `/add-dir`.");
+                                            }
+                                        }
+                                        SlashOutcome::PermissionsView => {
+                                            let s = crate::settings::UserSettings::load_merged_with_trust(
+                                                &workdir,
+                                                crate::trust::is_workspace_trusted(&workdir),
+                                            );
+                                            let fmt_list = |items: &[String]| {
+                                                if items.is_empty() {
+                                                    "  (none)".to_string()
+                                                } else {
+                                                    items.iter().map(|r| format!("  - {r}")).collect::<Vec<_>>().join("\n")
+                                                }
+                                            };
+                                            app.push_system(format!(
+                                                "Permission rules (use `/permissions <allow|ask|deny|remove> <rule>`):\nAllow:\n{}\nAsk:\n{}\nDeny:\n{}",
+                                                fmt_list(&s.permissions.allow),
+                                                fmt_list(&s.permissions.ask),
+                                                fmt_list(&s.permissions.deny),
+                                            ));
+                                        }
+                                        SlashOutcome::PermissionsEdit { action, rule } => {
+                                            let mut user_cfg = crate::settings::UserSettings::load_default();
+                                            match action.as_str() {
+                                                "allow" => {
+                                                    if !user_cfg.permissions.allow.contains(&rule) {
+                                                        user_cfg.permissions.allow.push(rule.clone());
+                                                    }
+                                                }
+                                                "ask" => {
+                                                    if !user_cfg.permissions.ask.contains(&rule) {
+                                                        user_cfg.permissions.ask.push(rule.clone());
+                                                    }
+                                                }
+                                                "deny" | "block" => {
+                                                    if !user_cfg.permissions.deny.contains(&rule) {
+                                                        user_cfg.permissions.deny.push(rule.clone());
+                                                    }
+                                                }
+                                                "remove" | "rm" => {
+                                                    user_cfg.permissions.allow.retain(|r| r != &rule);
+                                                    user_cfg.permissions.ask.retain(|r| r != &rule);
+                                                    user_cfg.permissions.deny.retain(|r| r != &rule);
+                                                }
+                                                _ => {}
+                                            }
+                                            match user_cfg.save_default() {
+                                                Ok(()) => {
+                                                    let merged = crate::settings::UserSettings::load_merged_with_trust(
+                                                        &workdir,
+                                                        crate::trust::is_workspace_trusted(&workdir),
+                                                    );
+                                                    if let Some(sess) = session.as_mut() {
+                                                        sess.set_permission_rules(merged.permissions);
+                                                    }
+                                                    app.push_system(format!(
+                                                        "Updated permission rules ({action}: `{rule}`)."
+                                                    ));
+                                                }
+                                                Err(err) => app.push_error(format!(
+                                                    "Failed to save permissions: {err}"
+                                                )),
+                                            }
+                                        }
                                         SlashOutcome::Quit => {
                                             app.should_quit = true;
                                         }
@@ -1093,7 +1453,14 @@ pub async fn execute(opts: TuiOptions) -> Result<(), CliError> {
                                         &input_text,
                                         &workdir,
                                     );
-                                    checkpoints.lock().unwrap_or_else(|e| { eprintln!("Warning: checkpoint mutex poisoned; recovering"); e.into_inner() }).begin_run();
+                                    let cp_id = checkpoints.lock().unwrap_or_else(|e| { eprintln!("Warning: checkpoint mutex poisoned; recovering"); e.into_inner() }).begin_run();
+                                    turn_snapshots.push(TurnSnapshot {
+                                        turn: turn_snapshots.len() + 1,
+                                        checkpoint_id: cp_id,
+                                        prompt_preview: input_text.chars().take(60).collect(),
+                                        history: sess.history().to_vec(),
+                                        transcript_len: app.transcript.len(),
+                                    });
                                     app.push_user(input_text.clone());
                                     let cancel = CancellationToken::new();
                                     active_cancel = Some(cancel.clone());

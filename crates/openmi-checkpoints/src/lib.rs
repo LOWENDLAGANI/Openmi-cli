@@ -101,6 +101,24 @@ impl CheckpointStore {
         Ok(count)
     }
 
+    /// Rewind all files modified in `target_run_id` and every subsequent run,
+    /// restoring in reverse chronological order so every file returns byte-for-byte
+    /// to its state before `target_run_id`.
+    pub fn rewind_files_to(&mut self, target_run_id: &str) -> Result<usize, CheckpointError> {
+        let Some(pos) = self.checkpoints.iter().position(|c| c.id == target_run_id) else {
+            return Err(CheckpointError::NotFound(target_run_id.to_string()));
+        };
+        let mut restored_paths = std::collections::HashSet::new();
+        for cp in self.checkpoints[pos..].iter().rev() {
+            for (path, original) in &cp.originals {
+                restore_entry(path, original.as_deref())?;
+                restored_paths.insert(path.clone());
+            }
+        }
+        self.checkpoints.truncate(pos);
+        Ok(restored_paths.len())
+    }
+
     pub fn checkpoints(&self) -> &[Checkpoint] {
         &self.checkpoints
     }
@@ -178,5 +196,38 @@ mod tests {
         store.undo_run(None).unwrap();
         assert_eq!(fs::read(&src).unwrap(), b"original-a");
         assert!(!dst.exists());
+    }
+
+    #[test]
+    fn rewind_restores_multiple_turns_byte_exact() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("notes.txt");
+        let v0 = b"\xEF\xBB\xBFline1\r\nline2\r\n";
+        let v1 = b"\xEF\xBB\xBFline1\r\nline2-v1\r\n";
+        let v2 = b"line1\nline2-v2\n";
+        let extra = tmp.path().join("added_in_turn2.txt");
+        fs::write(&file, v0).unwrap();
+
+        let mut store = CheckpointStore::new();
+        let turn1 = store.begin_run();
+        store.snapshot_before_write(&file).unwrap();
+        fs::write(&file, v1).unwrap();
+
+        let turn2 = store.begin_run();
+        store.snapshot_before_write(&file).unwrap();
+        store.snapshot_before_write(&extra).unwrap();
+        fs::write(&file, v2).unwrap();
+        fs::write(&extra, b"temp").unwrap();
+
+        // Rewind to before turn2: file -> v1, extra removed
+        let n1 = store.rewind_files_to(&turn2).unwrap();
+        assert_eq!(n1, 2);
+        assert_eq!(fs::read(&file).unwrap(), v1);
+        assert!(!extra.exists());
+
+        // Rewind to before turn1: file -> v0 (with exact BOM & CRLF)
+        let n0 = store.rewind_files_to(&turn1).unwrap();
+        assert_eq!(n0, 1);
+        assert_eq!(fs::read(&file).unwrap(), v0);
     }
 }

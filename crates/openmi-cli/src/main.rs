@@ -269,15 +269,68 @@ enum Commands {
 
 #[derive(Debug, Subcommand)]
 enum McpCommands {
-    /// List configured MCP servers and their discovered `mcp__<server>__<tool>` tools.
+    /// List configured MCP servers, their sign-in status, and discovered `mcp__<server>__<tool>` tools.
     List {
-        /// Working directory for project `.openmi/mcp.json` discovery.
+        /// Working directory for project `.openmi/mcp.json` / `.mcp.json` discovery.
         #[arg(long)]
         cwd: Option<PathBuf>,
 
         /// Emit raw JSON instead of human-readable text.
         #[arg(long)]
         json: bool,
+    },
+
+    /// Add a stdio or web-hosted HTTP MCP server.
+    Add {
+        /// Server name (e.g. `github`, `docs`).
+        name: String,
+
+        /// HTTPS/HTTP server URL or local executable command.
+        target: String,
+
+        /// Extra command-line arguments (for local stdio servers).
+        #[arg(trailing_var_arg = true)]
+        args: Vec<String>,
+
+        /// Extra HTTP headers (`Key=Value`), repeatable.
+        #[arg(long = "header")]
+        headers: Vec<String>,
+
+        /// Optional bearer token for web-hosted MCP server sign-in.
+        #[arg(long)]
+        token: Option<String>,
+
+        /// Save to project `.openmi/mcp.json` instead of global `~/.config/openmi/mcp.json`.
+        #[arg(long)]
+        project: bool,
+
+        /// Working directory when using `--project`.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
+    },
+
+    /// Save a sign-in bearer token for a web-hosted MCP server.
+    Auth {
+        /// Server name.
+        name: String,
+
+        /// Bearer / API token (saved with 0600 permissions in `~/.config/openmi/mcp_tokens.json`).
+        #[arg(long)]
+        token: String,
+    },
+
+    /// Remove a configured MCP server.
+    Remove {
+        /// Server name.
+        name: String,
+
+        /// Remove from project `.openmi/mcp.json` instead of global `~/.config/openmi/mcp.json`.
+        #[arg(long)]
+        project: bool,
+
+        /// Working directory when using `--project`.
+        #[arg(long)]
+        cwd: Option<PathBuf>,
     },
 }
 
@@ -433,6 +486,17 @@ async fn main() -> ExitCode {
         }) => cmd::upgrade::execute(api_url, no_browser).await,
         Some(Commands::Mcp { command }) => match command {
             McpCommands::List { cwd, json } => cmd::mcp::list(cwd, json).await,
+            McpCommands::Add {
+                name,
+                target,
+                args,
+                headers,
+                token,
+                project,
+                cwd,
+            } => cmd::mcp::add(name, target, args, headers, token, project, cwd),
+            McpCommands::Auth { name, token } => cmd::mcp::auth(name, token),
+            McpCommands::Remove { name, project, cwd } => cmd::mcp::remove(name, project, cwd),
         },
         Some(Commands::Skills { command }) => match command {
             SkillsCommands::List { cwd, json } => cmd::skills::list(cwd, json),

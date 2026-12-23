@@ -155,6 +155,7 @@ fn main() {
                 env,
                 // Allowlist read_text in Trusted mode; write_text must still require approval!
                 allowlist: vec!["read_text".to_string()],
+                ..Default::default()
             },
         );
 

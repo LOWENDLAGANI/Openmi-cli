@@ -37,16 +37,23 @@ pub const SLASH_PALETTE: &[(&str, &str)] = &[
     ),
     ("/diff", "View recent file changes"),
     ("/undo", "Undo the last file edit"),
+    ("/rewind", "Rewind chat, files, or both to a previous turn"),
     ("/plan", "Toggle read-only planning mode (/plan on|off)"),
     ("/compact", "Summarize chat to save context & tokens"),
     ("/mode", "Change permission mode (or Shift+Tab)"),
+    ("/permissions", "View or edit allow, ask, and block rules"),
+    ("/context", "Show chat memory usage and loaded context"),
+    ("/status", "Show version, model, folder, login, and tools"),
+    ("/doctor", "Check install, login, network, and folder access"),
+    ("/export", "Save the chat as Markdown or JSON (/export [md|json] [path])"),
+    ("/add-dir", "Add another folder to the session (/add-dir <path>)"),
     (
         "/quota",
         "Check quota balance, active pass bundle, Quota wallet, and Rewards",
     ),
     ("/balance", "Check your Quota wallet & Rewards"),
     ("/upgrade", "Open the /pay page in your browser to upgrade"),
-    ("/mcp", "Check MCP server status"),
+    ("/mcp", "Check MCP server status, sign-in, or `/mcp add`"),
     ("/skills", "List, install, remove, or reload skills"),
     ("/agents", "List and inspect helper agents (/agents [name])"),
     ("/help", "Show tips & commands"),
@@ -91,6 +98,19 @@ pub fn filter_slash_suggestions_with_skills(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RewindTarget {
+    Chat,
+    Files,
+    Both,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportFormat {
+    Markdown,
+    Json,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SlashCommand {
     Settings,
     Folder(Option<String>),
@@ -103,6 +123,7 @@ pub enum SlashCommand {
     Compact(Option<String>),
     Mode(Option<String>),
     Undo(Option<String>),
+    Rewind(Option<String>),
     Diff,
     Clear,
     Credits,
@@ -110,6 +131,12 @@ pub enum SlashCommand {
     Mcp(Option<String>),
     Skills(Option<String>),
     Agents(Option<String>),
+    Context,
+    Status,
+    Doctor,
+    Export(Option<String>),
+    AddDir(Option<String>),
+    Permissions(Option<String>),
     Help(Option<String>),
     Version,
     Quit,
@@ -139,6 +166,17 @@ pub enum SlashOutcome {
     OpenUpgrade,
     McpStatus,
     McpRestart(Option<String>),
+    McpAdd {
+        name: String,
+        target: String,
+        args: Vec<String>,
+        project: bool,
+        token: Option<String>,
+    },
+    McpAuth {
+        name: String,
+        token: String,
+    },
     SkillsList,
     SkillsInstall {
         source: String,
@@ -151,6 +189,24 @@ pub enum SlashOutcome {
     },
     SkillsReload,
     AgentsList(Option<String>),
+    RewindList,
+    RewindTo {
+        turn: usize,
+        target: RewindTarget,
+    },
+    ShowContext,
+    ShowStatus,
+    RunDoctor,
+    ExportChat {
+        format: ExportFormat,
+        path: Option<String>,
+    },
+    AddDir(String),
+    PermissionsView,
+    PermissionsEdit {
+        action: String,
+        rule: String,
+    },
     Quit,
 }
 
@@ -181,6 +237,7 @@ pub fn parse_slash(input: &str) -> Option<SlashCommand> {
         "/compact" => SlashCommand::Compact(arg),
         "/mode" => SlashCommand::Mode(arg),
         "/undo" => SlashCommand::Undo(arg),
+        "/rewind" => SlashCommand::Rewind(arg),
         "/diff" => SlashCommand::Diff,
         "/clear" | "/new" => SlashCommand::Clear,
         "/quota" | "/credits" | "/balance" => SlashCommand::Credits,
@@ -188,6 +245,12 @@ pub fn parse_slash(input: &str) -> Option<SlashCommand> {
         "/mcp" => SlashCommand::Mcp(arg),
         "/skills" => SlashCommand::Skills(arg),
         "/agents" => SlashCommand::Agents(arg),
+        "/context" => SlashCommand::Context,
+        "/status" => SlashCommand::Status,
+        "/doctor" => SlashCommand::Doctor,
+        "/export" => SlashCommand::Export(arg),
+        "/add-dir" => SlashCommand::AddDir(arg),
+        "/permissions" => SlashCommand::Permissions(arg),
         "/help" => SlashCommand::Help(arg),
         "/version" => SlashCommand::Version,
         "/quit" | "/exit" => SlashCommand::Quit,
@@ -240,27 +303,23 @@ pub fn execute_slash(
             Err(err) => SlashOutcome::Error(err),
         },
         SlashCommand::Undo(target) => execute_undo(target.as_deref(), checkpoints, cwd),
+        SlashCommand::Rewind(arg) => parse_rewind_subcommand(arg.as_deref()),
         SlashCommand::Diff => SlashOutcome::Diff(render_latest_checkpoint_diff(checkpoints, cwd)),
         SlashCommand::Clear => SlashOutcome::ClearHistory,
         SlashCommand::Credits => SlashOutcome::RefreshCredits,
         SlashCommand::Upgrade => SlashOutcome::OpenUpgrade,
-        SlashCommand::Mcp(arg) => match arg.as_deref() {
-            None | Some("status") => SlashOutcome::McpStatus,
-            Some("restart") => SlashOutcome::McpRestart(None),
-            Some(rest) if rest.starts_with("restart ") => {
-                let server = rest.trim_start_matches("restart ").trim();
-                if server.is_empty() {
-                    SlashOutcome::McpRestart(None)
-                } else {
-                    SlashOutcome::McpRestart(Some(server.to_string()))
-                }
-            }
-            Some(other) => SlashOutcome::Error(format!(
-                "Unknown `/mcp` subcommand `{other}`. Use `/mcp status` or `/mcp restart [server]`."
-            )),
-        },
+        SlashCommand::Mcp(arg) => parse_mcp_subcommand(arg.as_deref()),
         SlashCommand::Skills(arg) => parse_skills_subcommand(arg.as_deref()),
         SlashCommand::Agents(name) => SlashOutcome::AgentsList(name),
+        SlashCommand::Context => SlashOutcome::ShowContext,
+        SlashCommand::Status => SlashOutcome::ShowStatus,
+        SlashCommand::Doctor => SlashOutcome::RunDoctor,
+        SlashCommand::Export(arg) => parse_export_subcommand(arg.as_deref()),
+        SlashCommand::AddDir(arg) => match arg.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+            Some(path) => SlashOutcome::AddDir(path),
+            None => SlashOutcome::Error("Usage: `/add-dir <path>`".to_string()),
+        },
+        SlashCommand::Permissions(arg) => parse_permissions_subcommand(arg.as_deref()),
         SlashCommand::Help(topic) => match topic.as_deref() {
             None => SlashOutcome::Message(help_text().to_string()),
             Some(t) => match help_topic_text(t) {
@@ -276,6 +335,150 @@ pub fn execute_slash(
             SlashOutcome::Error(format!("Unknown slash command `{name}`. Try `/help`."))
         }
     }
+}
+
+fn parse_mcp_subcommand(arg: Option<&str>) -> SlashOutcome {
+    let trimmed = arg.unwrap_or("").trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("status") {
+        return SlashOutcome::McpStatus;
+    }
+    if trimmed.eq_ignore_ascii_case("restart") {
+        return SlashOutcome::McpRestart(None);
+    }
+    if let Some(rest) = trimmed.strip_prefix("restart ") {
+        let server = rest.trim();
+        return SlashOutcome::McpRestart(if server.is_empty() {
+            None
+        } else {
+            Some(server.to_string())
+        });
+    }
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    match tokens.first().map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("add") => {
+            let mut project = false;
+            let mut token: Option<String> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < tokens.len() {
+                match tokens[i] {
+                    "--project" | "-p" => project = true,
+                    "--token" => {
+                        if let Some(val) = tokens.get(i + 1) {
+                            token = Some((*val).to_string());
+                            i += 1;
+                        } else {
+                            return SlashOutcome::Error("`--token` requires a value.".to_string());
+                        }
+                    }
+                    other => positional.push(other.to_string()),
+                }
+                i += 1;
+            }
+            if positional.len() < 2 {
+                return SlashOutcome::Error(
+                    "Usage: `/mcp add <name> <https-url-or-command> [args...] [--project] [--token <tok>]`"
+                        .to_string(),
+                );
+            }
+            let name = positional.remove(0);
+            let target = positional.remove(0);
+            SlashOutcome::McpAdd {
+                name,
+                target,
+                args: positional,
+                project,
+                token,
+            }
+        }
+        Some("auth") => {
+            if tokens.len() < 3 {
+                return SlashOutcome::Error("Usage: `/mcp auth <name> <token>`".to_string());
+            }
+            SlashOutcome::McpAuth {
+                name: tokens[1].to_string(),
+                token: tokens[2..].join(" "),
+            }
+        }
+        _ => SlashOutcome::Error(format!(
+            "Unknown `/mcp` subcommand `{trimmed}`. Use `/mcp status`, `/mcp add <name> <url-or-cmd>`, `/mcp auth <name> <token>`, or `/mcp restart [server]`."
+        )),
+    }
+}
+
+fn parse_rewind_subcommand(arg: Option<&str>) -> SlashOutcome {
+    let trimmed = arg.unwrap_or("").trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("list") {
+        return SlashOutcome::RewindList;
+    }
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    let Ok(turn) = tokens[0].parse::<usize>() else {
+        return SlashOutcome::Error(
+            "Usage: `/rewind` (list turns) or `/rewind <turn-number> [chat|files|both]`".to_string(),
+        );
+    };
+    let target = match tokens.get(1).map(|s| s.to_ascii_lowercase()).as_deref() {
+        None | Some("both") => RewindTarget::Both,
+        Some("chat") => RewindTarget::Chat,
+        Some("files") => RewindTarget::Files,
+        Some(other) => {
+            return SlashOutcome::Error(format!(
+                "Unknown `/rewind` mode `{other}`. Use `chat`, `files`, or `both`."
+            ));
+        }
+    };
+    SlashOutcome::RewindTo { turn, target }
+}
+
+fn parse_export_subcommand(arg: Option<&str>) -> SlashOutcome {
+    let trimmed = arg.unwrap_or("").trim();
+    if trimmed.is_empty() {
+        return SlashOutcome::ExportChat {
+            format: ExportFormat::Markdown,
+            path: None,
+        };
+    }
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    match tokens[0].to_ascii_lowercase().as_str() {
+        "md" | "markdown" => SlashOutcome::ExportChat {
+            format: ExportFormat::Markdown,
+            path: tokens.get(1).map(|s| (*s).to_string()),
+        },
+        "json" => SlashOutcome::ExportChat {
+            format: ExportFormat::Json,
+            path: tokens.get(1).map(|s| (*s).to_string()),
+        },
+        other => {
+            let format = if other.to_ascii_lowercase().ends_with(".json") {
+                ExportFormat::Json
+            } else {
+                ExportFormat::Markdown
+            };
+            SlashOutcome::ExportChat {
+                format,
+                path: Some(other.to_string()),
+            }
+        }
+    }
+}
+
+fn parse_permissions_subcommand(arg: Option<&str>) -> SlashOutcome {
+    let trimmed = arg.unwrap_or("").trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("list") {
+        return SlashOutcome::PermissionsView;
+    }
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let action = parts.next().unwrap_or("").to_ascii_lowercase();
+    let rule = parts.next().unwrap_or("").trim().to_string();
+    if !matches!(action.as_str(), "allow" | "ask" | "deny" | "block" | "remove" | "rm")
+        || rule.is_empty()
+    {
+        return SlashOutcome::Error(
+            "Usage: `/permissions` or `/permissions <allow|ask|deny|remove> <rule>` (e.g. `/permissions allow run_command(cargo test*)`)."
+                .to_string(),
+        );
+    }
+    SlashOutcome::PermissionsEdit { action, rule }
 }
 
 fn parse_skills_subcommand(arg: Option<&str>) -> SlashOutcome {

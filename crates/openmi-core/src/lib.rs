@@ -29,8 +29,9 @@ pub use hooks::{
 };
 pub use llm::{ProxyConfig, ReasoningEffort};
 pub use mcp::{
-    load_merged_mcp_config, load_merged_mcp_config_with_trust, McpConfigFile, McpError, McpManager,
-    McpServerConfig, McpServerStatus, McpStdioClient, McpToolInfo,
+    load_mcp_token, load_merged_mcp_config, load_merged_mcp_config_with_trust, remove_mcp_token,
+    save_mcp_token, McpConfigFile, McpError, McpHttpClient, McpManager, McpServerConfig,
+    McpServerStatus, McpStdioClient, McpToolInfo,
 };
 pub use permissions::{
     evaluate_permission, is_sensitive_path, ApprovalDecision, ApprovalHandler, ApprovalRequest,

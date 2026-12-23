@@ -33,20 +33,47 @@ pub enum McpError {
     UnknownServer(String),
 }
 
-/// Configuration for a single stdio MCP server in `mcp.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Configuration for a single stdio or web-hosted HTTP MCP server in `mcp.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpServerConfig {
+    #[serde(default)]
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Optional web-hosted MCP endpoint (`https://...` or `http://localhost:...`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Optional HTTP headers for web-hosted MCP servers.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// Optional inline bearer token (prefer `openmi mcp auth <name>` which stores tokens in 0600 `mcp_tokens.json`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_token: Option<String>,
     /// Optional list of remote tool names (or `"*"`) allowed to auto-approve in `Trusted` mode.
     #[serde(default)]
     pub allowlist: Vec<String>,
 }
 
-/// Root schema for `~/.config/openmi/mcp.json` and `<workspace>/.openmi/mcp.json`.
+impl McpServerConfig {
+    pub fn is_http(&self) -> bool {
+        self.url
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|u| !u.is_empty())
+    }
+
+    pub fn display_target(&self) -> String {
+        if let Some(url) = self.url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            url.to_string()
+        } else {
+            self.command.clone()
+        }
+    }
+}
+
+/// Root schema for `~/.config/openmi/mcp.json`, `<workspace>/.openmi/mcp.json`, and `.mcp.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpConfigFile {
     #[serde(default, rename = "mcpServers")]
@@ -71,6 +98,48 @@ pub struct McpServerStatus {
     pub running: bool,
     pub tools: Vec<String>,
     pub error: Option<String>,
+    /// Sign-in / auth state (`"none"`, `"signed in"`, `"auth required"`).
+    #[serde(default)]
+    pub auth_status: String,
+}
+
+/// Read a saved bearer/OAuth token for a web-hosted MCP server from `~/.config/openmi/mcp_tokens.json`.
+pub fn load_mcp_token(server_name: &str) -> Option<String> {
+    let paths = AppPaths::resolve().ok()?;
+    let path = paths.config_dir.join("mcp_tokens.json");
+    let raw = fs::read(&path).ok()?;
+    let map: BTreeMap<String, String> = serde_json::from_slice(&raw).ok()?;
+    map.get(server_name).cloned().filter(|t| !t.trim().is_empty())
+}
+
+/// Save a bearer/OAuth token for a web-hosted MCP server in `~/.config/openmi/mcp_tokens.json` (0600 permissions).
+pub fn save_mcp_token(server_name: &str, token: &str) -> Result<(), McpError> {
+    let paths = AppPaths::resolve()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e.to_string()))?;
+    let path = paths.config_dir.join("mcp_tokens.json");
+    let mut map: BTreeMap<String, String> = fs::read(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default();
+    map.insert(server_name.to_string(), token.trim().to_string());
+    let bytes = serde_json::to_vec_pretty(&map)?;
+    openmi_platform::atomic_write_private(&path, &bytes)?;
+    Ok(())
+}
+
+/// Remove a saved token for a web-hosted MCP server.
+pub fn remove_mcp_token(server_name: &str) -> Result<(), McpError> {
+    let paths = AppPaths::resolve()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e.to_string()))?;
+    let path = paths.config_dir.join("mcp_tokens.json");
+    let mut map: BTreeMap<String, String> = fs::read(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default();
+    map.remove(server_name);
+    let bytes = serde_json::to_vec_pretty(&map)?;
+    openmi_platform::atomic_write_private(&path, &bytes)?;
+    Ok(())
 }
 
 /// Load and merge MCP configs with precedence:
@@ -401,8 +470,301 @@ impl McpStdioClient {
     }
 }
 
+/// JSON-RPC 2.0 client speaking Streamable HTTP / SSE MCP over HTTPS/HTTP.
+pub struct McpHttpClient {
+    server_name: String,
+    url: String,
+    headers: BTreeMap<String, String>,
+    bearer_token: Option<String>,
+    session_id: Mutex<Option<String>>,
+    next_id: AtomicU64,
+    http: reqwest::Client,
+}
+
+impl McpHttpClient {
+    pub async fn connect(
+        server_name: impl Into<String>,
+        cfg: &McpServerConfig,
+    ) -> Result<Arc<Self>, McpError> {
+        let server_name = server_name.into();
+        let url = cfg
+            .url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .ok_or_else(|| McpError::Protocol {
+                server: server_name.clone(),
+                message: "HTTP MCP server is missing `url`".to_string(),
+            })?
+            .to_string();
+
+        let bearer_token = cfg
+            .auth_token
+            .clone()
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| load_mcp_token(&server_name));
+
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .user_agent(concat!("openmi-cli/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|e| McpError::Protocol {
+                server: server_name.clone(),
+                message: format!("failed to build HTTP client: {e}"),
+            })?;
+
+        let client = Arc::new(Self {
+            server_name,
+            url,
+            headers: cfg.headers.clone(),
+            bearer_token,
+            session_id: Mutex::new(None),
+            next_id: AtomicU64::new(1),
+            http,
+        });
+
+        let init_params = serde_json::json!({
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "openmi", "version": env!("CARGO_PKG_VERSION") }
+        });
+        let _ = client.request("initialize", init_params).await?;
+        Ok(client)
+    }
+
+    pub fn has_auth(&self) -> bool {
+        self.bearer_token.is_some()
+            || self
+                .headers
+                .keys()
+                .any(|k| k.eq_ignore_ascii_case("authorization"))
+    }
+
+    async fn request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, McpError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+
+        let mut req = self
+            .http
+            .post(&self.url)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .json(&body);
+
+        for (k, v) in &self.headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(tok) = &self.bearer_token {
+            if !self
+                .headers
+                .keys()
+                .any(|k| k.eq_ignore_ascii_case("authorization"))
+            {
+                req = req.bearer_auth(tok);
+            }
+        }
+        if let Some(sid) = self.session_id.lock().await.as_ref() {
+            req = req.header("Mcp-Session-Id", sid.as_str());
+        }
+
+        let resp = req.send().await.map_err(|e| McpError::Protocol {
+            server: self.server_name.clone(),
+            message: format!("HTTP request failed: {e}"),
+        })?;
+
+        let status = resp.status();
+        if status.as_u16() == 401 || status.as_u16() == 403 {
+            return Err(McpError::Protocol {
+                server: self.server_name.clone(),
+                message: format!(
+                    "authentication required (HTTP {}). Sign in with `openmi mcp auth {} --token <token>` or `/mcp auth {} <token>`.",
+                    status.as_u16(),
+                    self.server_name,
+                    self.server_name
+                ),
+            });
+        }
+        if !status.is_success() {
+            return Err(McpError::Protocol {
+                server: self.server_name.clone(),
+                message: format!("HTTP {status} from {}", self.url),
+            });
+        }
+
+        if let Some(sid) = resp
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|v| v.to_str().ok())
+        {
+            *self.session_id.lock().await = Some(sid.to_string());
+        }
+
+        let content_type = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let text = resp.text().await.map_err(|e| McpError::Protocol {
+            server: self.server_name.clone(),
+            message: format!("failed to read HTTP response body: {e}"),
+        })?;
+
+        let msg: serde_json::Value = if content_type.contains("text/event-stream")
+            || text.trim_start().starts_with("data:")
+            || text.trim_start().starts_with("event:")
+        {
+            let mut last_json: Option<serde_json::Value> = None;
+            for line in text.lines() {
+                if let Some(data) = line.trim().strip_prefix("data:") {
+                    let trimmed = data.trim();
+                    if !trimmed.is_empty() && trimmed != "[DONE]" {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                            last_json = Some(v);
+                        }
+                    }
+                }
+            }
+            last_json.ok_or_else(|| McpError::Protocol {
+                server: self.server_name.clone(),
+                message: "SSE stream returned no JSON-RPC payload".to_string(),
+            })?
+        } else {
+            serde_json::from_str(&text)?
+        };
+
+        if let Some(err) = msg.get("error") {
+            let emsg = err
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown MCP error");
+            return Err(McpError::Protocol {
+                server: self.server_name.clone(),
+                message: emsg.to_string(),
+            });
+        }
+
+        Ok(msg
+            .get("result")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null))
+    }
+
+    pub async fn list_tools(&self) -> Result<Vec<McpToolInfo>, McpError> {
+        let result = self.request("tools/list", serde_json::json!({})).await?;
+        let tools_val = result
+            .get("tools")
+            .cloned()
+            .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
+        let tools: Vec<McpToolInfo> = serde_json::from_value(tools_val)?;
+        Ok(tools)
+    }
+
+    pub async fn call_tool(
+        &self,
+        remote_name: &str,
+        arguments: serde_json::Value,
+        cancel: &CancellationToken,
+    ) -> Result<String, McpError> {
+        let params = serde_json::json!({
+            "name": remote_name,
+            "arguments": arguments,
+        });
+        let result = tokio::select! {
+            _ = cancel.cancelled() => {
+                return Err(McpError::Protocol {
+                    server: self.server_name.clone(),
+                    message: "cancelled".to_string(),
+                });
+            }
+            res = self.request("tools/call", params) => res?,
+        };
+        let is_error = result
+            .get("isError")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let text = extract_mcp_tool_text(&result);
+        if is_error {
+            Err(McpError::Protocol {
+                server: self.server_name.clone(),
+                message: if text.is_empty() {
+                    format!("remote tool `{remote_name}` returned isError=true")
+                } else {
+                    text
+                },
+            })
+        } else {
+            Ok(text)
+        }
+    }
+}
+
+fn extract_mcp_tool_text(result: &serde_json::Value) -> String {
+    if let Some(items) = result.get("content").and_then(|v| v.as_array()) {
+        let parts: Vec<String> = items
+            .iter()
+            .filter_map(|item| {
+                item.get("text")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .or_else(|| Some(item.to_string()))
+            })
+            .collect();
+        if !parts.is_empty() {
+            return parts.join("\n");
+        }
+    }
+    if result.is_null() {
+        String::new()
+    } else {
+        result.to_string()
+    }
+}
+
+#[derive(Clone)]
+enum McpClientHandle {
+    Stdio(Arc<McpStdioClient>),
+    Http(Arc<McpHttpClient>),
+}
+
+impl McpClientHandle {
+    async fn list_tools(&self) -> Result<Vec<McpToolInfo>, McpError> {
+        match self {
+            Self::Stdio(c) => c.list_tools().await,
+            Self::Http(c) => c.list_tools().await,
+        }
+    }
+
+    async fn call_tool(
+        &self,
+        remote_name: &str,
+        arguments: serde_json::Value,
+        cancel: &CancellationToken,
+    ) -> Result<String, McpError> {
+        match self {
+            Self::Stdio(c) => c.call_tool(remote_name, arguments, cancel).await,
+            Self::Http(c) => c.call_tool(remote_name, arguments, cancel).await,
+        }
+    }
+
+    async fn shutdown(&self) {
+        if let Self::Stdio(c) = self {
+            c.shutdown().await;
+        }
+    }
+}
+
 struct McpDynamicToolAdapter {
-    client: Arc<McpStdioClient>,
+    client: McpClientHandle,
     remote_name: String,
 }
 
@@ -413,8 +775,12 @@ impl DynamicTool for McpDynamicToolAdapter {
         arguments_json: &str,
         cancel: &CancellationToken,
     ) -> Result<String, CoreError> {
-        let args: serde_json::Value = serde_json::from_str(arguments_json)
-            .map_err(|e| CoreError::Tool(format!("invalid MCP arguments JSON: {e}")))?;
+        let args: serde_json::Value = if arguments_json.trim().is_empty() {
+            serde_json::json!({})
+        } else {
+            serde_json::from_str(arguments_json)
+                .map_err(|e| CoreError::Tool(format!("invalid MCP arguments JSON: {e}")))?
+        };
         self.client
             .call_tool(&self.remote_name, args, cancel)
             .await
@@ -430,12 +796,13 @@ impl DynamicTool for McpDynamicToolAdapter {
 
 struct RunningServer {
     config: McpServerConfig,
-    client: Option<Arc<McpStdioClient>>,
+    client: Option<McpClientHandle>,
     tools: Vec<String>,
     error: Option<String>,
+    auth_status: String,
 }
 
-/// Manages lifecycle of all configured stdio MCP servers and binds their tools into `ToolRegistry`.
+/// Manages lifecycle of all configured stdio & HTTP MCP servers and binds their tools into `ToolRegistry`.
 pub struct McpManager {
     cwd: std::path::PathBuf,
     servers: BTreeMap<String, RunningServer>,
@@ -447,6 +814,7 @@ impl McpManager {
             .mcp_servers
             .into_iter()
             .map(|(name, cfg)| {
+                let auth_status = compute_initial_auth_status(&name, &cfg);
                 (
                     name,
                     RunningServer {
@@ -454,6 +822,7 @@ impl McpManager {
                         client: None,
                         tools: Vec::new(),
                         error: None,
+                        auth_status,
                     },
                 )
             })
@@ -462,6 +831,32 @@ impl McpManager {
             cwd: cwd.into(),
             servers,
         }
+    }
+
+    /// Add or replace a server config at runtime and immediately connect & register its tools.
+    pub async fn add_and_start_server(
+        &mut self,
+        name: String,
+        cfg: McpServerConfig,
+        registry: &mut ToolRegistry,
+    ) -> Result<(), McpError> {
+        if let Some(prev) = self.servers.get_mut(&name) {
+            if let Some(client) = prev.client.take() {
+                client.shutdown().await;
+            }
+        }
+        let auth_status = compute_initial_auth_status(&name, &cfg);
+        self.servers.insert(
+            name.clone(),
+            RunningServer {
+                config: cfg,
+                client: None,
+                tools: Vec::new(),
+                error: None,
+                auth_status,
+            },
+        );
+        self.start_one(&name, registry).await
     }
 
     /// Start all configured servers and register their tools into `registry`.
@@ -483,7 +878,17 @@ impl McpManager {
 
         registry.unregister_server(name);
 
-        match McpStdioClient::spawn(name, &cfg, &self.cwd).await {
+        let connect_res: Result<McpClientHandle, McpError> = if cfg.is_http() {
+            McpHttpClient::connect(name, &cfg)
+                .await
+                .map(McpClientHandle::Http)
+        } else {
+            McpStdioClient::spawn(name, &cfg, &self.cwd)
+                .await
+                .map(McpClientHandle::Stdio)
+        };
+
+        match connect_res {
             Ok(client) => match client.list_tools().await {
                 Ok(tool_infos) => {
                     let mut registered_names = Vec::new();
@@ -503,34 +908,53 @@ impl McpManager {
                             auto_approve_in_trusted: allowlisted,
                         };
                         let adapter = Arc::new(McpDynamicToolAdapter {
-                            client: Arc::clone(&client),
+                            client: client.clone(),
                             remote_name: info.name,
                         });
                         registry.register(spec, adapter);
                         registered_names.push(full_name);
                     }
+                    let auth_status = match &client {
+                        McpClientHandle::Http(h) => {
+                            if h.has_auth() {
+                                "signed in".to_string()
+                            } else {
+                                "none".to_string()
+                            }
+                        }
+                        McpClientHandle::Stdio(_) => "local".to_string(),
+                    };
                     if let Some(entry) = self.servers.get_mut(name) {
                         entry.client = Some(client);
                         entry.tools = registered_names;
                         entry.error = None;
+                        entry.auth_status = auth_status;
                     }
                     Ok(())
                 }
                 Err(err) => {
                     client.shutdown().await;
+                    let msg = err.to_string();
                     if let Some(entry) = self.servers.get_mut(name) {
                         entry.client = None;
                         entry.tools.clear();
-                        entry.error = Some(err.to_string());
+                        if msg.contains("authentication required") {
+                            entry.auth_status = "auth required".to_string();
+                        }
+                        entry.error = Some(msg);
                     }
                     Err(err)
                 }
             },
             Err(err) => {
+                let msg = err.to_string();
                 if let Some(entry) = self.servers.get_mut(name) {
                     entry.client = None;
                     entry.tools.clear();
-                    entry.error = Some(err.to_string());
+                    if msg.contains("authentication required") {
+                        entry.auth_status = "auth required".to_string();
+                    }
+                    entry.error = Some(msg);
                 }
                 Err(err)
             }
@@ -549,6 +973,7 @@ impl McpManager {
                     if let Some(client) = entry.client.take() {
                         client.shutdown().await;
                     }
+                    entry.auth_status = compute_initial_auth_status(name, &entry.config);
                 } else {
                     return Err(McpError::UnknownServer(name.to_string()));
                 }
@@ -567,10 +992,11 @@ impl McpManager {
             .iter()
             .map(|(name, s)| McpServerStatus {
                 name: name.clone(),
-                command: s.config.command.clone(),
+                command: s.config.display_target(),
                 running: s.client.is_some(),
                 tools: s.tools.clone(),
                 error: s.error.clone(),
+                auth_status: s.auth_status.clone(),
             })
             .collect()
     }
@@ -581,6 +1007,26 @@ impl McpManager {
                 client.shutdown().await;
             }
         }
+    }
+}
+
+fn compute_initial_auth_status(name: &str, cfg: &McpServerConfig) -> String {
+    if !cfg.is_http() {
+        return "local".to_string();
+    }
+    let has_token = cfg
+        .auth_token
+        .as_deref()
+        .is_some_and(|t| !t.trim().is_empty())
+        || load_mcp_token(name).is_some()
+        || cfg
+            .headers
+            .keys()
+            .any(|k| k.eq_ignore_ascii_case("authorization"));
+    if has_token {
+        "signed in".to_string()
+    } else {
+        "none".to_string()
     }
 }
 
