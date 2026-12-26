@@ -1,0 +1,778 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/LOWENDLAGANI/Openmi-cli/main/packages/theme/theme.schema.json",
+  "anyOf": [
+    {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "$schema": { "$ref": "#/$defs/Shared1" },
+            "base": { "$ref": "#/$defs/Shared3" },
+            "light": { "$ref": "#/$defs/Shared27" },
+            "dark": { "$ref": "#/$defs/Shared28" }
+          },
+          "required": ["base", "light"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "$schema": { "$ref": "#/$defs/Shared1" },
+            "base": { "$ref": "#/$defs/Shared3" },
+            "light": { "$ref": "#/$defs/Shared28" },
+            "dark": { "$ref": "#/$defs/Shared27" }
+          },
+          "required": ["base", "dark"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "$schema": { "type": "string", "description": "JSON schema reference for configuration validation" },
+        "defs": {
+          "type": "object",
+          "description": "Color definitions that can be referenced in the theme",
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]*$": {
+              "oneOf": [
+                { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Hex color value" },
+                { "type": "integer", "minimum": 0, "maximum": 255, "description": "ANSI color code (0-255)" },
+                { "type": "string", "enum": ["none"], "description": "No color (uses terminal default)" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "theme": {
+          "type": "object",
+          "description": "Theme color definitions",
+          "properties": {
+            "primary": { "$ref": "#/$defs/V1colorValue" },
+            "secondary": { "$ref": "#/$defs/V1colorValue" },
+            "accent": { "$ref": "#/$defs/V1colorValue" },
+            "error": { "$ref": "#/$defs/V1colorValue" },
+            "warning": { "$ref": "#/$defs/V1colorValue" },
+            "success": { "$ref": "#/$defs/V1colorValue" },
+            "info": { "$ref": "#/$defs/V1colorValue" },
+            "text": { "$ref": "#/$defs/V1colorValue" },
+            "textMuted": { "$ref": "#/$defs/V1colorValue" },
+            "selectedListItemText": { "$ref": "#/$defs/V1colorValue" },
+            "background": { "$ref": "#/$defs/V1colorValue" },
+            "backgroundPanel": { "$ref": "#/$defs/V1colorValue" },
+            "backgroundElement": { "$ref": "#/$defs/V1colorValue" },
+            "border": { "$ref": "#/$defs/V1colorValue" },
+            "borderActive": { "$ref": "#/$defs/V1colorValue" },
+            "borderSubtle": { "$ref": "#/$defs/V1colorValue" },
+            "diffAdded": { "$ref": "#/$defs/V1colorValue" },
+            "diffRemoved": { "$ref": "#/$defs/V1colorValue" },
+            "diffContext": { "$ref": "#/$defs/V1colorValue" },
+            "diffHunkHeader": { "$ref": "#/$defs/V1colorValue" },
+            "diffHighlightAdded": { "$ref": "#/$defs/V1colorValue" },
+            "diffHighlightRemoved": { "$ref": "#/$defs/V1colorValue" },
+            "diffAddedBg": { "$ref": "#/$defs/V1colorValue" },
+            "diffRemovedBg": { "$ref": "#/$defs/V1colorValue" },
+            "diffContextBg": { "$ref": "#/$defs/V1colorValue" },
+            "diffLineNumber": { "$ref": "#/$defs/V1colorValue" },
+            "diffAddedLineNumberBg": { "$ref": "#/$defs/V1colorValue" },
+            "diffRemovedLineNumberBg": { "$ref": "#/$defs/V1colorValue" },
+            "markdownText": { "$ref": "#/$defs/V1colorValue" },
+            "markdownHeading": { "$ref": "#/$defs/V1colorValue" },
+            "markdownLink": { "$ref": "#/$defs/V1colorValue" },
+            "markdownLinkText": { "$ref": "#/$defs/V1colorValue" },
+            "markdownCode": { "$ref": "#/$defs/V1colorValue" },
+            "markdownBlockQuote": { "$ref": "#/$defs/V1colorValue" },
+            "markdownEmph": { "$ref": "#/$defs/V1colorValue" },
+            "markdownStrong": { "$ref": "#/$defs/V1colorValue" },
+            "markdownHorizontalRule": { "$ref": "#/$defs/V1colorValue" },
+            "markdownListItem": { "$ref": "#/$defs/V1colorValue" },
+            "markdownListEnumeration": { "$ref": "#/$defs/V1colorValue" },
+            "markdownImage": { "$ref": "#/$defs/V1colorValue" },
+            "markdownImageText": { "$ref": "#/$defs/V1colorValue" },
+            "markdownCodeBlock": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxComment": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxKeyword": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxFunction": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxVariable": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxString": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxNumber": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxType": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxOperator": { "$ref": "#/$defs/V1colorValue" },
+            "syntaxPunctuation": { "$ref": "#/$defs/V1colorValue" }
+          },
+          "required": ["primary", "secondary", "accent", "text", "textMuted", "background"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["theme"],
+      "additionalProperties": false,
+      "deprecated": true
+    }
+  ],
+  "$defs": {
+    "Shared2": { "type": "null" },
+    "Shared1": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/Shared2" }] },
+    "Shared5": { "type": "string", "minLength": 1 },
+    "Shared4": { "type": "array", "items": { "$ref": "#/$defs/Shared5" }, "minItems": 1 },
+    "Shared7": { "type": "string", "pattern": "^#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$" },
+    "Shared6": {
+      "anyOf": [
+        { "$ref": "#/$defs/Shared7" },
+        { "type": "string", "enum": ["transparent"] },
+        { "type": "string", "pattern": "^\\$[\\s\\S]*?$" }
+      ]
+    },
+    "Shared8": { "anyOf": [{ "$ref": "#/$defs/Shared6" }, { "$ref": "#/$defs/Shared2" }] },
+    "Shared10": {
+      "type": "object",
+      "properties": {
+        "base": { "$ref": "#/$defs/Shared6" },
+        "$hovered": { "$ref": "#/$defs/Shared8" },
+        "$focused": { "$ref": "#/$defs/Shared8" },
+        "$pressed": { "$ref": "#/$defs/Shared8" },
+        "$selected": { "$ref": "#/$defs/Shared8" },
+        "$disabled": { "$ref": "#/$defs/Shared8" }
+      },
+      "required": ["base"],
+      "additionalProperties": false
+    },
+    "Shared9": {
+      "type": "object",
+      "properties": {
+        "primary": { "$ref": "#/$defs/Shared10" },
+        "secondary": { "$ref": "#/$defs/Shared10" },
+        "destructive": { "$ref": "#/$defs/Shared10" }
+      },
+      "required": ["primary", "secondary", "destructive"],
+      "additionalProperties": false
+    },
+    "Shared11": {
+      "type": "object",
+      "properties": { "base": { "$ref": "#/$defs/Shared6" }, "muted": { "$ref": "#/$defs/Shared8" } },
+      "required": ["base"],
+      "additionalProperties": false
+    },
+    "Shared12": {
+      "type": "object",
+      "properties": { "base": { "$ref": "#/$defs/Shared6" } },
+      "required": ["base"],
+      "additionalProperties": false
+    },
+    "Shared13": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "current": { "$ref": "#/$defs/Shared8" } },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "match": { "$ref": "#/$defs/Shared8" }, "current": { "$ref": "#/$defs/Shared8" } },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared14": {
+      "anyOf": [
+        { "$ref": "#/$defs/Shared7" },
+        { "type": "string", "pattern": "^\\$hue\\..+\\.(?:100|200|300|400|500|600|700|800|900)$" }
+      ]
+    },
+    "Shared18": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared8" },
+            "$hovered": { "$ref": "#/$defs/Shared8" },
+            "$focused": { "$ref": "#/$defs/Shared8" },
+            "$pressed": { "$ref": "#/$defs/Shared8" },
+            "$selected": { "$ref": "#/$defs/Shared8" },
+            "$disabled": { "$ref": "#/$defs/Shared8" }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared17": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "primary": { "$ref": "#/$defs/Shared18" },
+            "secondary": { "$ref": "#/$defs/Shared18" },
+            "destructive": { "$ref": "#/$defs/Shared18" }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared19": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": { "base": { "$ref": "#/$defs/Shared8" }, "muted": { "$ref": "#/$defs/Shared8" } },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared16": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared8" },
+            "muted": { "$ref": "#/$defs/Shared8" },
+            "faint": { "$ref": "#/$defs/Shared8" },
+            "selection": { "$ref": "#/$defs/Shared8" },
+            "action": { "$ref": "#/$defs/Shared17" },
+            "formfield": { "$ref": "#/$defs/Shared18" },
+            "feedback": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": { "$ref": "#/$defs/Shared19" },
+                    "warning": { "$ref": "#/$defs/Shared19" },
+                    "success": { "$ref": "#/$defs/Shared19" },
+                    "info": { "$ref": "#/$defs/Shared19" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared21": {
+      "anyOf": [
+        { "type": "object", "properties": { "base": { "$ref": "#/$defs/Shared8" } }, "additionalProperties": false },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared20": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared8" },
+            "selection": { "$ref": "#/$defs/Shared8" },
+            "raised": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "base": { "$ref": "#/$defs/Shared8" },
+                    "high": { "$ref": "#/$defs/Shared8" },
+                    "max": { "$ref": "#/$defs/Shared8" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            },
+            "action": { "$ref": "#/$defs/Shared17" },
+            "formfield": { "$ref": "#/$defs/Shared18" },
+            "feedback": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": { "$ref": "#/$defs/Shared21" },
+                    "warning": { "$ref": "#/$defs/Shared21" },
+                    "success": { "$ref": "#/$defs/Shared21" },
+                    "info": { "$ref": "#/$defs/Shared21" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared22": {
+      "anyOf": [
+        { "type": "object", "properties": { "base": { "$ref": "#/$defs/Shared8" } }, "additionalProperties": false },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared23": {
+      "anyOf": [
+        { "type": "object", "properties": { "base": { "$ref": "#/$defs/Shared8" } }, "additionalProperties": false },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared24": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "added": { "$ref": "#/$defs/Shared8" },
+                    "removed": { "$ref": "#/$defs/Shared8" },
+                    "context": { "$ref": "#/$defs/Shared8" },
+                    "hunkHeader": { "$ref": "#/$defs/Shared8" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "added": { "$ref": "#/$defs/Shared8" },
+                    "removed": { "$ref": "#/$defs/Shared8" },
+                    "context": { "$ref": "#/$defs/Shared8" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            },
+            "highlight": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "added": { "$ref": "#/$defs/Shared8" }, "removed": { "$ref": "#/$defs/Shared8" } },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            },
+            "lineNumber": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "text": { "$ref": "#/$defs/Shared8" },
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "added": { "$ref": "#/$defs/Shared8" },
+                            "removed": { "$ref": "#/$defs/Shared8" }
+                          },
+                          "additionalProperties": false
+                        },
+                        { "$ref": "#/$defs/Shared2" }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared25": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "comment": { "$ref": "#/$defs/Shared14" },
+            "keyword": { "$ref": "#/$defs/Shared14" },
+            "function": { "$ref": "#/$defs/Shared14" },
+            "variable": { "$ref": "#/$defs/Shared14" },
+            "string": { "$ref": "#/$defs/Shared14" },
+            "number": { "$ref": "#/$defs/Shared14" },
+            "type": { "$ref": "#/$defs/Shared14" },
+            "operator": { "$ref": "#/$defs/Shared14" },
+            "punctuation": { "$ref": "#/$defs/Shared14" }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared26": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": { "$ref": "#/$defs/Shared14" },
+            "heading": { "$ref": "#/$defs/Shared14" },
+            "link": { "$ref": "#/$defs/Shared14" },
+            "linkText": { "$ref": "#/$defs/Shared14" },
+            "code": { "$ref": "#/$defs/Shared14" },
+            "blockQuote": { "$ref": "#/$defs/Shared14" },
+            "emphasis": { "$ref": "#/$defs/Shared14" },
+            "strong": { "$ref": "#/$defs/Shared14" },
+            "horizontalRule": { "$ref": "#/$defs/Shared14" },
+            "listItem": { "$ref": "#/$defs/Shared14" },
+            "listEnumeration": { "$ref": "#/$defs/Shared14" },
+            "image": { "$ref": "#/$defs/Shared14" },
+            "imageText": { "$ref": "#/$defs/Shared14" },
+            "codeBlock": { "$ref": "#/$defs/Shared14" }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared15": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": { "$ref": "#/$defs/Shared16" },
+            "background": { "$ref": "#/$defs/Shared20" },
+            "border": { "$ref": "#/$defs/Shared22" },
+            "scrollbar": { "$ref": "#/$defs/Shared23" },
+            "diff": { "$ref": "#/$defs/Shared24" },
+            "find": { "$ref": "#/$defs/Shared13" },
+            "syntax": { "$ref": "#/$defs/Shared25" },
+            "markdown": { "$ref": "#/$defs/Shared26" },
+            "@footer": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "text": { "$ref": "#/$defs/Shared16" },
+                    "background": { "$ref": "#/$defs/Shared20" },
+                    "border": { "$ref": "#/$defs/Shared22" },
+                    "scrollbar": { "$ref": "#/$defs/Shared23" },
+                    "diff": { "$ref": "#/$defs/Shared24" },
+                    "find": { "$ref": "#/$defs/Shared13" },
+                    "syntax": { "$ref": "#/$defs/Shared25" },
+                    "markdown": { "$ref": "#/$defs/Shared26" }
+                  },
+                  "additionalProperties": false
+                },
+                { "$ref": "#/$defs/Shared2" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "$ref": "#/$defs/Shared2" }
+      ]
+    },
+    "Shared3": {
+      "type": "object",
+      "properties": {
+        "categorical": { "$ref": "#/$defs/Shared4" },
+        "text": {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared6" },
+            "muted": { "$ref": "#/$defs/Shared6" },
+            "faint": { "$ref": "#/$defs/Shared8" },
+            "selection": { "$ref": "#/$defs/Shared8" },
+            "action": { "$ref": "#/$defs/Shared9" },
+            "formfield": { "$ref": "#/$defs/Shared10" },
+            "feedback": {
+              "type": "object",
+              "properties": {
+                "error": { "$ref": "#/$defs/Shared11" },
+                "warning": { "$ref": "#/$defs/Shared11" },
+                "success": { "$ref": "#/$defs/Shared11" },
+                "info": { "$ref": "#/$defs/Shared11" }
+              },
+              "required": ["error", "warning", "success", "info"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["base", "muted", "action", "formfield", "feedback"],
+          "additionalProperties": false
+        },
+        "background": {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared6" },
+            "selection": { "$ref": "#/$defs/Shared8" },
+            "raised": {
+              "type": "object",
+              "properties": {
+                "base": { "$ref": "#/$defs/Shared6" },
+                "high": { "$ref": "#/$defs/Shared6" },
+                "max": { "$ref": "#/$defs/Shared6" }
+              },
+              "required": ["base", "high", "max"],
+              "additionalProperties": false
+            },
+            "action": { "$ref": "#/$defs/Shared9" },
+            "formfield": { "$ref": "#/$defs/Shared10" },
+            "feedback": {
+              "type": "object",
+              "properties": {
+                "error": { "$ref": "#/$defs/Shared12" },
+                "warning": { "$ref": "#/$defs/Shared12" },
+                "success": { "$ref": "#/$defs/Shared12" },
+                "info": { "$ref": "#/$defs/Shared12" }
+              },
+              "required": ["error", "warning", "success", "info"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["base", "raised", "action", "formfield", "feedback"],
+          "additionalProperties": false
+        },
+        "border": {
+          "type": "object",
+          "properties": { "base": { "$ref": "#/$defs/Shared6" } },
+          "required": ["base"],
+          "additionalProperties": false
+        },
+        "scrollbar": {
+          "type": "object",
+          "properties": { "base": { "$ref": "#/$defs/Shared6" } },
+          "required": ["base"],
+          "additionalProperties": false
+        },
+        "diff": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "object",
+              "properties": {
+                "added": { "$ref": "#/$defs/Shared6" },
+                "removed": { "$ref": "#/$defs/Shared6" },
+                "context": { "$ref": "#/$defs/Shared6" },
+                "hunkHeader": { "$ref": "#/$defs/Shared6" }
+              },
+              "required": ["added", "removed", "context", "hunkHeader"],
+              "additionalProperties": false
+            },
+            "background": {
+              "type": "object",
+              "properties": {
+                "added": { "$ref": "#/$defs/Shared6" },
+                "removed": { "$ref": "#/$defs/Shared6" },
+                "context": { "$ref": "#/$defs/Shared6" }
+              },
+              "required": ["added", "removed", "context"],
+              "additionalProperties": false
+            },
+            "highlight": {
+              "type": "object",
+              "properties": { "added": { "$ref": "#/$defs/Shared6" }, "removed": { "$ref": "#/$defs/Shared6" } },
+              "required": ["added", "removed"],
+              "additionalProperties": false
+            },
+            "lineNumber": {
+              "type": "object",
+              "properties": {
+                "text": { "$ref": "#/$defs/Shared6" },
+                "background": {
+                  "type": "object",
+                  "properties": { "added": { "$ref": "#/$defs/Shared6" }, "removed": { "$ref": "#/$defs/Shared6" } },
+                  "required": ["added", "removed"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["text", "background"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["text", "background", "highlight", "lineNumber"],
+          "additionalProperties": false
+        },
+        "find": { "$ref": "#/$defs/Shared13" },
+        "syntax": {
+          "type": "object",
+          "properties": {
+            "comment": { "$ref": "#/$defs/Shared14" },
+            "keyword": { "$ref": "#/$defs/Shared14" },
+            "function": { "$ref": "#/$defs/Shared14" },
+            "variable": { "$ref": "#/$defs/Shared14" },
+            "string": { "$ref": "#/$defs/Shared14" },
+            "number": { "$ref": "#/$defs/Shared14" },
+            "type": { "$ref": "#/$defs/Shared14" },
+            "operator": { "$ref": "#/$defs/Shared14" },
+            "punctuation": { "$ref": "#/$defs/Shared14" }
+          },
+          "required": [
+            "comment",
+            "keyword",
+            "function",
+            "variable",
+            "string",
+            "number",
+            "type",
+            "operator",
+            "punctuation"
+          ],
+          "additionalProperties": false
+        },
+        "markdown": {
+          "type": "object",
+          "properties": {
+            "text": { "$ref": "#/$defs/Shared14" },
+            "heading": { "$ref": "#/$defs/Shared14" },
+            "link": { "$ref": "#/$defs/Shared14" },
+            "linkText": { "$ref": "#/$defs/Shared14" },
+            "code": { "$ref": "#/$defs/Shared14" },
+            "blockQuote": { "$ref": "#/$defs/Shared14" },
+            "emphasis": { "$ref": "#/$defs/Shared14" },
+            "strong": { "$ref": "#/$defs/Shared14" },
+            "horizontalRule": { "$ref": "#/$defs/Shared14" },
+            "listItem": { "$ref": "#/$defs/Shared14" },
+            "listEnumeration": { "$ref": "#/$defs/Shared14" },
+            "image": { "$ref": "#/$defs/Shared14" },
+            "imageText": { "$ref": "#/$defs/Shared14" },
+            "codeBlock": { "$ref": "#/$defs/Shared14" }
+          },
+          "required": [
+            "text",
+            "heading",
+            "link",
+            "linkText",
+            "code",
+            "blockQuote",
+            "emphasis",
+            "strong",
+            "horizontalRule",
+            "listItem",
+            "listEnumeration",
+            "image",
+            "imageText",
+            "codeBlock"
+          ],
+          "additionalProperties": false
+        },
+        "@dialog": { "$ref": "#/$defs/Shared15" }
+      },
+      "required": ["categorical", "text", "background", "border", "scrollbar", "diff", "syntax", "markdown"],
+      "additionalProperties": false
+    },
+    "Shared27": {
+      "type": "object",
+      "properties": {
+        "hue": {
+          "type": "object",
+          "propertyNames": { "type": "string", "minLength": 1 },
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "string", "pattern": "^\\$hue\\..+$" },
+              {
+                "type": "object",
+                "properties": {
+                  "100": { "$ref": "#/$defs/Shared7" },
+                  "200": { "$ref": "#/$defs/Shared7" },
+                  "300": { "$ref": "#/$defs/Shared7" },
+                  "400": { "$ref": "#/$defs/Shared7" },
+                  "500": { "$ref": "#/$defs/Shared7" },
+                  "600": { "$ref": "#/$defs/Shared7" },
+                  "700": { "$ref": "#/$defs/Shared7" },
+                  "800": { "$ref": "#/$defs/Shared7" },
+                  "900": { "$ref": "#/$defs/Shared7" }
+                },
+                "required": ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "categorical": { "anyOf": [{ "$ref": "#/$defs/Shared4" }, { "$ref": "#/$defs/Shared2" }] },
+        "text": { "$ref": "#/$defs/Shared16" },
+        "background": { "$ref": "#/$defs/Shared20" },
+        "border": { "$ref": "#/$defs/Shared22" },
+        "scrollbar": { "$ref": "#/$defs/Shared23" },
+        "diff": { "$ref": "#/$defs/Shared24" },
+        "find": { "$ref": "#/$defs/Shared13" },
+        "syntax": { "$ref": "#/$defs/Shared25" },
+        "markdown": { "$ref": "#/$defs/Shared26" },
+        "@dialog": { "$ref": "#/$defs/Shared15" }
+      },
+      "required": ["hue"],
+      "additionalProperties": false
+    },
+    "Shared28": { "anyOf": [{ "$ref": "#/$defs/Shared27" }, { "$ref": "#/$defs/Shared2" }] },
+    "V1colorValue": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color value (same for dark and light)"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "ANSI color code (0-255, same for dark and light)"
+        },
+        { "type": "string", "enum": ["none"], "description": "No color (uses terminal default)" },
+        {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
+          "description": "Reference to another color in the theme or defs"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dark": {
+              "oneOf": [
+                { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Hex color value for dark mode" },
+                { "type": "integer", "minimum": 0, "maximum": 255, "description": "ANSI color code for dark mode" },
+                { "type": "string", "enum": ["none"], "description": "No color (uses terminal default)" },
+                {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
+                  "description": "Reference to another color for dark mode"
+                }
+              ]
+            },
+            "light": {
+              "oneOf": [
+                { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Hex color value for light mode" },
+                { "type": "integer", "minimum": 0, "maximum": 255, "description": "ANSI color code for light mode" },
+                { "type": "string", "enum": ["none"], "description": "No color (uses terminal default)" },
+                {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
+                  "description": "Reference to another color for light mode"
+                }
+              ]
+            }
+          },
+          "required": ["dark", "light"],
+          "additionalProperties": false,
+          "description": "Separate colors for dark and light modes"
+        }
+      ]
+    }
+  }
+}

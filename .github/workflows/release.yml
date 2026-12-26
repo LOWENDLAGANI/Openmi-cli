@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (defaults to packages/cli/package.json)
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - name: Resolve release version
+        id: meta
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            version="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF#refs/tags/v}"
+          else
+            version=$(node -p "require('./packages/cli/package.json').version")
+          fi
+          version="${version#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build CLI for all targets
+        env:
+          OPENMI_VERSION: ${{ steps.meta.outputs.version }}
+          OPENMI_CHANNEL: latest
+        run: bun run --cwd packages/cli build -- --skip-web-ui
+      - name: Pack npm packages and archives
+        env:
+          OPENMI_VERSION: ${{ steps.meta.outputs.version }}
+          OPENMI_CHANNEL: latest
+        run: bun run --cwd packages/cli pack
+      - name: Publish npm packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          tag="latest"
+          if [[ "${{ steps.meta.outputs.version }}" == *-* ]]; then
+            tag="next"
+          fi
+          # Publish platform binary packages before the wrapper package so optionalDependencies resolve immediately.
+          for file in dist/npm/minetallestmc-openmi-darwin-*.tgz dist/npm/minetallestmc-openmi-linux-*.tgz dist/npm/minetallestmc-openmi-windows-*.tgz; do
+            [ -e "$file" ] || continue
+            npm publish "$file" --access public --tag "$tag"
+          done
+          for file in dist/npm/minetallestmc-openmi-[0-9]*.tgz; do
+            [ -e "$file" ] || continue
+            npm publish "$file" --access public --tag "$tag"
+          done
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/archives/*
+          generate_release_notes: true
