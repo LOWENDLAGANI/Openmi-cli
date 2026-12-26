@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+      - name: Typecheck CLI stack
+        run: |
+          for pkg in util schema protocol client plugin core server ui theme tui cli; do
+            echo "::group::typecheck packages/$pkg"
+            bun run --cwd "packages/$pkg" typecheck
+            echo "::endgroup::"
+          done
+      - name: Run CLI stack tests
+        run: |
+          bun test --cwd packages/client
+          bun test --cwd packages/cli test/import-boundaries.test.ts test/import-claude.test.ts test/skills.test.ts test/login-alias.test.ts test/debug-paths.test.ts test/config.test.ts
+          bun test --cwd packages/core test/config/compat.test.ts test/instruction-discovery.test.ts test/session-cwd-instructions.test.ts
+          bun test --cwd packages/server test/cors.test.ts test/etag.test.ts
+          bun test --cwd packages/tui test/util/usage-limits.test.ts
+      - name: CLI help smoke test
+        run: bun run --cwd packages/cli src/index.ts --help > /dev/null

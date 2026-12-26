@@ -1,0 +1,625 @@
+export * as OpenmiCloud from "./openmi-cloud.js"
+
+import fs from "node:fs/promises"
+import path from "node:path"
+import { Global } from "@opencode/util/global"
+
+/** Production Openmi Cloud backend (Supabase project). */
+export const DEFAULT_API_URL = "https://umjlmqeghfrfpduhkits.supabase.co"
+/** Public publishable key for the production Supabase project; safe to embed in clients. */
+export const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_5VfWWlMRio4X-dCfq8IZnw_oYPbh6db"
+
+export const VERIFY_URL = "https://www.openmi.space/verify"
+export const WEBSITE_URL = "https://www.openmi.space"
+export const PAY_URL = "https://www.openmi.space/pay"
+export const PROVIDER_URL = "https://www.openmi.space/provider"
+export const DOCS_URL = "https://www.openmi.space/docs"
+
+export class CloudError extends Error {
+  readonly status?: number
+  readonly code?: string
+  readonly retryable: boolean
+
+  constructor(message: string, options: { status?: number; code?: string; retryable?: boolean } = {}) {
+    super(message)
+    this.name = "OpenmiCloudError"
+    this.status = options.status
+    this.code = options.code
+    this.retryable = options.retryable ?? false
+  }
+}
+
+export interface Credentials {
+  access_token: string
+  refresh_token: string
+  /** Unix epoch seconds. 0 means unknown (derived from the JWT `exp` claim). */
+  expires_at: number
+  user_id?: string
+  email?: string
+  api_base_url?: string
+}
+
+export interface OpenmiModel {
+  id: string
+  label?: string
+  display_name?: string
+  description?: string
+  context_window?: number
+  token_multiplier?: number
+  credit_cost?: number
+  paid_only?: boolean
+  ultra_only?: boolean
+  free_unlimited?: boolean
+  supports_vision?: boolean
+  requires_data_consent?: boolean
+  data_consent_accepted?: boolean
+  is_byok?: boolean
+  provider_name?: string
+  active?: boolean
+}
+
+export interface OpenmiCredits {
+  balance: number
+  plan: string
+  wallet_credit?: number
+  quota_wallet?: number
+  pass_quota_remaining?: number
+  pass_quota_total?: number
+  daily_limit?: number | null
+  daily_tokens_used?: number
+  daily_token_limit?: number | null
+  free_starter_quota?: number | null
+  starter_quota_granted?: boolean
+  is_paid?: boolean
+  has_paid?: boolean
+  paid_until?: string | null
+  pass_expires_at?: string | null
+  active_model?: string | null
+  payment_link?: string | null
+  pay_url?: string | null
+  provider_url?: string | null
+  [key: string]: unknown
+}
+
+export interface DeviceStart {
+  device_code: string
+  user_code: string
+  verify_url: string
+  expires_in: number
+  interval: number
+}
+
+export type DevicePoll =
+  | { status: "pending"; interval?: number }
+  | { status: "slow_down"; interval?: number }
+  | { status: "denied" }
+  | { status: "expired" }
+  | { status: "approved"; credentials: Credentials }
+
+export interface WebSearchResult {
+  title: string
+  url: string
+  snippet: string
+  published?: string
+}
+
+export function apiBaseUrl(): string {
+  return (process.env.OPENMI_API_URL?.trim() || DEFAULT_API_URL).replace(/\/+$/, "")
+}
+
+export function supabaseAnonKey(): string {
+  return process.env.OPENMI_SUPABASE_ANON_KEY?.trim() || DEFAULT_SUPABASE_ANON_KEY
+}
+
+export function credentialsPath(): string {
+  const explicit = process.env.OPENMI_CREDENTIALS_FILE?.trim()
+  return explicit || path.join(Global.Path.config, "credentials.json")
+}
+
+function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000)
+}
+
+/** Reads the `exp` claim (unix seconds) from a JWT without verifying it. */
+export function jwtExpiry(token: string): number | undefined {
+  const payload = token.split(".")[1]
+  if (!payload) return undefined
+  try {
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/")
+    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4)
+    const decoded = JSON.parse(Buffer.from(padded, "base64").toString("utf8")) as { exp?: unknown; sub?: unknown }
+    return typeof decoded.exp === "number" && decoded.exp > 0 ? decoded.exp : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function tokenExpiry(credentials: Credentials): number {
+  if (credentials.expires_at > 0) return credentials.expires_at
+  return jwtExpiry(credentials.access_token) ?? 0
+}
+
+export function isExpired(credentials: Credentials, skewSeconds = 60): boolean {
+  const expiry = tokenExpiry(credentials)
+  if (expiry === 0) return false
+  return nowSeconds() + skewSeconds >= expiry
+}
+
+export async function readCredentials(): Promise<Credentials | undefined> {
+  let raw: string
+  try {
+    raw = await fs.readFile(credentialsPath(), "utf8")
+  } catch {
+    return undefined
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<Credentials>
+    if (typeof parsed?.access_token !== "string" || parsed.access_token.length === 0) return undefined
+    return {
+      access_token: parsed.access_token,
+      refresh_token: typeof parsed.refresh_token === "string" ? parsed.refresh_token : "",
+      expires_at: typeof parsed.expires_at === "number" && Number.isFinite(parsed.expires_at) ? parsed.expires_at : 0,
+      ...(typeof parsed.user_id === "string" && parsed.user_id ? { user_id: parsed.user_id } : {}),
+      ...(typeof parsed.email === "string" && parsed.email ? { email: parsed.email } : {}),
+      ...(typeof parsed.api_base_url === "string" && parsed.api_base_url ? { api_base_url: parsed.api_base_url } : {}),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export async function writeCredentials(credentials: Credentials): Promise<void> {
+  const target = credentialsPath()
+  await fs.mkdir(path.dirname(target), { recursive: true })
+  const temporary = `${target}.${process.pid}.${Date.now()}.tmp`
+  await fs.writeFile(temporary, `${JSON.stringify(credentials, null, 2)}\n`, { mode: 0o600 })
+  await fs.rename(temporary, target)
+  await fs.chmod(target, 0o600).catch(() => {})
+}
+
+export async function clearCredentials(): Promise<void> {
+  await fs.rm(credentialsPath(), { force: true }).catch(() => {})
+}
+
+function headersWithAuth(token?: string, extra?: Record<string, string>): Headers {
+  const headers = new Headers(extra)
+  headers.set("apikey", supabaseAnonKey())
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  return headers
+}
+
+function errorMessageFrom(body: unknown, fallback: string): string {
+  if (!body || typeof body !== "object") return fallback
+  const record = body as Record<string, unknown>
+  for (const key of ["message", "msg", "error_description", "error"]) {
+    const value = record[key]
+    if (typeof value === "string" && value.trim()) return value.trim()
+  }
+  return fallback
+}
+
+async function parseBody(response: Response): Promise<unknown> {
+  const text = await response.text().catch(() => "")
+  if (!text) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+async function postJson(input: {
+  path: string
+  body: unknown
+  token?: string
+  signal?: AbortSignal
+  timeoutMs?: number
+}): Promise<Response> {
+  const signal = input.timeoutMs
+    ? AbortSignal.any([input.signal ?? new AbortController().signal, AbortSignal.timeout(input.timeoutMs)])
+    : input.signal
+  return fetch(`${apiBaseUrl()}${input.path}`, {
+    method: "POST",
+    headers: headersWithAuth(input.token, { "content-type": "application/json" }),
+    body: JSON.stringify(input.body),
+    signal,
+  })
+}
+
+const refreshing = new Map<string, Promise<Credentials>>()
+
+async function refreshCredentials(credentials: Credentials): Promise<Credentials> {
+  if (!credentials.refresh_token) {
+    throw new CloudError("Your Openmi session has expired. Run `openmi login` to sign in again.", {
+      status: 401,
+      code: "unauthorized",
+    })
+  }
+  const key = `${apiBaseUrl()}:${credentials.refresh_token}`
+  const existing = refreshing.get(key)
+  if (existing) return existing
+  const promise = (async () => {
+    let response: Response
+    try {
+      response = await postJson({
+        path: "/auth/v1/token?grant_type=refresh_token",
+        body: { refresh_token: credentials.refresh_token },
+        timeoutMs: 20_000,
+      })
+    } catch (cause) {
+      throw new CloudError(
+        `Could not reach Openmi Cloud to refresh your session: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { code: "network", retryable: true },
+      )
+    }
+    const body = await parseBody(response)
+    if (!response.ok) {
+      if (response.status === 400 || response.status === 401) {
+        throw new CloudError("Your Openmi session has expired. Run `openmi login` to sign in again.", {
+          status: 401,
+          code: "unauthorized",
+        })
+      }
+      throw new CloudError(errorMessageFrom(body, `Could not refresh your Openmi session (HTTP ${response.status}).`), {
+        status: response.status,
+        retryable: response.status >= 500 || response.status === 429,
+      })
+    }
+    const record = (body ?? {}) as Record<string, unknown>
+    const accessToken = typeof record.access_token === "string" ? record.access_token : ""
+    if (!accessToken) throw new CloudError("Openmi Cloud returned an invalid session refresh response.", { code: "invalid_response" })
+    const expiresAt =
+      typeof record.expires_at === "number" && record.expires_at > 0
+        ? Math.floor(record.expires_at)
+        : typeof record.expires_in === "number" && record.expires_in > 0
+          ? nowSeconds() + Math.floor(record.expires_in)
+          : (jwtExpiry(accessToken) ?? 0)
+    const next: Credentials = {
+      ...credentials,
+      access_token: accessToken,
+      refresh_token: typeof record.refresh_token === "string" && record.refresh_token ? record.refresh_token : credentials.refresh_token,
+      expires_at: expiresAt,
+      api_base_url: apiBaseUrl(),
+    }
+    await writeCredentials(next)
+    return next
+  })().finally(() => refreshing.delete(key))
+  refreshing.set(key, promise)
+  return promise
+}
+
+/** Returns valid stored credentials, refreshing the access token when it is about to expire. */
+export async function getCredentials(): Promise<Credentials | undefined> {
+  const credentials = await readCredentials()
+  if (!credentials) return undefined
+  if (!isExpired(credentials)) return credentials
+  return refreshCredentials(credentials)
+}
+
+/** Throws a friendly error when the user is not signed in to Openmi Cloud. */
+export async function requireCredentials(): Promise<Credentials> {
+  const credentials = await getCredentials()
+  if (!credentials) {
+    throw new CloudError("You are not signed in to Openmi. Run `openmi login` to sign in.", {
+      status: 401,
+      code: "not_signed_in",
+    })
+  }
+  return credentials
+}
+
+export async function startDeviceLogin(clientType: "cli" | "desktop" = "cli"): Promise<DeviceStart> {
+  let response: Response
+  try {
+    response = await postJson({
+      path: "/functions/v1/cli-auth/start",
+      body: { client_type: clientType },
+      timeoutMs: 20_000,
+    })
+  } catch (cause) {
+    throw new CloudError(
+      `Could not reach Openmi Cloud: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { code: "network", retryable: true },
+    )
+  }
+  const body = (await parseBody(response)) as Record<string, unknown> | undefined
+  if (!response.ok) {
+    throw new CloudError(errorMessageFrom(body, `Could not start Openmi login (HTTP ${response.status}).`), {
+      status: response.status,
+      code: typeof body?.error === "string" ? body.error : undefined,
+      retryable: response.status >= 500 || response.status === 429,
+    })
+  }
+  const deviceCode = typeof body?.device_code === "string" ? body.device_code : ""
+  const userCode = typeof body?.user_code === "string" ? body.user_code : ""
+  if (!deviceCode || !userCode) throw new CloudError("Openmi Cloud returned an invalid login response.", { code: "invalid_response" })
+  const verifyUrl =
+    typeof body?.verify_url === "string" && body.verify_url
+      ? body.verify_url
+      : `${VERIFY_URL}?code=${encodeURIComponent(userCode)}&client=${encodeURIComponent(clientType)}`
+  return {
+    device_code: deviceCode,
+    user_code: userCode,
+    verify_url: verifyUrl,
+    expires_in: typeof body?.expires_in === "number" ? body.expires_in : 600,
+    interval: typeof body?.interval === "number" ? body.interval : 5,
+  }
+}
+
+export async function pollDeviceLogin(deviceCode: string): Promise<DevicePoll> {
+  let response: Response
+  try {
+    response = await postJson({
+      path: "/functions/v1/cli-auth/poll",
+      body: { device_code: deviceCode },
+      timeoutMs: 20_000,
+    })
+  } catch (cause) {
+    throw new CloudError(
+      `Could not reach Openmi Cloud: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { code: "network", retryable: true },
+    )
+  }
+  const body = (await parseBody(response)) as Record<string, unknown> | undefined
+  const status = typeof body?.status === "string" ? body.status : ""
+  if (status === "pending") {
+    return { status: "pending", interval: typeof body?.interval === "number" ? body.interval : undefined }
+  }
+  if (status === "slow_down") {
+    return { status: "slow_down", interval: typeof body?.interval === "number" ? body.interval : undefined }
+  }
+  if (status === "denied") return { status: "denied" }
+  if (status === "approved") {
+    const accessToken = typeof body?.access_token === "string" ? body.access_token : ""
+    if (!accessToken) throw new CloudError("Openmi Cloud approved the login without a token.", { code: "invalid_response" })
+    const refreshToken = typeof body?.refresh_token === "string" ? body.refresh_token : ""
+    const user = (body?.user && typeof body.user === "object" ? body.user : {}) as Record<string, unknown>
+    const expiresAt =
+      typeof body?.expires_at === "number" && body.expires_at > 0
+        ? Math.floor(body.expires_at)
+        : (jwtExpiry(accessToken) ?? 0)
+    return {
+      status: "approved",
+      credentials: {
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        expires_at: expiresAt,
+        ...(typeof user.id === "string" && user.id ? { user_id: user.id } : {}),
+        ...(typeof user.email === "string" && user.email ? { email: user.email } : {}),
+        api_base_url: apiBaseUrl(),
+      },
+    }
+  }
+  if (status === "expired" || response.status === 410 || response.status === 404) return { status: "expired" }
+  throw new CloudError(errorMessageFrom(body, `Openmi login failed (HTTP ${response.status}).`), {
+    status: response.status,
+    code: typeof body?.error === "string" ? body.error : undefined,
+    retryable: response.status >= 500 || response.status === 429,
+  })
+}
+
+export interface CloudUser {
+  id: string
+  email?: string
+  created_at?: string
+  user_metadata?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export async function whoami(): Promise<CloudUser | undefined> {
+  const credentials = await getCredentials()
+  if (!credentials) return undefined
+  const response = await fetch(`${apiBaseUrl()}/auth/v1/user`, {
+    headers: headersWithAuth(credentials.access_token),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (response.status === 401 || response.status === 403) {
+    // The access token may have been revoked; retry once with a forced refresh.
+    const refreshed = await refreshCredentials(credentials)
+    const retry = await fetch(`${apiBaseUrl()}/auth/v1/user`, {
+      headers: headersWithAuth(refreshed.access_token),
+      signal: AbortSignal.timeout(20_000),
+    })
+    if (!retry.ok) throw new CloudError("Your Openmi session has expired. Run `openmi login` to sign in again.", { status: 401, code: "unauthorized" })
+    return parseUser(await parseBody(retry))
+  }
+  if (!response.ok) {
+    throw new CloudError(`Could not load your Openmi account (HTTP ${response.status}).`, { status: response.status })
+  }
+  return parseUser(await parseBody(response))
+}
+
+function parseUser(body: unknown): CloudUser | undefined {
+  if (!body || typeof body !== "object") return undefined
+  const user = body as Record<string, unknown>
+  const id = typeof user.id === "string" ? user.id : typeof user.sub === "string" ? user.sub : ""
+  if (!id) return undefined
+  return {
+    ...user,
+    id,
+    ...(typeof user.email === "string" ? { email: user.email } : {}),
+    ...(typeof user.created_at === "string" ? { created_at: user.created_at } : {}),
+    ...(user.user_metadata && typeof user.user_metadata === "object"
+      ? { user_metadata: user.user_metadata as Record<string, unknown> }
+      : {}),
+  }
+}
+
+const NEW_USER_SIGNUP_WINDOW_MS = 15 * 60 * 1000
+
+/**
+ * Records `signup_platform` on brand-new Openmi accounts (same 15 minute window as the Android client).
+ * Best effort: failures never block login.
+ */
+export async function stampSignupPlatform(platform = "cli"): Promise<boolean> {
+  try {
+    const credentials = await getCredentials()
+    if (!credentials) return false
+    const user = await whoami()
+    if (!user) return false
+    const existing = typeof user.user_metadata?.signup_platform === "string" ? user.user_metadata.signup_platform.trim() : ""
+    if (existing) return false
+    const created = user.created_at ? Date.parse(user.created_at) : Number.NaN
+    if (!Number.isFinite(created)) return false
+    const age = Date.now() - created
+    if (age < -60_000 || age > NEW_USER_SIGNUP_WINDOW_MS) return false
+    const response = await fetch(`${apiBaseUrl()}/auth/v1/user`, {
+      method: "PUT",
+      headers: headersWithAuth(credentials.access_token, { "content-type": "application/json" }),
+      body: JSON.stringify({ data: { signup_platform: platform } }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export async function trackEvent(event: string, props: Record<string, unknown> = {}, pathValue = ""): Promise<void> {
+  try {
+    await postJson({
+      path: "/functions/v1/track",
+      body: { event, path: pathValue, props },
+      timeoutMs: 10_000,
+    })
+  } catch {
+    // Analytics are best effort.
+  }
+}
+
+export async function logout(): Promise<{ remote: boolean }> {
+  const credentials = await readCredentials()
+  await clearCredentials()
+  if (!credentials) return { remote: false }
+  try {
+    const response = await fetch(`${apiBaseUrl()}/auth/v1/logout?scope=local`, {
+      method: "POST",
+      headers: headersWithAuth(credentials.access_token),
+      signal: AbortSignal.timeout(8_000),
+    })
+    return { remote: response.ok }
+  } catch {
+    return { remote: false }
+  }
+}
+
+export async function fetchModels(token?: string | null): Promise<OpenmiModel[]> {
+  const request = (bearer?: string | null) =>
+    fetch(`${apiBaseUrl()}/functions/v1/models`, {
+      headers: headersWithAuth(bearer ?? undefined, { accept: "application/json" }),
+      signal: AbortSignal.timeout(20_000),
+    })
+  let credentials: Credentials | undefined
+  if (token === undefined) {
+    try {
+      credentials = await getCredentials()
+    } catch {
+      credentials = undefined
+    }
+  }
+  const bearer = token === undefined ? credentials?.access_token : token
+  let response = await request(bearer)
+  if ((response.status === 401 || response.status === 403) && bearer) {
+    response = await request(undefined)
+  }
+  if (!response.ok) {
+    throw new CloudError(`Could not load Openmi models (HTTP ${response.status}).`, {
+      status: response.status,
+      retryable: response.status >= 500 || response.status === 429,
+    })
+  }
+  const body = await parseBody(response)
+  if (!Array.isArray(body)) return []
+  return body.filter((item): item is OpenmiModel => {
+    return Boolean(item && typeof item === "object" && typeof (item as OpenmiModel).id === "string" && (item as OpenmiModel).id)
+  })
+}
+
+export async function fetchCredits(): Promise<OpenmiCredits> {
+  const credentials = await requireCredentials()
+  const response = await fetch(`${apiBaseUrl()}/functions/v1/credits`, {
+    headers: headersWithAuth(credentials.access_token, { accept: "application/json" }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  const body = await parseBody(response)
+  if (response.status === 401) {
+    throw new CloudError("Your Openmi session has expired. Run `openmi login` to sign in again.", { status: 401, code: "unauthorized" })
+  }
+  if (!response.ok) {
+    throw new CloudError(errorMessageFrom(body, `Could not load your Openmi credits (HTTP ${response.status}).`), {
+      status: response.status,
+      retryable: response.status >= 500 || response.status === 429,
+    })
+  }
+  return body as OpenmiCredits
+}
+
+export async function searchWeb(
+  input: { query: string; max_results?: number; domains?: string[]; recency?: string },
+  signal?: AbortSignal,
+): Promise<WebSearchResult[]> {
+  const credentials = await requireCredentials()
+  const response = await postJson({
+    path: "/functions/v1/search",
+    body: input,
+    token: credentials.access_token,
+    signal,
+    timeoutMs: 25_000,
+  })
+  const body = (await parseBody(response)) as { results?: unknown; message?: string; error?: string } | undefined
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new CloudError("Your Openmi session has expired. Run `openmi login` to sign in again.", { status: 401, code: "unauthorized" })
+    }
+    throw new CloudError(errorMessageFrom(body, `Openmi web search failed (HTTP ${response.status}).`), {
+      status: response.status,
+      retryable: response.status >= 500 || response.status === 429,
+    })
+  }
+  if (!Array.isArray(body?.results)) return []
+  return body.results.flatMap((raw): WebSearchResult[] => {
+    if (!raw || typeof raw !== "object") return []
+    const item = raw as Record<string, unknown>
+    if (typeof item.url !== "string") return []
+    return [
+      {
+        url: item.url,
+        title: typeof item.title === "string" ? item.title : item.url,
+        snippet: typeof item.snippet === "string" ? item.snippet : typeof item.content === "string" ? item.content : "",
+        ...(typeof item.published === "string" ? { published: item.published } : {}),
+      },
+    ]
+  })
+}
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant" | "tool"
+  content: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>
+}
+
+export interface ChatTool {
+  type: "function"
+  function: { name: string; description?: string; parameters: unknown }
+}
+
+export interface ChatRequest {
+  model: string
+  stream: true
+  messages: ChatMessage[]
+  reasoning_effort?: "low" | "medium" | "high"
+  allowed_tools?: string[]
+  tools?: ChatTool[]
+}
+
+export async function chat(request: ChatRequest, signal?: AbortSignal): Promise<Response> {
+  const credentials = await requireCredentials()
+  return fetch(`${apiBaseUrl()}/functions/v1/chat`, {
+    method: "POST",
+    headers: headersWithAuth(credentials.access_token, {
+      "content-type": "application/json",
+      accept: "text/event-stream",
+    }),
+    body: JSON.stringify(request),
+    signal,
+  })
+}

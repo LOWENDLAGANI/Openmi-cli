@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Openmi support
+    url: https://www.openmi.space/support
+    about: For support, troubleshooting, and how-to questions.
+  - name: Openmi docs
+    url: https://www.openmi.space/docs
+    about: Guides, commands, configuration, and troubleshooting.
