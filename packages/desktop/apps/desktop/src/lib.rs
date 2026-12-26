@@ -538,6 +538,7 @@ pub fn run_native() {
     opencode_storage::native::configure_thread_tag(procwatch::alloc::tag_thread);
     opencode_kit::configure_thread_tag(procwatch::alloc::tag_thread);
     browser_pane::configure_thread_tag(procwatch::alloc::tag_thread);
+    crate::workspace::system::cloud_analytics::emit_app_open();
     opencode_plugin_runtime::tasks::configure_thread_tag(procwatch::alloc::tag_thread);
     // Release idle TLS libzstd contexts on all native platforms (and collect Linux mimalloc heaps)
     // before shared task-pool workers (`opencode-fetch`, `opencode-write`, `bg-drop`, plugin/restore

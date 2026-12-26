@@ -32,7 +32,10 @@ export class Model implements LanguageModelV3 {
   readonly provider = Provider.ID.openmi
   readonly supportedUrls = {}
 
-  constructor(readonly modelId: string) {}
+  constructor(
+    readonly modelId: string,
+    readonly modelTier = "unknown",
+  ) {}
 
   async doGenerate(_options: LanguageModelV3CallOptions): Promise<never> {
     throw new Error("Openmi Cloud models only support streaming")
@@ -57,6 +60,8 @@ export class Model implements LanguageModelV3 {
     }
 
     if (!response.ok) throw await httpError(response, url, request)
+
+    void OpenmiCloud.trackModel(this.modelId, this.modelTier)
 
     const reader = response.body?.getReader()
     if (!reader) throw new Error("Openmi Cloud returned an empty response stream.")

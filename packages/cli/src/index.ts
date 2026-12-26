@@ -19,6 +19,7 @@ import { EffectFlock } from "@opencode/util/effect-flock"
 import { Heap } from "./heap"
 import { CpuProfile } from "./cpu-profile"
 import { ShutdownDeadline } from "./shutdown-deadline"
+import { OpenmiCloud } from "@opencode/util/openmi-cloud"
 
 // Keep requests to the local service off any proxy. Bun reads lowercase `no_proxy` alone whenever it is set, so both
 // spellings get the same merged list.
@@ -154,6 +155,26 @@ Effect.gen(function* () {
     local: OPENMI_LOCAL,
     args: loggedArgs,
   })
+  OpenmiCloud.setClientVersion(OPENMI_VERSION)
+  const firstArg = args[0] ?? ""
+  const skipTelemetry =
+    firstArg === "--version" ||
+    firstArg === "-v" ||
+    firstArg === "--help" ||
+    firstArg === "-h" ||
+    firstArg === "service" ||
+    firstArg === "debug"
+  if (!skipTelemetry) {
+    const mode = firstArg === "" || firstArg.startsWith("-") ? "tui" : firstArg
+    void OpenmiCloud.trackEvent("app_open", {
+      channel: OPENMI_CHANNEL,
+      artifact: OPENMI_ARTIFACT,
+      mode,
+    })
+    if (mode === "tui" || mode === "run" || mode === "mini" || mode === "acp") {
+      void OpenmiCloud.trackFeature(mode === "run" ? "headless" : mode)
+    }
+  }
   if (yield* StartupUpdate.ensureUpToDate(args)) return
   return yield* Runtime.run(Commands, Handlers, { version: OPENMI_VERSION })
 }).pipe(

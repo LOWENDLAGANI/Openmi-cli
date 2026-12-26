@@ -13,3 +13,5 @@ pub mod notifications;
 pub mod open_in;
 pub mod sounds;
 pub mod speech;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cloud_analytics;

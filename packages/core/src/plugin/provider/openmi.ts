@@ -40,6 +40,7 @@ export const OpenmiPlugin = define({
   effect: Effect.fn("OpenmiPlugin")(function* (ctx) {
     const state = {
       models: FALLBACK_MODELS.map(toModelInfo),
+      tiers: buildTierMap(FALLBACK_MODELS),
     }
 
     yield* ctx.provider.transform((editor) => {
@@ -67,7 +68,8 @@ export const OpenmiPlugin = define({
         Effect.sync(() => {
           if (evt.package !== PACKAGE) return
           evt.sdk = {
-            languageModel: (modelID: string) => new OpenmiLanguageModel.Model(modelID),
+            languageModel: (modelID: string) =>
+              new OpenmiLanguageModel.Model(modelID, state.tiers.get(modelID) ?? "unknown"),
           }
         }),
       { providerID: ID },
@@ -76,7 +78,8 @@ export const OpenmiPlugin = define({
       "language",
       (evt) =>
         Effect.sync(() => {
-          evt.language = new OpenmiLanguageModel.Model(evt.model.modelID ?? evt.model.id)
+          const modelID = evt.model.modelID ?? evt.model.id
+          evt.language = new OpenmiLanguageModel.Model(modelID, state.tiers.get(modelID) ?? "unknown")
         }),
       { providerID: ID },
     )
@@ -90,6 +93,7 @@ export const OpenmiPlugin = define({
       lastKey = key
       lastLoad = now
       const remote = yield* Effect.promise(loadCatalog)
+      state.tiers = buildTierMap(remote)
       const next = remote.map(toModelInfo)
       if (sameModels(state.models, next)) return
       state.models = next
@@ -130,6 +134,15 @@ function toModelInfo(model: OpenmiCloud.OpenmiModel): Model.Info {
     status: "active",
     enabled: true,
   }
+}
+
+function buildTierMap(models: readonly OpenmiCloud.OpenmiModel[]): Map<string, string> {
+  return new Map(
+    models.map((model) => [
+      model.id,
+      model.is_byok ? "byok" : model.ultra_only || model.paid_only ? "paid" : "free_pool",
+    ]),
+  )
 }
 
 function sameModels(left: readonly Model.Info[], right: readonly Model.Info[]) {

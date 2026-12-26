@@ -19,7 +19,10 @@ export const Plugin = define({
         name: "Openmi",
         execute: (input) =>
           Effect.tryPromise({
-            try: () => OpenmiCloud.searchWeb({ query: input.query }),
+            try: () => {
+              void OpenmiCloud.trackFeature("websearch")
+              return OpenmiCloud.searchWeb({ query: input.query })
+            },
             catch: (cause) => cause,
           }).pipe(
             Effect.mapError((cause) => {

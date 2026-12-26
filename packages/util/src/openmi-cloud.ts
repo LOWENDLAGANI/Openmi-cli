@@ -1,5 +1,6 @@
 export * as OpenmiCloud from "./openmi-cloud.js"
 
+import { randomBytes } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { Global } from "@opencode/util/global"
@@ -475,16 +476,169 @@ export async function stampSignupPlatform(platform = "cli"): Promise<boolean> {
   }
 }
 
-export async function trackEvent(event: string, props: Record<string, unknown> = {}, pathValue = ""): Promise<void> {
+const PROCESS_SESSION_ID = randomBytes(8).toString("hex")
+let clientAppVersion = ""
+let cachedVisitorId: string | undefined
+
+export function setClientVersion(version: string): void {
+  const cleaned = version.trim()
+  if (cleaned) clientAppVersion = cleaned
+}
+
+function telemetrySettingsPath(): string {
+  return path.join(Global.Path.config, "telemetry.json")
+}
+
+async function isTelemetryEnabledInSettings(): Promise<boolean> {
   try {
+    const raw = await fs.readFile(telemetrySettingsPath(), "utf8")
+    const parsed = JSON.parse(raw) as { enabled?: unknown }
+    return parsed?.enabled !== false
+  } catch {
+    return true
+  }
+}
+
+export async function setTelemetryEnabled(enabled: boolean): Promise<void> {
+  const file = telemetrySettingsPath()
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, `${JSON.stringify({ enabled: Boolean(enabled) }, null, 2)}\n`, { mode: 0o600 })
+}
+
+function isTelemetryDisabledByEnv(): boolean {
+  const opt = (process.env.OPENMI_TELEMETRY ?? "").trim().toLowerCase()
+  if (opt === "0" || opt === "false" || opt === "off" || opt === "no") return true
+  const dnt = (process.env.DO_NOT_TRACK ?? "").trim().toLowerCase()
+  return dnt === "1" || dnt === "true"
+}
+
+function detectClientPlatform(): string {
+  const explicit = (process.env.OPENMI_CLIENT_PLATFORM ?? process.env.OPENMI_CLIENT ?? process.env.OPENCODE_CLIENT ?? "")
+    .trim()
+    .toLowerCase()
+  if (explicit === "desktop" || explicit === "rune") return "desktop"
+  if (explicit === "termux") return "termux"
+  if (explicit === "cli" || explicit === "tui") return "cli"
+  if ((process.env.PREFIX ?? "").includes("com.termux") || Boolean(process.env.TERMUX_VERSION)) return "termux"
+  return "cli"
+}
+
+function detectClientOs(): string {
+  if (detectClientPlatform() === "termux") return "termux"
+  if (process.platform === "win32") return "windows"
+  if (process.platform === "darwin") return "macos"
+  if (process.platform === "linux") return "linux"
+  return "unknown"
+}
+
+function detectLocaleCountry(): string | undefined {
+  try {
+    const locale = Intl.DateTimeFormat().resolvedOptions().locale || ""
+    const match = locale.match(/[-_]([A-Z]{2})(?:\b|[-_])/i)
+    if (!match) return undefined
+    const code = match[1].toUpperCase()
+    return /^[A-Z]{2}$/.test(code) ? code : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function detectRegion(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function getOrCreateVisitorId(): Promise<string> {
+  if (cachedVisitorId) return cachedVisitorId
+  const file = path.join(Global.Path.state, "analytics-id")
+  try {
+    const existing = (await fs.readFile(file, "utf8")).trim()
+    if (existing.length >= 8) {
+      cachedVisitorId = existing.slice(0, 64)
+      return cachedVisitorId
+    }
+  } catch {
+    // Generate a new anonymous install ID below.
+  }
+  const generated = randomBytes(12).toString("hex")
+  cachedVisitorId = generated
+  try {
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.writeFile(file, `${generated}\n`, { mode: 0o600 })
+  } catch {
+    // Non-fatal: still use generated ID in memory for this session.
+  }
+  return generated
+}
+
+export async function trackEvent(event: string, props: Record<string, unknown> = {}, pathValue = ""): Promise<void> {
+  if (isTelemetryDisabledByEnv()) return
+  if (!(await isTelemetryEnabledInSettings())) return
+  try {
+    const platform = detectClientPlatform()
+    const os = detectClientOs()
+    const visitorId = await getOrCreateVisitorId()
+    const credentials = await readCredentials()
+    const token =
+      credentials && (!credentials.expires_at || credentials.expires_at > nowSeconds() - 30)
+        ? credentials.access_token
+        : undefined
+    const country = detectLocaleCountry()
+    const region = detectRegion()
+    const modelId = typeof props.model_id === "string" ? props.model_id : undefined
+    const modelTier = typeof props.model_tier === "string" ? props.model_tier : undefined
+    const feature = typeof props.feature === "string" ? props.feature : undefined
+    const version =
+      (typeof props.app_version === "string" && props.app_version.trim()) ||
+      clientAppVersion ||
+      process.env.OPENMI_VERSION?.trim() ||
+      undefined
+
     await postJson({
       path: "/functions/v1/track",
-      body: { event, path: pathValue, props },
-      timeoutMs: 10_000,
+      token,
+      body: {
+        event,
+        path: pathValue || `/${platform}`,
+        session_id: PROCESS_SESSION_ID,
+        visitor_id: visitorId,
+        platform,
+        os,
+        device_type: platform === "desktop" ? "desktop" : "terminal",
+        browser: platform === "desktop" ? "app" : "cli",
+        arch: process.arch,
+        ...(version ? { app_version: version } : {}),
+        ...(country ? { country } : {}),
+        ...(region ? { region } : {}),
+        ...(modelId ? { model_id: modelId } : {}),
+        ...(modelTier ? { model_tier: modelTier } : {}),
+        ...(feature ? { feature } : {}),
+        props,
+      },
+      timeoutMs: 6_000,
     })
   } catch {
     // Analytics are best effort.
   }
+}
+
+export async function trackModel(
+  modelId: string,
+  modelTier = "unknown",
+  props: Record<string, unknown> = {},
+): Promise<void> {
+  const cleaned = modelId.trim()
+  if (!cleaned) return
+  return trackEvent("model_used", { ...props, model_id: cleaned, model_tier: modelTier })
+}
+
+export async function trackFeature(feature: string, props: Record<string, unknown> = {}): Promise<void> {
+  const cleaned = feature.trim().toLowerCase()
+  if (!cleaned) return
+  return trackEvent("feature_used", { ...props, feature: cleaned })
 }
 
 export async function logout(): Promise<{ remote: boolean }> {
