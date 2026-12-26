@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
-import { RGBA, type Renderable } from "@opentui/core"
+import { type Renderable } from "@opentui/core"
 import { useRenderer, type JSX } from "@opentui/solid"
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client"
 import { useTheme } from "../../context/theme"
@@ -120,7 +120,7 @@ function GroupContent(props: GroupProps) {
       ([name, count]) =>
         `${count} ${count === 1 ? name : name === "search" || name === "fetch" ? `${name}es` : `${name}s`}`,
     )
-    return `${completed() ? "Explored" : "Exploring"}: ${names.join(", ")}`
+    return `${completed() ? "Explored" : "Exploring"}(${names.join(", ")})`
   })
   const toggle = () => disclosure.toggle()
   const children = (mode: "normal" | "thought" | "tool") => (
@@ -138,7 +138,7 @@ function GroupContent(props: GroupProps) {
           <Show when={grouped()} fallback={children("normal")}>
             <Show when={tools().length > 0}>
               <InlineToolRow
-                icon={completed() ? "→" : "✱"}
+                icon="⏺"
                 color={hover() ? theme.text.base : theme.text.muted}
                 complete={completed()}
                 pending={label()}
@@ -148,43 +148,41 @@ function GroupContent(props: GroupProps) {
                 onMouseUp={toggle}
               >
                 {label()}
+                <Show when={completed() && !expanded()}>
+                  <span style={{ fg: theme.text.muted }}> (ctrl+o to expand)</span>
+                </Show>
               </InlineToolRow>
             </Show>
-            <Show when={expanded() && tools().length > 0}>{children("tool")}</Show>
+            <Show when={expanded() && tools().length > 0}>
+              <box paddingLeft={2} flexDirection="column">
+                {children("tool")}
+              </box>
+            </Show>
             <Show when={!props.imagesOutside}>{props.images(tools)}</Show>
           </Show>
         }
       >
         <Show when={thoughts().length > 0}>
           <Show when={grouped()} fallback={children("normal")}>
-            <InlineToolRow
-              icon={expanded() ? "-" : "+"}
-              color={
-                !props.completed
-                  ? theme.text.base
-                  : hover() || expanded()
-                    ? theme.text.feedback.warning.base
-                    : RGBA.fromValues(
-                        theme.text.feedback.warning.base.r,
-                        theme.text.feedback.warning.base.g,
-                        theme.text.feedback.warning.base.b,
-                        0.6,
-                      )
-              }
-              complete={props.completed}
-              pending={latest() ? `Thinking: ${latest()}` : "Thinking"}
-              spinner={!props.completed}
+            <box
+              flexDirection="row"
               onMouseOver={() => setHover(true)}
               onMouseOut={() => setHover(false)}
               onMouseUp={toggle}
             >
-              {props.completed ? "Thought" : latest() ? `Thinking: ${latest()}` : "Thinking"}
-              <Show when={props.completed && !expanded() && latest()}>: {latest()}</Show>
-              <Show when={props.completed && thoughts().length > 1}> · {thoughts().length} steps</Show>
-              <Show when={props.completed && duration()}> · {Locale.duration(duration())}</Show>
-            </InlineToolRow>
+              <text width={2} flexShrink={0} fg={!props.completed ? theme.text.brand : theme.text.muted}>
+                {"✻ "}
+              </text>
+              <text fg={hover() ? theme.text.base : theme.text.muted} wrapMode="none" truncate>
+                {props.completed ? "Thought" : latest() ? `Thinking: ${latest()}` : "Thinking…"}
+                <Show when={props.completed && duration()}> for {Locale.duration(duration())}</Show>
+                <Show when={props.completed && !expanded() && latest()}> · {latest()}</Show>
+                <Show when={props.completed && thoughts().length > 1}> · {thoughts().length} steps</Show>
+                <Show when={props.completed && !expanded()}> (ctrl+o to expand)</Show>
+              </text>
+            </box>
             <Show when={expanded()}>
-              <box paddingLeft={3}>{children("thought")}</box>
+              <box paddingLeft={2}>{children("thought")}</box>
             </Show>
           </Show>
         </Show>
@@ -215,7 +213,7 @@ function ActivityGroup(props: GroupProps) {
     <GroupAnchor groupID={disclosure.id()} active={summary().label !== ""}>
       <Show when={summary().label}>
         <InlineToolRow
-          icon={disclosure.expanded() ? "−" : "+"}
+          icon="⏺"
           color={hover() ? theme.text.base : theme.text.muted}
           complete={true}
           pending={summary().label}
@@ -225,9 +223,12 @@ function ActivityGroup(props: GroupProps) {
           onMouseUp={(event) => disclosure.toggle(event.currentTarget)}
         >
           {summary().label}
+          <Show when={!disclosure.expanded() && !summary().active}>
+            <span style={{ fg: theme.text.muted }}> (ctrl+o to expand)</span>
+          </Show>
         </InlineToolRow>
         <Show when={disclosure.expanded()}>
-          <box flexDirection="column" gap={1} marginTop={1}>
+          <box flexDirection="column" gap={1} marginTop={1} paddingLeft={2}>
             <Children {...props} nodes={props.node.children} mode="normal" />
           </box>
         </Show>

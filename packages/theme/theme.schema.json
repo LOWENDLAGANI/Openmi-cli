@@ -246,6 +246,7 @@
             "base": { "$ref": "#/$defs/Shared8" },
             "muted": { "$ref": "#/$defs/Shared8" },
             "faint": { "$ref": "#/$defs/Shared8" },
+            "brand": { "$ref": "#/$defs/Shared8" },
             "selection": { "$ref": "#/$defs/Shared8" },
             "action": { "$ref": "#/$defs/Shared17" },
             "formfield": { "$ref": "#/$defs/Shared18" },
@@ -322,7 +323,15 @@
     },
     "Shared22": {
       "anyOf": [
-        { "type": "object", "properties": { "base": { "$ref": "#/$defs/Shared8" } }, "additionalProperties": false },
+        {
+          "type": "object",
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared8" },
+            "focused": { "$ref": "#/$defs/Shared8" },
+            "brand": { "$ref": "#/$defs/Shared8" }
+          },
+          "additionalProperties": false
+        },
         { "$ref": "#/$defs/Shared2" }
       ]
     },
@@ -500,6 +509,7 @@
             "base": { "$ref": "#/$defs/Shared6" },
             "muted": { "$ref": "#/$defs/Shared6" },
             "faint": { "$ref": "#/$defs/Shared8" },
+            "brand": { "$ref": "#/$defs/Shared8" },
             "selection": { "$ref": "#/$defs/Shared8" },
             "action": { "$ref": "#/$defs/Shared9" },
             "formfield": { "$ref": "#/$defs/Shared10" },
@@ -552,7 +562,11 @@
         },
         "border": {
           "type": "object",
-          "properties": { "base": { "$ref": "#/$defs/Shared6" } },
+          "properties": {
+            "base": { "$ref": "#/$defs/Shared6" },
+            "focused": { "$ref": "#/$defs/Shared8" },
+            "brand": { "$ref": "#/$defs/Shared8" }
+          },
           "required": ["base"],
           "additionalProperties": false
         },

@@ -64,7 +64,7 @@ export const settings: Setting[] = [
     category: "Session",
     path: ["session", "sidebar"],
     description: "Whether the sidebar shows when there is room",
-    default: "auto",
+    default: "hide",
     values: ["hide", "auto"],
     keywords: ["side panel"],
   },
@@ -170,7 +170,7 @@ export const settings: Setting[] = [
     category: "Tabs",
     path: ["tabs", "mode"],
     description: "Whether sessions open in tabs",
-    default: "auto",
+    default: "off",
     values: ["off", "on", "auto"],
   },
   {

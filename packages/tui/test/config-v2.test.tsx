@@ -65,8 +65,8 @@ test("resolves nested config and keybind defaults", () => {
   expect(config.diffs).toEqual({ view: "split" })
   expect(config.debug).toEqual({ devtools: true })
   expect(config.tabs).toEqual({
-    mode: "auto",
-    enabled: true,
+    mode: "off",
+    enabled: false,
     scope: "cwd",
     layout: "horizontal",
     indicators: "status",
@@ -85,10 +85,11 @@ test("resolves nested config and keybind defaults", () => {
 })
 
 test("resolves automatic tabs from the terminal environment", () => {
-  expect(resolve({}, { terminalSuspend: true, environment: {} }).tabs.enabled).toBe(true)
-  expect(resolve({}, { terminalSuspend: true, environment: { HERDR_ENV: "1" } }).tabs.enabled).toBe(false)
-  expect(resolve({}, { terminalSuspend: true, environment: { HC_TERMINAL_ID: "term-1" } }).tabs.enabled).toBe(false)
-  expect(resolve({}, { terminalSuspend: true, environment: { HC_TERMINAL_ID: "" } }).tabs.enabled).toBe(true)
+  expect(resolve({}, { terminalSuspend: true, environment: {} }).tabs.enabled).toBe(false)
+  expect(resolve({ tabs: { mode: "auto" } }, { terminalSuspend: true, environment: {} }).tabs.enabled).toBe(true)
+  expect(resolve({ tabs: { mode: "auto" } }, { terminalSuspend: true, environment: { HERDR_ENV: "1" } }).tabs.enabled).toBe(false)
+  expect(resolve({ tabs: { mode: "auto" } }, { terminalSuspend: true, environment: { HC_TERMINAL_ID: "term-1" } }).tabs.enabled).toBe(false)
+  expect(resolve({ tabs: { mode: "auto" } }, { terminalSuspend: true, environment: { HC_TERMINAL_ID: "" } }).tabs.enabled).toBe(true)
   expect(
     resolve({ tabs: { mode: "on" } }, { terminalSuspend: true, environment: { HERDR_ENV: "1" } }).tabs.enabled,
   ).toBe(true)
@@ -104,7 +105,7 @@ test("resolves automatic tabs from the terminal environment", () => {
 
 test("shows resolved tab defaults in settings", () => {
   expect(settings.find((setting) => setting.path.join(".") === "tabs.mode")).toMatchObject({
-    default: "auto",
+    default: "off",
     values: ["off", "on", "auto"],
   })
   expect(settings.find((setting) => setting.path.join(".") === "tabs.scope")?.default).toBe("cwd")
@@ -170,7 +171,8 @@ test("uses command IDs as keybind keys", () => {
 test("preserves current navigation defaults", () => {
   const config = resolve({}, { terminalSuspend: true })
 
-  expect(config.keybinds.get("open.menu")).toMatchObject([{ key: "ctrl+o" }])
+  expect(config.keybinds.get("open.menu")).toMatchObject([{ key: "<leader>o" }])
+  expect(config.keybinds.get("session.transcript.expand")).toMatchObject([{ key: "ctrl+o" }])
   expect(config.keybinds.get("session.tab.next")).toMatchObject([{ key: "ctrl+tab,alt+down" }])
   expect(config.keybinds.get("session.tab.previous")).toMatchObject([{ key: "ctrl+shift+tab,alt+up" }])
   expect(config.keybinds.get("session.tab.next_unread")).toMatchObject([{ key: "alt+shift+down" }])

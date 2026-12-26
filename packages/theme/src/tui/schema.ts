@@ -95,6 +95,7 @@ const TextDefinition = Schema.Struct({
   base: Schema.optional(ColorValue),
   muted: Schema.optional(ColorValue),
   faint: Schema.optional(ColorValue),
+  brand: Schema.optional(ColorValue),
   selection: Schema.optional(ColorValue),
   action: Schema.optional(ActionColorDefinition),
   formfield: Schema.optional(StatefulColorDefinition),
@@ -209,7 +210,13 @@ export type FindDefinition = Schema.Schema.Type<typeof FindDefinition>
 const ThemeTokensDefinition = Schema.Struct({
   text: Schema.optional(TextDefinition),
   background: Schema.optional(BackgroundDefinition),
-  border: Schema.optional(Schema.Struct({ base: Schema.optional(ColorValue) })),
+  border: Schema.optional(
+    Schema.Struct({
+      base: Schema.optional(ColorValue),
+      focused: Schema.optional(ColorValue),
+      brand: Schema.optional(ColorValue),
+    }),
+  ),
   scrollbar: Schema.optional(Schema.Struct({ base: Schema.optional(ColorValue) })),
   diff: Schema.optional(DiffDefinition),
   find: Schema.optional(FindDefinition),
@@ -247,6 +254,7 @@ const CompleteThemeTokensDefinition = Schema.Struct({
     base: ColorValue,
     muted: ColorValue,
     faint: Schema.optional(ColorValue),
+    brand: Schema.optional(ColorValue),
     selection: Schema.optional(ColorValue),
     action: CompleteActionColorDefinition,
     formfield: CompleteStatefulColorDefinition,
@@ -270,7 +278,11 @@ const CompleteThemeTokensDefinition = Schema.Struct({
       info: CompleteBackgroundFeedbackDefinition,
     }),
   }),
-  border: Schema.Struct({ base: ColorValue }),
+  border: Schema.Struct({
+    base: ColorValue,
+    focused: Schema.optional(ColorValue),
+    brand: Schema.optional(ColorValue),
+  }),
   scrollbar: Schema.Struct({ base: ColorValue }),
   diff: Schema.Struct({
     text: Schema.Struct({ added: ColorValue, removed: ColorValue, context: ColorValue, hunkHeader: ColorValue }),

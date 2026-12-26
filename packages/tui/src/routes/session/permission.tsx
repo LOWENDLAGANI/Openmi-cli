@@ -5,7 +5,6 @@ import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import type { TextareaRenderable } from "@opentui/core"
 import { useTheme, useThemes } from "../../context/theme"
 import type { PermissionReply, PermissionRequest } from "@opencode/client"
-import { SplitBorder } from "../../ui/border"
 import { useData } from "../../context/data"
 import { filetype } from "../../util/filetype"
 import { permissionAlwaysLines, permissionOptionLabel, permissionPresentation } from "../../util/permission"
@@ -315,51 +314,51 @@ function RejectPrompt(props: {
         role: "dialog",
         label: `Reject permission: ${props.action}`,
       }))}
-      backgroundColor={theme.background.raised.base}
-      border={["left"]}
+      border
+      borderStyle="rounded"
       borderColor={theme.text.feedback.error.base}
-      customBorderChars={SplitBorder.customBorderChars}
+      title=" Reject permission "
+      titleColor={theme.text.feedback.error.base}
+      paddingLeft={2}
+      paddingRight={2}
+      paddingTop={1}
+      paddingBottom={1}
+      gap={1}
     >
-      <box gap={1} paddingLeft={1} paddingRight={3} paddingTop={1} paddingBottom={1}>
-        <box flexDirection="row" gap={1} paddingLeft={1}>
-          <text fg={theme.text.feedback.error.base}>{"△"}</text>
-          <text fg={theme.text.base}>Reject permission</text>
-        </box>
-        <box paddingLeft={1}>
-          <text fg={theme.text.muted}>Tell Openmi what to do differently</text>
-        </box>
-      </box>
+      <text fg={theme.text.muted}>Tell Openmi what to do differently</text>
       <box
         flexDirection={narrow() ? "column" : "row"}
         flexShrink={0}
-        paddingTop={1}
-        paddingLeft={2}
-        paddingRight={3}
-        paddingBottom={1}
-        backgroundColor={theme.decrease(theme.background.raised.base)}
         justifyContent={narrow() ? "flex-start" : "space-between"}
         alignItems={narrow() ? "flex-start" : "center"}
         gap={1}
       >
-        <textarea
-          id="session.permission.reject.message"
-          ref={(val: TextareaRenderable) => {
-            input = val
-            SimulationSemantics.bind(() => ({
-              instance: props.instance,
-              role: "textbox",
-              label: "Rejection reason",
-              focused: val.focused,
-              disabled: false,
-            }))(val)
-            val.traits = { status: "REJECT" }
-          }}
-          focused={enabled()}
-          textColor={theme.text.base}
-          focusedTextColor={theme.text.base}
-          cursorColor={theme.text.base}
-          cursorStyle={cursorStyle()}
-        />
+        <box flexDirection="row" flexGrow={1} minWidth={0}>
+          <text width={2} flexShrink={0} fg={theme.text.feedback.error.base}>
+            {"❯ "}
+          </text>
+          <textarea
+            id="session.permission.reject.message"
+            flexGrow={1}
+            minWidth={0}
+            ref={(val: TextareaRenderable) => {
+              input = val
+              SimulationSemantics.bind(() => ({
+                instance: props.instance,
+                role: "textbox",
+                label: "Rejection reason",
+                focused: val.focused,
+                disabled: false,
+              }))(val)
+              val.traits = { status: "REJECT" }
+            }}
+            focused={enabled()}
+            textColor={theme.text.base}
+            focusedTextColor={theme.text.base}
+            cursorColor={theme.text.base}
+            cursorStyle={cursorStyle()}
+          />
+        </box>
         <box
           id="session.permission.reject.actions"
           ref={SimulationSemantics.bind(() => ({
@@ -426,7 +425,6 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
     selected: keys[0],
     expanded: false,
   })
-  const narrow = createMemo(() => dimensions().width < 80)
   const shortcuts = Keymap.useShortcuts()
   const id = () => props.id ?? "session.permission"
   const group = () => props.group ?? "Permission"
@@ -466,7 +464,7 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
       ...(keys.length > 1
         ? [
             {
-              bind: "left,h",
+              bind: "left,up,h,k",
               title: "Previous option",
               group: group(),
               run: () => {
@@ -475,7 +473,7 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
               },
             },
             {
-              bind: "right,l",
+              bind: "right,down,l,j",
               title: "Next option",
               group: group(),
               run: () => {
@@ -485,6 +483,15 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
             },
           ]
         : []),
+      ...keys.slice(0, 9).map((option, index) => ({
+        bind: String(index + 1),
+        title: `Select option ${index + 1}`,
+        group: group(),
+        run: () => {
+          setStore("selected", option)
+          props.onSelect(option)
+        },
+      })),
       {
         bind: "return",
         title: "Select option",
@@ -508,49 +515,41 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
         label: props.semanticLabel ?? props.title,
         expanded: store.expanded,
       }))}
-      backgroundColor={theme.background.raised.base}
-      border={["left"]}
-      borderColor={theme.background.action.primary.focused}
-      customBorderChars={SplitBorder.customBorderChars}
+      border
+      borderStyle="rounded"
+      borderColor={theme.border.brand}
+      title={` ${props.title} `}
+      titleColor={theme.text.brand}
+      paddingLeft={2}
+      paddingRight={2}
+      paddingTop={1}
+      paddingBottom={1}
+      gap={1}
       {...(store.expanded
-        ? { top: dimensions().height * -1 + 1, bottom: 1, left: 2, right: 2, position: "absolute" }
+        ? {
+            top: dimensions().height * -1 + 1,
+            bottom: 1,
+            left: 2,
+            right: 2,
+            position: "absolute",
+            backgroundColor: theme.surface("dialog").background.base,
+          }
         : {
             top: 0,
-            maxHeight: 15,
+            maxHeight: Math.min(20, Math.max(12, Math.floor(dimensions().height * 0.55))),
             bottom: 0,
             left: 0,
             right: 0,
             position: "relative",
           })}
     >
-      <box gap={1} paddingLeft={1} paddingRight={3} paddingTop={1} paddingBottom={1} flexGrow={1}>
-        <Show
-          when={props.header}
-          fallback={
-            <box flexDirection="row" gap={1} paddingLeft={1} flexShrink={0}>
-              <text fg={theme.text.feedback.warning.base}>{"△"}</text>
-              <text fg={theme.text.base}>{props.title}</text>
-            </box>
-          }
-        >
-          <box paddingLeft={1} flexShrink={0}>
-            {props.header}
-          </box>
+      <box gap={1} flexGrow={1} minHeight={0}>
+        <Show when={props.header}>
+          <box flexShrink={0}>{props.header}</box>
         </Show>
         {typeof props.body === "function" ? props.body(store.selected) : props.body}
       </box>
-      <box
-        flexDirection={narrow() ? "column" : "row"}
-        flexShrink={0}
-        gap={1}
-        paddingTop={1}
-        paddingLeft={2}
-        paddingRight={3}
-        paddingBottom={1}
-        backgroundColor={theme.decrease(theme.background.raised.base)}
-        justifyContent={narrow() ? "flex-start" : "space-between"}
-        alignItems={narrow() ? "flex-start" : "center"}
-      >
+      <box flexDirection="column" flexShrink={0} gap={1}>
         <box
           id={`${id()}.actions`}
           ref={SimulationSemantics.bind(() => ({
@@ -558,58 +557,52 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
             role: "listbox",
             label: props.choicesLabel ?? "Permission choices",
           }))}
-          flexDirection="row"
-          gap={1}
+          flexDirection="column"
+          gap={0}
           flexShrink={0}
         >
           <For each={keys}>
-            {(option) => (
-              <box
-                id={`${id()}.action.${String(option)}`}
-                ref={SimulationSemantics.bind(() => ({
-                  instance: props.instance,
-                  role: "option",
-                  label: props.options[option],
-                  focused: option === store.selected,
-                  selected: option === store.selected,
-                  disabled: false,
-                }))}
-                paddingLeft={1}
-                paddingRight={1}
-                backgroundColor={
-                  option === store.selected
-                    ? theme.background.action.primary.focused
-                    : theme.background.action.primary.base
-                }
-                onMouseMove={() => setStore("selected", option)}
-                onMouseUp={() => {
-                  setStore("selected", option)
-                  props.onSelect(option)
-                }}
-              >
-                <text
-                  fg={option === store.selected ? theme.text.action.primary.focused : theme.text.action.primary.base}
+            {(option, index) => {
+              const selected = () => option === store.selected
+              return (
+                <box
+                  id={`${id()}.action.${String(option)}`}
+                  ref={SimulationSemantics.bind(() => ({
+                    instance: props.instance,
+                    role: "option",
+                    label: props.options[option],
+                    focused: selected(),
+                    selected: selected(),
+                    disabled: false,
+                  }))}
+                  flexDirection="row"
+                  onMouseMove={() => setStore("selected", option)}
+                  onMouseUp={() => {
+                    setStore("selected", option)
+                    props.onSelect(option)
+                  }}
                 >
-                  {props.options[option]}
-                </text>
-              </box>
-            )}
+                  <text width={2} flexShrink={0} fg={selected() ? theme.text.brand : theme.text.muted}>
+                    {selected() ? "❯ " : "  "}
+                  </text>
+                  <text fg={selected() ? theme.text.brand : theme.text.base}>
+                    {index() + 1}. {props.options[option]}
+                  </text>
+                </box>
+              )
+            }}
           </For>
         </box>
         <box flexDirection="row" gap={2} flexShrink={0}>
           <Show when={props.fullscreen}>
-            <text fg={theme.text.base}>
-              {shortcuts.get("permission.prompt.fullscreen")} <span style={{ fg: theme.text.muted }}>{hint()}</span>
+            <text fg={theme.text.muted}>
+              {shortcuts.get("permission.prompt.fullscreen")} {hint()}
             </text>
           </Show>
           <Show when={keys.length > 1}>
-            <text fg={theme.text.base}>
-              {"⇆"} <span style={{ fg: theme.text.muted }}>select</span>
-            </text>
+            <text fg={theme.text.muted}>↑/↓ or 1-{keys.length} select</text>
           </Show>
-          <text fg={theme.text.base}>
-            enter <span style={{ fg: theme.text.muted }}>confirm</span>
-          </text>
+          <text fg={theme.text.muted}>enter confirm · esc cancel</text>
         </box>
       </box>
     </box>

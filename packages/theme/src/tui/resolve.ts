@@ -145,14 +145,16 @@ function resolveView(
 ): ResolvedThemeTokens {
   const source: Record<string, unknown> = { hue, ...definition }
   const resolved = createResolver(source)(source, "theme") as ResolvedThemeTokens
-  // Themes may leave any find color unset.
+  // Themes may leave any find, brand, or focused border color unset.
   const find: { text?: { current?: RGBA }; background?: { match?: RGBA; current?: RGBA } } | undefined = resolved.find
+  const brand = resolved.text.brand ?? hue.accent[400]
   return {
     ...resolved,
     hue,
     categorical,
     text: {
       ...resolved.text,
+      brand,
       action: statefulActions(resolved.text.action),
       formfield: statefulColor(resolved.text.formfield),
     },
@@ -160,6 +162,11 @@ function resolveView(
       ...resolved.background,
       action: statefulActions(resolved.background.action),
       formfield: statefulColor(resolved.background.formfield),
+    },
+    border: {
+      base: resolved.border.base,
+      focused: resolved.border.focused ?? hue.interactive[400],
+      brand: resolved.border.brand ?? brand,
     },
     // Other matches sit on the highest raised surface; the current match looks like a focused action.
     find: {

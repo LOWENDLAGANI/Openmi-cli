@@ -32,6 +32,7 @@ export type ResolvedThemeTokens = {
     readonly base: RGBA
     readonly muted: RGBA
     readonly faint: RGBA
+    readonly brand: RGBA
     /** Text inside a mouse or keyboard text selection. */
     readonly selection: RGBA
     readonly action: Readonly<Record<ActionVariant, StatefulColor>>
@@ -51,7 +52,11 @@ export type ResolvedThemeTokens = {
     readonly formfield: FormfieldColor
     readonly feedback: Readonly<Record<FeedbackKind, { readonly base: RGBA }>>
   }
-  readonly border: { readonly base: RGBA }
+  readonly border: {
+    readonly base: RGBA
+    readonly focused: RGBA
+    readonly brand: RGBA
+  }
   readonly scrollbar: { readonly base: RGBA }
   readonly diff: {
     readonly text: {

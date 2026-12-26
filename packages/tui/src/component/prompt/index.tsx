@@ -1,6 +1,7 @@
 import {
   BoxRenderable,
   RGBA,
+  TextAttributes,
   TextareaRenderable,
   MouseEvent,
   PasteEvent,
@@ -15,10 +16,11 @@ import { useLocal } from "../../context/local"
 import { useTheme, useThemes } from "../../context/theme"
 import { tint } from "../../theme/color"
 import { createAnimatable, tween } from "../../ui/animation"
-import { EmptyBorder, SplitBorder } from "../../ui/border"
 import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
 import { useClipboard } from "../../context/clipboard"
 import { Spinner } from "../spinner"
+import { ClaudeStarSpinner } from "../../routes/session/claude-tool"
+import { canonicalToolName } from "../../util/tool-display"
 import { useClient } from "../../context/client"
 import { useRoute } from "../../context/route"
 import { usePromptRef } from "../../context/prompt"
@@ -59,14 +61,12 @@ import { useRenderer } from "@opentui/solid"
 import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import { Locale } from "../../util/locale"
 import { errorMessage } from "../../util/error"
-import { createColors, createFrames } from "../../ui/spinner"
 import { useDialog } from "../../ui/dialog"
 import { DialogIntegration } from "../dialog-integration"
 import { useConnected } from "../use-connected"
 import { useToast } from "../../ui/toast"
-import { createFadeIn } from "../../util/signal"
 import { DialogSkill } from "../dialog-skill"
-import { useConfig, useCursorStyle, useNewDesigns } from "../../config"
+import { useConfig, useCursorStyle } from "../../config"
 import { useRichMedia } from "../../config/flag"
 import { usePromptMove } from "./move"
 import {
@@ -100,7 +100,6 @@ import { useDirectoryRecents } from "../../prompt/directory-recents"
 import { directoryRecentValue } from "../../prompt/directory-completion"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { truncateFilePath } from "../../ui/file-path"
-import { PromptMetadataRow } from "./metadata"
 import { limitLabel, useUsageLimits } from "../usage"
 
 export type PromptProps = {
@@ -130,7 +129,6 @@ export type PromptRef = {
 }
 
 const DRAFT_RETENTION_MIN_CHARS = 20
-const revealedPromptMetadata = new WeakSet<object>()
 
 function randomIndex(count: number) {
   if (count <= 0) return 0
@@ -251,7 +249,6 @@ export function Prompt(props: PromptProps) {
   const exit = useExit()
   const dimensions = useTerminalDimensions()
   const theme = useTheme()
-  const newDesigns = useNewDesigns()
   const { currentSyntax: syntax } = useThemes()
   const animationsEnabled = createMemo(() => config.animations ?? true)
   const list = createMemo(() => props.placeholders?.normal ?? [])
@@ -1164,6 +1161,20 @@ export function Prompt(props: PromptProps) {
     }
   })
 
+  const [showShortcuts, setShowShortcuts] = createSignal(false)
+  createEffect(() => {
+    if (store.prompt.text !== "" || store.mode === "shell") setShowShortcuts(false)
+  })
+
+  Keymap.createLayer(() => ({
+    priority: 1,
+    target: inputTarget,
+    enabled: inputTarget() !== undefined && !disabled() && showShortcuts(),
+    commands: [
+      { bind: "escape", title: "Hide shortcuts", group: "Prompt", run: () => setShowShortcuts(false) },
+    ],
+  }))
+
   Keymap.createLayer(() => {
     return {
       target: inputTarget,
@@ -1186,8 +1197,18 @@ export function Prompt(props: PromptProps) {
           // only a `!` typed into an empty prompt enters shell mode.
           enabled: () => input?.plainText === "" && input.visualCursor.offset === 0,
           run: () => {
+            setShowShortcuts(false)
             setStore("placeholder", randomIndex(shell().length))
             setStore("mode", "shell")
+          },
+        },
+        {
+          bind: "?,shift+/",
+          title: "Toggle keyboard shortcuts",
+          group: "Prompt",
+          enabled: () => input?.plainText === "" && input.visualCursor.offset === 0,
+          run: () => {
+            setShowShortcuts((value) => !value)
           },
         },
       ],
@@ -1836,29 +1857,6 @@ export function Prompt(props: PromptProps) {
       .find((item) => item.providerID === selected?.providerID && item.id === selected?.modelID)
     return model ? limitLabel(limits.usage(model), model) : undefined
   })
-  const highlight = createMemo(() => {
-    if (muted()) return theme.border.base
-    if (store.mode === "shell")
-      // The new designs' interactive color matches the first agent's, so shell takes the second categorical color.
-      return newDesigns() ? (theme.categorical[1] ?? theme.categorical[0])[400] : theme.text.action.primary.selected
-    return promptDisplay().agentColor ?? theme.border.base
-  })
-  const agentLabel = createMemo(() => (store.mode === "shell" ? "Shell" : promptDisplay().agentLabel))
-  const animateMetadata = !revealedPromptMetadata.has(local)
-  const metadataAnimationsEnabled = () => animationsEnabled() && animateMetadata
-  const agentMetaAlpha = createFadeIn(() => !!agentLabel(), metadataAnimationsEnabled)
-  const modelMetaAlpha = createFadeIn(
-    () => !!promptDisplay().agentLabel && store.mode === "normal",
-    metadataAnimationsEnabled,
-  )
-  const variantMetaAlpha = createFadeIn(
-    () => !!promptDisplay().agentLabel && store.mode === "normal" && !!promptDisplay().variant,
-    metadataAnimationsEnabled,
-  )
-  createEffect(() => {
-    if (agentLabel()) revealedPromptMetadata.add(local)
-  })
-  const borderHighlight = createMemo(() => tint(theme.border.base, highlight(), agentMetaAlpha()))
   const footerInput = () => ({
     sessionID: props.sessionID,
     mode: store.mode,
@@ -1905,137 +1903,209 @@ export function Prompt(props: PromptProps) {
     onMove: () => void move.open(),
   })
 
-  const spinnerDef = createMemo(() => {
-    const color = promptDisplay().agentColor ?? theme.border.base
-    return {
-      frames: createFrames({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
-      color: createColors({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
-    }
-  })
   const maxHeight = createMemo(() => Math.max(6, Math.floor(dimensions().height / 3)))
 
-  const promptBg = createMemo(() => theme.decrease(theme.background.raised.base))
+  const [elapsedSeconds, setElapsedSeconds] = createSignal(0)
+  createEffect(() => {
+    if (status() !== "running") {
+      setElapsedSeconds(0)
+      return
+    }
+    const started = Date.now()
+    setElapsedSeconds(0)
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - started) / 1000))
+    }, 1000)
+    onCleanup(() => clearInterval(timer))
+  })
+
+  const workingVerb = createMemo(() => {
+    if (!props.sessionID) return "Thinking…"
+    const activeMessage = data.session.message
+      .list(props.sessionID)
+      .findLast((item) => item.type === "assistant" && item.time.completed === undefined)
+    if (activeMessage?.type !== "assistant") return "Thinking…"
+    const runningTool = activeMessage.content.findLast(
+      (part) => part.type === "tool" && (part.state.status === "running" || part.state.status === "streaming"),
+    )
+    if (runningTool?.type !== "tool") return "Thinking…"
+    const name = canonicalToolName(runningTool.name)
+    if (name === "shell") return "Running command…"
+    if (name === "read") return "Reading…"
+    if (name === "edit" || name === "write" || name === "patch") return "Editing…"
+    if (name === "grep" || name === "glob") return "Searching…"
+    if (name === "websearch" || name === "webfetch") return "Searching web…"
+    return "Working…"
+  })
+
+  const workingTokens = createMemo(() => {
+    if (!props.sessionID) return 0
+    const activeMessage = data.session.message
+      .list(props.sessionID)
+      .findLast((item) => item.type === "assistant" && item.time.completed === undefined)
+    if (activeMessage?.type !== "assistant" || !activeMessage.tokens) return 0
+    return activeMessage.tokens.output + activeMessage.tokens.reasoning
+  })
+
+  const isPlanMode = createMemo(() => local.agent.current()?.id === "plan")
+  const isAutoAccept = createMemo(() => local.permission.mode === "autoaccept")
+
+  const composerBorderColor = createMemo(() => {
+    if (store.mode === "shell") return theme.text.feedback.warning.base
+    if (isPlanMode()) return theme.text.feedback.info.base
+    if (muted()) return theme.border.base
+    return theme.border.focused
+  })
 
   return (
     <>
-      <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false} width="100%">
+      <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false} width="100%" flexDirection="column">
+        <Show when={status() === "running"}>
+          <box flexDirection="row" paddingLeft={1} height={1} flexShrink={0}>
+            <ClaudeStarSpinner color={store.interrupt > 0 ? theme.text.feedback.warning.base : theme.text.brand} />
+            <Show
+              when={store.interrupt > 0}
+              fallback={
+                <text wrapMode="none" truncate>
+                  <span style={{ fg: theme.text.brand, attributes: TextAttributes.BOLD }}>{workingVerb()}</span>
+                  <span style={{ fg: theme.text.muted }}>
+                    {" "}
+                    (esc to interrupt
+                    {elapsedSeconds() > 0 ? ` · ${elapsedSeconds()}s` : ""}
+                    {workingTokens() > 0 ? ` · ↓ ${Locale.number(workingTokens())} tokens` : ""})
+                  </span>
+                </text>
+              }
+            >
+              <PromptInterruptStatus
+                armed={store.interrupt > 0}
+                animations={animationsEnabled()}
+                text={theme.text.base}
+                subdued={theme.text.muted}
+                warning={theme.text.feedback.warning.base}
+                flash={theme.decrease(theme.text.feedback.warning.base, 2)}
+              />
+            </Show>
+          </box>
+        </Show>
+        <Show when={status() !== "running" && move.progress()}>
+          {(progress) => (
+            <box paddingLeft={1} height={1} minHeight={0} flexShrink={0}>
+              <Spinner color={theme.text.brand}>
+                {progress()}
+                <span style={{ fg: theme.text.muted }}>{".".repeat(move.creatingDots())}</span>
+              </Spinner>
+            </box>
+          )}
+        </Show>
         <box
           width="100%"
-          border={["left"]}
-          borderColor={borderHighlight()}
-          customBorderChars={{
-            ...SplitBorder.customBorderChars,
-            bottomLeft: "╹",
-          }}
+          border
+          borderStyle="rounded"
+          borderColor={composerBorderColor()}
+          paddingLeft={1}
+          paddingRight={1}
+          flexShrink={0}
+          flexDirection="column"
         >
-          <box
-            paddingLeft={dimensions().width < 44 ? 1 : 2}
-            paddingRight={dimensions().width < 44 ? 1 : 2}
-            paddingTop={1}
-            flexShrink={0}
-            backgroundColor={promptBg()}
-            flexGrow={1}
-            width="100%"
-          >
-            <Show when={richMedia() && config.prompt?.image_preview !== false && draftMedia().length > 0}>
-              <box
-                width="100%"
-                flexShrink={0}
-                paddingBottom={1}
-                onSizeChange={function (this: BoxRenderable) {
-                  setPreviewWidth(this.width)
-                }}
-              >
-                <MediaStrip
-                  items={draftMedia()}
-                  width={previewWidth()}
-                  height={imagePreviewHeight()}
-                  onOpen={(index) => media.openViewer(draftMedia(), index)}
-                />
-              </box>
-            </Show>
-            <Show when={!richMedia() && config.prompt?.image_preview && visibleImageAttachments().length > 0}>
-              <box
-                width="100%"
-                height={imagePreviewHeight() + 1}
-                flexDirection="row"
-                flexShrink={0}
-                justifyContent="flex-start"
-                gap={1}
-                paddingBottom={1}
-              >
-                <For each={visibleImageAttachments()}>
-                  {(file, index) => {
-                    const [failed, setFailed] = createSignal(false)
-                    return (
-                      <box
-                        width={imagePreviewWidth()}
-                        height={imagePreviewHeight()}
-                        flexBasis={imagePreviewWidth()}
-                        flexShrink={1}
-                        onMouseUp={(event: MouseEvent) => {
-                          if (event.button !== 0) return
-                          event.stopPropagation()
-                          openImagePreview(index())
-                        }}
-                      >
-                        <Show
-                          when={!failed()}
-                          fallback={
-                            <box width="100%" height="100%" alignItems="center" justifyContent="center">
-                              <text fg={theme.text.muted}>No preview</text>
-                            </box>
-                          }
-                        >
-                          <image
-                            id={`prompt-image-preview-${index()}`}
-                            source={file.uri}
-                            fit="cover"
-                            protocol="auto"
-                            width="100%"
-                            height="100%"
-                            onError={() => setFailed(true)}
-                          />
-                        </Show>
-                      </box>
-                    )
-                  }}
-                </For>
-                <Show when={imageAttachments().length > visibleImageAttachments().length}>
-                  <box
-                    width={8}
-                    height={imagePreviewHeight()}
-                    flexBasis={8}
-                    flexShrink={1}
-                    alignItems="center"
-                    justifyContent="center"
-                    onMouseUp={(event: MouseEvent) => {
-                      if (event.button !== 0) return
-                      event.stopPropagation()
-                      openImagePreview(visibleImageAttachments().length)
-                    }}
-                  >
-                    <text fg={theme.text.muted} wrapMode="none" truncate>
-                      +{imageAttachments().length - visibleImageAttachments().length} more
-                    </text>
-                  </box>
-                </Show>
-              </box>
-            </Show>
-            <textarea
+          <Show when={richMedia() && config.prompt?.image_preview !== false && draftMedia().length > 0}>
+            <box
               width="100%"
+              flexShrink={0}
+              paddingBottom={1}
+              onSizeChange={function (this: BoxRenderable) {
+                setPreviewWidth(this.width)
+              }}
+            >
+              <MediaStrip
+                items={draftMedia()}
+                width={previewWidth()}
+                height={imagePreviewHeight()}
+                onOpen={(index) => media.openViewer(draftMedia(), index)}
+              />
+            </box>
+          </Show>
+          <Show when={!richMedia() && config.prompt?.image_preview && visibleImageAttachments().length > 0}>
+            <box
+              width="100%"
+              height={imagePreviewHeight() + 1}
+              flexDirection="row"
+              flexShrink={0}
+              justifyContent="flex-start"
+              gap={1}
+              paddingBottom={1}
+            >
+              <For each={visibleImageAttachments()}>
+                {(file, index) => {
+                  const [failed, setFailed] = createSignal(false)
+                  return (
+                    <box
+                      width={imagePreviewWidth()}
+                      height={imagePreviewHeight()}
+                      flexBasis={imagePreviewWidth()}
+                      flexShrink={1}
+                      onMouseUp={(event: MouseEvent) => {
+                        if (event.button !== 0) return
+                        event.stopPropagation()
+                        openImagePreview(index())
+                      }}
+                    >
+                      <Show
+                        when={!failed()}
+                        fallback={
+                          <box width="100%" height="100%" alignItems="center" justifyContent="center">
+                            <text fg={theme.text.muted}>No preview</text>
+                          </box>
+                        }
+                      >
+                        <image
+                          id={`prompt-image-preview-${index()}`}
+                          source={file.uri}
+                          fit="cover"
+                          protocol="auto"
+                          width="100%"
+                          height="100%"
+                          onError={() => setFailed(true)}
+                        />
+                      </Show>
+                    </box>
+                  )
+                }}
+              </For>
+              <Show when={imageAttachments().length > visibleImageAttachments().length}>
+                <box
+                  width={8}
+                  height={imagePreviewHeight()}
+                  flexBasis={8}
+                  flexShrink={1}
+                  alignItems="center"
+                  justifyContent="center"
+                  onMouseUp={(event: MouseEvent) => {
+                    if (event.button !== 0) return
+                    event.stopPropagation()
+                    openImagePreview(visibleImageAttachments().length)
+                  }}
+                >
+                  <text fg={theme.text.muted} wrapMode="none" truncate>
+                    +{imageAttachments().length - visibleImageAttachments().length} more
+                  </text>
+                </box>
+              </Show>
+            </box>
+          </Show>
+          <box width="100%" flexDirection="row" alignItems="flex-start">
+            <text
+              width={2}
+              flexShrink={0}
+              fg={store.mode === "shell" ? theme.text.feedback.warning.base : theme.text.brand}
+              attributes={TextAttributes.BOLD}
+              selectable={false}
+            >
+              {store.mode === "shell" ? "! " : "❯ "}
+            </text>
+            <textarea
+              flexGrow={1}
+              minWidth={0}
               placeholder={placeholderText()}
               placeholderColor={theme.text.muted}
               textColor={muted() ? theme.text.muted : theme.text.base}
@@ -2127,51 +2197,9 @@ export function Prompt(props: PromptProps) {
               cursorColor={disabled() ? theme.background.raised.base : theme.text.base}
               syntaxStyle={syntax()}
             />
-            <box flexDirection="row" flexShrink={0} paddingTop={1} gap={1} justifyContent="space-between">
-              <PromptMetadataRow
-                mode={store.mode}
-                agent={agentLabel()}
-                auto={local.permission.mode === "autoaccept"}
-                model={promptDisplay().modelLabel}
-                provider={promptDisplay().providerLabel}
-                variant={promptDisplay().variant}
-                limit={limit()}
-                muted={!!muted()}
-                highlight={highlight()}
-                agentAlpha={agentMetaAlpha()}
-                modelAlpha={modelMetaAlpha()}
-                variantAlpha={variantMetaAlpha()}
-              />
-            </box>
           </box>
         </box>
-        <box
-          height={1}
-          border={["left"]}
-          borderColor={borderHighlight()}
-          customBorderChars={{
-            ...EmptyBorder,
-            vertical: promptBg().a !== 0 ? "╹" : " ",
-          }}
-        >
-          <box
-            height={1}
-            border={["bottom"]}
-            borderColor={promptBg()}
-            customBorderChars={
-              promptBg().a !== 0
-                ? {
-                    ...EmptyBorder,
-                    horizontal: "▀",
-                  }
-                : {
-                    ...EmptyBorder,
-                    horizontal: " ",
-                  }
-            }
-          />
-        </box>
-        <box width="100%" flexDirection="row" justifyContent="space-between" gap={2}>
+        <box width="100%" flexDirection="row" justifyContent="space-between" gap={2} paddingLeft={1} paddingRight={1}>
           <Slot path="prompt.footer" input={footerInput()}>
             <Slot path="prompt.footer.status" input={footerInput()}>
               <box
@@ -2184,58 +2212,41 @@ export function Prompt(props: PromptProps) {
                 }}
               >
                 <Switch>
-                  <Match when={status() === "running"}>
-                    <box flexDirection="row" gap={1} flexGrow={1} justifyContent="flex-start">
-                      <box marginLeft={1}>
-                        <Show when={config.animations ?? true} fallback={<text fg={theme.text.muted}>[⋯]</text>}>
-                          <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
-                        </Show>
-                      </box>
-                      <PromptInterruptStatus
-                        armed={store.interrupt > 0}
-                        animations={animationsEnabled()}
-                        text={theme.text.base}
-                        subdued={theme.text.muted}
-                        warning={theme.text.feedback.warning.base}
-                        flash={theme.decrease(theme.text.feedback.warning.base, 2)}
-                      />
-                    </box>
-                  </Match>
-                  <Match when={move.progress()}>
-                    {(progress) => (
-                      <box paddingLeft={3} height={1} minHeight={0} flexShrink={1}>
-                        <Spinner color={theme.hue.accent[500]}>
-                          {progress()}
-                          <span style={{ fg: theme.text.muted }}>{".".repeat(move.creatingDots())}</span>
-                        </Spinner>
-                      </box>
-                    )}
+                  <Match when={store.mode === "shell"}>
+                    <text fg={theme.text.feedback.warning.base} wrapMode="none" truncate>
+                      ! bash mode <span style={{ fg: theme.text.muted }}>(esc or backspace to exit)</span>
+                    </text>
                   </Match>
                   <Match when={move.pendingNew()}>
-                    <box paddingLeft={3} height={1} minHeight={0} flexShrink={1}>
-                      <text fg={theme.hue.accent[500]} wrapMode="none" truncate>
-                        (new worktree)
-                      </text>
-                    </box>
+                    <text fg={theme.text.brand} wrapMode="none" truncate>
+                      (new worktree)
+                    </text>
+                  </Match>
+                  <Match when={isPlanMode()}>
+                    <text fg={theme.text.feedback.info.base} wrapMode="none" truncate>
+                      ⏸ plan mode on <span style={{ fg: theme.text.muted }}>(shift+tab to cycle)</span>
+                    </text>
+                  </Match>
+                  <Match when={isAutoAccept()}>
+                    <text fg={theme.text.brand} wrapMode="none" truncate>
+                      ⏵⏵ accept edits on <span style={{ fg: theme.text.muted }}>(shift+tab to cycle)</span>
+                    </text>
                   </Match>
                   <Match when={true}>
-                    <Show when={locationLabelDisplay()} fallback={<text />}>
-                      {(location) => (
-                        <text
-                          id="prompt.footer.location"
-                          fg={locationActions.hovered() ? theme.text.base : theme.text.muted}
-                          wrapMode="none"
-                          truncate
-                          flexGrow={1}
-                          flexShrink={1}
-                          onMouseOver={locationActions.onMouseOver}
-                          onMouseOut={locationActions.onMouseOut}
-                          onMouseUp={locationActions.onMouseUp}
-                        >
-                          {location()}
-                        </text>
-                      )}
-                    </Show>
+                    <text
+                      id="prompt.footer.location"
+                      fg={locationActions.hovered() ? theme.text.base : theme.text.muted}
+                      wrapMode="none"
+                      truncate
+                      onMouseOver={locationActions.onMouseOver}
+                      onMouseOut={locationActions.onMouseOut}
+                      onMouseUp={locationActions.onMouseUp}
+                    >
+                      ? for shortcuts
+                      <Show when={locationLabelDisplay() && dimensions().width >= 110}>
+                        <span> · {locationLabelDisplay()}</span>
+                      </Show>
+                    </text>
                   </Match>
                 </Switch>
               </box>
@@ -2247,15 +2258,60 @@ export function Prompt(props: PromptProps) {
                     wrapMode="none"
                     truncate
                     flexShrink={1}
-                    fg={editorContextLabelState() === "pending" ? theme.hue.accent[500] : theme.text.muted}
+                    fg={editorContextLabelState() === "pending" ? theme.text.brand : theme.text.muted}
                   >
                     {file()}
                   </text>
                 )}
               </Show>
+              <Show when={store.mode === "normal" && promptDisplay().modelLabel && dimensions().width >= 56}>
+                <text wrapMode="none" truncate flexShrink={1} fg={theme.text.muted}>
+                  <span>{promptDisplay().modelLabel}</span>
+                  <Show when={promptDisplay().variant}>
+                    {(variant) => <span style={{ fg: theme.text.brand }}> ({variant()})</span>}
+                  </Show>
+                  <Show when={limit()}>
+                    {(item) => (
+                      <span style={{ fg: item().danger ? theme.text.feedback.error.base : theme.text.muted }}>
+                        {" · "}
+                        {item().text}
+                      </span>
+                    )}
+                  </Show>
+                </text>
+              </Show>
             </Slot>
           </Slot>
         </box>
+        <Show when={showShortcuts()}>
+          <box
+            width="100%"
+            flexDirection="row"
+            gap={4}
+            paddingLeft={2}
+            paddingRight={2}
+            paddingTop={1}
+            flexShrink={0}
+          >
+            <box flexDirection="column" flexGrow={1}>
+              <text fg={theme.text.muted}>! for bash mode</text>
+              <text fg={theme.text.muted}>/ for commands</text>
+              <text fg={theme.text.muted}>@ for file paths</text>
+            </box>
+            <box flexDirection="column" flexGrow={1}>
+              <text fg={theme.text.muted}>shift+tab to cycle mode</text>
+              <text fg={theme.text.muted}>ctrl+o to expand output</text>
+              <text fg={theme.text.muted}>ctrl+p command palette</text>
+            </box>
+            <Show when={dimensions().width >= 84}>
+              <box flexDirection="column" flexGrow={1}>
+                <text fg={theme.text.muted}>esc to interrupt</text>
+                <text fg={theme.text.muted}>ctrl+v paste image</text>
+                <text fg={theme.text.muted}>shift+enter newline</text>
+              </box>
+            </Show>
+          </box>
+        </Show>
       </box>
       <Autocomplete
         sessionID={props.sessionID}

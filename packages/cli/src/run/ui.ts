@@ -3,6 +3,9 @@ import { EOL } from "node:os"
 export const Style = {
   TEXT_DIM: "\x1b[90m",
   TEXT_NORMAL: "\x1b[0m",
+  TEXT_BOLD: "\x1b[1m",
+  TEXT_BRAND: "\x1b[38;2;217;119;87m",
+  TEXT_SUCCESS: "\x1b[32m",
   TEXT_WARNING_BOLD: "\x1b[93m\x1b[1m",
   TEXT_DANGER_BOLD: "\x1b[91m\x1b[1m",
 }

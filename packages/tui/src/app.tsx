@@ -701,12 +701,12 @@ function App() {
         return
       }
 
-      setTerminalTitle(renderer, `OC | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
+      setTerminalTitle(renderer, `✻ Openmi — ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
       return
     }
 
     if (route.data.type === "plugin") {
-      setTerminalTitle(renderer, `OC | ${route.data.name}`)
+      setTerminalTitle(renderer, `✻ Openmi — ${route.data.name}`)
     }
   })
 
@@ -1097,10 +1097,29 @@ function App() {
       },
       {
         name: "agent.cycle",
-        title: "Agent cycle",
+        title: "Cycle mode",
         category: "Agent",
         palette: undefined,
         run: () => {
+          const agents = local.agent.list()
+          const current = local.agent.current()
+          if (!current) return
+          const hasBuild = agents.some((item) => item.id === "build")
+          const hasPlan = agents.some((item) => item.id === "plan")
+          if (!hasBuild || !hasPlan) {
+            local.agent.move(1)
+            return
+          }
+          if (current.id === "build" && local.permission.mode !== "autoaccept") {
+            local.permission.set("autoaccept")
+            return
+          }
+          if (current.id === "build" && local.permission.mode === "autoaccept") {
+            local.permission.set("prompt")
+            local.agent.set("plan")
+            return
+          }
+          local.permission.set("prompt")
           local.agent.move(1)
         },
       },
@@ -1131,10 +1150,29 @@ function App() {
       },
       {
         name: "agent.cycle.reverse",
-        title: "Agent cycle reverse",
+        title: "Cycle mode reverse",
         category: "Agent",
         palette: undefined,
         run: () => {
+          const agents = local.agent.list()
+          const current = local.agent.current()
+          if (!current) return
+          const hasBuild = agents.some((item) => item.id === "build")
+          const hasPlan = agents.some((item) => item.id === "plan")
+          if (!hasBuild || !hasPlan) {
+            local.agent.move(-1)
+            return
+          }
+          if (current.id === "plan") {
+            local.agent.set("build")
+            local.permission.set("autoaccept")
+            return
+          }
+          if (current.id === "build" && local.permission.mode === "autoaccept") {
+            local.permission.set("prompt")
+            return
+          }
+          local.permission.set("prompt")
           local.agent.move(-1)
         },
       },

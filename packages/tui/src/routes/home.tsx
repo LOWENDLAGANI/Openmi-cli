@@ -1,6 +1,6 @@
 import { Prompt, type PromptRef } from "../component/prompt"
 import { createEffect, createMemo, createSignal, onMount, Show, untrack } from "solid-js"
-import { Logo } from "../component/logo"
+import { WelcomeCard } from "../component/welcome-card"
 import { useArgs } from "../context/args"
 import { useRouteData } from "../context/route"
 import { usePromptRef } from "../context/prompt"
@@ -9,7 +9,6 @@ import { useEditorContext } from "../context/editor"
 import { useData } from "../context/data"
 import { useLocation } from "../context/location"
 import { FormPrompt } from "./session/form"
-import { Slot } from "../plugin/render"
 import { useTerminalDimensions } from "../util/terminal-dimensions"
 import { useTheme } from "../context/theme"
 import { useUpdateNotification } from "../context/update-notification"
@@ -17,7 +16,7 @@ import { useExit } from "../context/exit"
 import { FadeInText } from "../component/fade-in-text"
 
 const placeholder = {
-  normal: ["Fix a TODO in the codebase", "What is the tech stack of this project?", "Fix broken tests"],
+  normal: ['Try "fix typecheck errors"', 'Try "explain this repository"', 'Try "add tests for auth"'],
   shell: ["ls -la", "git status", "pwd"],
 }
 
@@ -32,7 +31,6 @@ export function Home() {
   const data = useData()
   const location = useLocation()
   const dimensions = useTerminalDimensions()
-  const [logoWidth, setLogoWidth] = createSignal(0)
   // Global MCP elicitations can arrive without a session route, so keep them reachable from Home.
   const currentLocation = () => route.location ?? data.location.default()
   const forms = createMemo(() => data.session.form.list("global", currentLocation()) ?? [])
@@ -82,50 +80,31 @@ export function Home() {
   })
 
   return (
-    <>
-      <box
-        flexGrow={1}
-        alignItems="center"
-        paddingLeft={dimensions().width < 44 ? 1 : 2}
-        paddingRight={dimensions().width < 44 ? 1 : 2}
-      >
-        <box flexGrow={1} minHeight={0} />
-        <box height={3} minHeight={0} flexShrink={1} />
-        <box
-          flexShrink={0}
-          onSizeChange={function () {
-            setLogoWidth(this.width)
+    <box
+      flexGrow={1}
+      minHeight={0}
+      flexDirection="column"
+      paddingBottom={1}
+      paddingLeft={dimensions().width < 44 ? 1 : 2}
+      paddingRight={dimensions().width < 44 ? 1 : 2}
+    >
+      <box flexGrow={1} minHeight={0} paddingTop={1} flexDirection="column" gap={1}>
+        <WelcomeCard />
+        <UpdateNotification />
+      </box>
+      <box flexShrink={0}>
+        <Show when={forms()[0]?.id} keyed fallback={<Prompt ref={bind} placeholders={placeholder} />}>
+          {(_) => {
+            const form = forms()[0]
+            return form ? <FormPrompt form={form} /> : null
           }}
-        >
-          <Logo />
-        </box>
-        <box height={1} flexShrink={0} />
-        <UpdateNotification width={logoWidth()} />
-        <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">
-          <Prompt ref={bind} placeholders={placeholder} disabled={forms().length > 0} />
-        </box>
-        <box flexGrow={1} minHeight={0} />
+        </Show>
       </box>
-      <box width="100%" flexShrink={0}>
-        <Slot path="home.footer" />
-      </box>
-      <Show when={forms()[0]?.id} keyed>
-        {(_) => {
-          const form = forms()[0]
-          return form ? (
-            <box position="absolute" zIndex={2000} left={0} right={0} bottom={1} paddingLeft={2} paddingRight={2}>
-              <box width="100%">
-                <FormPrompt form={form} />
-              </box>
-            </box>
-          ) : null
-        }}
-      </Show>
-    </>
+    </box>
   )
 }
 
-function UpdateNotification(props: { width: number }) {
+function UpdateNotification() {
   const update = useUpdateNotification()
   const exit = useExit()
   const theme = useTheme()
@@ -145,9 +124,7 @@ function UpdateNotification(props: { width: number }) {
             <box
               flexShrink={0}
               flexDirection="row"
-              justifyContent="center"
-              width={props.width}
-              maxWidth="100%"
+              paddingLeft={1}
               gap={1}
               backgroundColor={hovered() ? theme.background.action.primary.hovered : undefined}
               onMouseOver={() => setHovered(true)}
@@ -160,7 +137,7 @@ function UpdateNotification(props: { width: number }) {
             >
               <FadeInText fg={theme.text.muted} backdrop={backdrop()}>
                 <Show when={!remote}>
-                  <span style={{ fg: theme.text.action.primary.selected }}>
+                  <span style={{ fg: theme.text.brand }}>
                     {state.type === "installed" ? "/exit" : "/update"}
                   </span>
                 </Show>

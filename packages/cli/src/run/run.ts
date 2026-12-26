@@ -202,23 +202,26 @@ function isBinaryContent(bytes: Uint8Array) {
 
 async function renderTool(part: SessionMessageAssistantTool, directory: string) {
   const info = toolInlineInfo(part, directory)
+  const arg = info.description ? `${UI.Style.TEXT_DIM}(${info.description})${UI.Style.TEXT_NORMAL}` : ""
   if (info.mode === "block") {
     UI.empty()
-    UI.println(UI.Style.TEXT_NORMAL + info.icon, UI.Style.TEXT_NORMAL + info.title)
-    if (info.body?.trim()) UI.println(info.body)
+    UI.println(`${UI.Style.TEXT_SUCCESS}⏺${UI.Style.TEXT_NORMAL} ${UI.Style.TEXT_BOLD}${info.title}${UI.Style.TEXT_NORMAL}${arg}`)
+    if (info.body?.trim()) {
+      const lines = info.body.trimEnd().split("\n")
+      lines.forEach((line, index) => {
+        const prefix = index === 0 ? `  ${UI.Style.TEXT_DIM}⎿${UI.Style.TEXT_NORMAL}  ` : "     "
+        UI.println(`${prefix}${line}`)
+      })
+    }
     UI.empty()
     return
   }
-  UI.println(
-    UI.Style.TEXT_NORMAL + info.icon,
-    UI.Style.TEXT_NORMAL + info.title,
-    info.description ? UI.Style.TEXT_DIM + info.description + UI.Style.TEXT_NORMAL : "",
-  )
+  UI.println(`${UI.Style.TEXT_SUCCESS}⏺${UI.Style.TEXT_NORMAL} ${UI.Style.TEXT_BOLD}${info.title}${UI.Style.TEXT_NORMAL}${arg}`)
 }
 
 async function renderToolError(part: SessionMessageAssistantTool, directory: string) {
   const info = toolInlineInfo(part, directory)
-  UI.println(UI.Style.TEXT_NORMAL + "✗", UI.Style.TEXT_NORMAL + `${info.title} failed`)
+  UI.println(`${UI.Style.TEXT_DANGER_BOLD}⏺${UI.Style.TEXT_NORMAL} ${UI.Style.TEXT_BOLD}${info.title}${UI.Style.TEXT_NORMAL} failed`)
 }
 
 export function reportRunError(input: Pick<RunCommandInput, "format">, message: string, sessionID?: string) {

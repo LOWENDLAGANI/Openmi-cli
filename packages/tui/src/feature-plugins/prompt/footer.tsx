@@ -44,8 +44,13 @@ export function PromptFooter(props: {
     )
     const totalCost = props.context.data.session.cost(props.sessionID)
     const subagentCost = session.parentID ? 0 : Math.max(0, totalCost - (session.cost ?? 0))
+    const contextBar = (percent: number | null | undefined) => {
+      if (percent === null || percent === undefined) return undefined
+      const filled = Math.max(0, Math.min(4, Math.round((percent / 100) * 4)))
+      return `${"▪".repeat(filled)}${"▫".repeat(4 - filled)} ${percent}%`
+    }
     const core = [
-      usage ? formatContextUsage(usage.tokens, usage.percent) : undefined,
+      usage ? (contextBar(usage.percent) ?? formatContextUsage(usage.tokens, usage.percent)) : undefined,
       totalCost > 0 ? money.format(totalCost) : undefined,
     ].filter((item): item is string => Boolean(item))
     const extras = [

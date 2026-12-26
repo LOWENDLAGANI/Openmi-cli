@@ -1,3 +1,4 @@
+import { createEffect, createSignal, on } from "solid-js"
 import { useConfig } from "../config"
 import { useArgs } from "./args"
 import { createSimpleContext } from "./helper"
@@ -9,9 +10,20 @@ export const { use: usePermission, provider: PermissionProvider } = createSimple
   init: () => {
     const args = useArgs()
     const config = useConfig()
+    const [override, setOverride] = createSignal<PermissionMode>()
+    createEffect(
+      on(
+        () => config.data.session.permissions,
+        () => setOverride(undefined),
+        { defer: true },
+      ),
+    )
     return {
       get mode(): PermissionMode {
-        return args.auto ? "autoaccept" : config.data.session.permissions
+        return override() ?? (args.auto ? "autoaccept" : config.data.session.permissions)
+      },
+      set(next: PermissionMode) {
+        setOverride(next)
       },
     }
   },

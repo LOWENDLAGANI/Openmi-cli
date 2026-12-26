@@ -77,6 +77,13 @@ export function Dialog(
   })
 
   let dismiss = false
+  const horizontalPad = () => (dimensions().width < 44 ? 1 : 2)
+  const dockedWidth = () => {
+    const preset = props.size === "xlarge" ? 124 : props.size === "large" ? 108 : 92
+    return Math.min(preset, Math.max(20, dimensions().width - horizontalPad() * 2))
+  }
+  const sheetMaxHeight = () => Math.max(10, Math.min(24, Math.floor(dimensions().height * 0.6)))
+
   return (
     <ThemeContextProvider context="dialog">
       <box
@@ -93,13 +100,16 @@ export function Dialog(
         width={dimensions().width}
         height={dimensions().height}
         alignItems="center"
-        justifyContent={props.centered ? "center" : undefined}
+        justifyContent={props.centered ? "center" : "flex-end"}
         position="absolute"
         zIndex={3000}
-        paddingTop={topGap()}
+        paddingTop={props.centered ? 0 : topGap()}
+        paddingBottom={props.centered ? 0 : 1}
+        paddingLeft={props.centered ? 0 : horizontalPad()}
+        paddingRight={props.centered ? 0 : horizontalPad()}
         left={0}
         top={0}
-        backgroundColor={RGBA.fromInts(0, 0, 0, 150)}
+        backgroundColor={props.centered ? RGBA.fromInts(0, 0, 0, 150) : "transparent"}
       >
         <box
           ref={(value: BoxRenderable) => {
@@ -113,8 +123,12 @@ export function Dialog(
             dismiss = false
             e.stopPropagation()
           }}
-          width={dialogWidth(props.size ?? "medium")}
+          width={props.centered ? dialogWidth(props.size ?? "medium") : dockedWidth()}
           maxWidth={dimensions().width - 2}
+          maxHeight={props.centered ? undefined : sheetMaxHeight()}
+          border
+          borderStyle="rounded"
+          borderColor={theme.border.focused}
           backgroundColor={theme.background.base}
           paddingTop={dialog.tight ? 0 : 1}
         >

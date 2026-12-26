@@ -1,6 +1,5 @@
 import {
   measureEditText,
-  type RGBA,
   type BoxRenderable,
   type TextareaRenderable,
   type ScrollBoxRenderable,
@@ -17,7 +16,6 @@ import {
   Index,
   Show,
   createSignal,
-  type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useEditorContext } from "../../context/editor"
@@ -25,10 +23,9 @@ import { useClient } from "../../context/client"
 import { useData } from "../../context/data"
 import { getScrollAcceleration } from "../../util/scroll"
 import { useTuiPaths } from "../../context/runtime"
-import { useConfig, useNewDesigns } from "../../config"
+import { useConfig } from "../../config"
 import { useLocation } from "../../context/location"
 import { useTheme } from "../../context/theme"
-import { SplitBorder } from "../../ui/border"
 import { useRenderer } from "@opentui/solid"
 import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import { Locale } from "../../util/locale"
@@ -115,7 +112,6 @@ export function Autocomplete(props: {
   const dimensions = useTerminalDimensions()
   const frecency = useFrecency()
   const config = useConfig().data
-  const newDesigns = useNewDesigns()
   const paths = useTuiPaths()
   const location = useLocation()
   const [store, setStore] = createStore({
@@ -1002,26 +998,27 @@ export function Autocomplete(props: {
     return "No matching files, agents, or references"
   })
   const emptyError = createMemo(() => store.visible === "reference" && !files.loading && visibleFiles().failed)
-  // The scrollbox paints this under the classic design; new designs paint it per row.
-  const rowBackground = () => (newDesigns() ? theme.background.raised.high : undefined)
   const labels = {
     skill: "skill",
     agent: "agent",
     reference: "reference",
   }
 
+  const dialogSurface = () => theme.surface("dialog")
+  const menuHeight = () => height() + 2
+
   return (
     <box
       visible={store.visible !== false}
       position="absolute"
-      top={position().y - height()}
+      top={Math.max(0, position().y - menuHeight())}
       left={position().x}
       width={position().width}
       zIndex={100}
-      {...SplitBorder}
-      // Under new designs each row draws its own left rail so the selected row can show the selection bar.
-      border={newDesigns() ? ["right"] : SplitBorder.border}
-      borderColor={theme.border.base}
+      border
+      borderStyle="rounded"
+      borderColor={theme.border.focused}
+      backgroundColor={dialogSurface().background.base}
     >
       <scrollbox
         ref={(r: ScrollBoxRenderable) => {
@@ -1029,8 +1026,7 @@ export function Autocomplete(props: {
           scroll = r
           scroll.verticalScrollBar.on("change", syncSelectionWindow)
         }}
-        // Under new designs rows paint the background themselves so the rail cell stays transparent like the border.
-        backgroundColor={newDesigns() ? undefined : theme.background.raised.high}
+        backgroundColor={dialogSurface().background.base}
         height={height()}
         scrollbarOptions={{ visible: false }}
         scrollAcceleration={scrollAcceleration()}
@@ -1038,22 +1034,11 @@ export function Autocomplete(props: {
         <Index
           each={store.visible ? options() : []}
           fallback={
-            <AutocompleteRail enabled={newDesigns()}>
-              <box
-                paddingLeft={1}
-                paddingRight={1}
-                flexGrow={newDesigns() ? 1 : undefined}
-                backgroundColor={rowBackground()}
-              >
-                {/* Under new designs the 1-row popup keeps the message on one line, so it never scrolls past the rail. */}
-                <text
-                  fg={emptyError() ? theme.text.feedback.error.base : theme.text.muted}
-                  wrapMode={newDesigns() ? "none" : undefined}
-                >
-                  {newDesigns() ? Locale.truncate(emptyMessage(), Math.max(1, position().width - 4)) : emptyMessage()}
-                </text>
-              </box>
-            </AutocompleteRail>
+            <box paddingLeft={2} paddingRight={1} backgroundColor={dialogSurface().background.base}>
+              <text fg={emptyError() ? theme.text.feedback.error.base : theme.text.muted} wrapMode="none">
+                {Locale.truncate(emptyMessage(), Math.max(1, position().width - 6))}
+              </text>
+            </box>
           }
         >
           {(option, index) => {
@@ -1064,97 +1049,80 @@ export function Autocomplete(props: {
             }
             const contentWidth = () => {
               const text = label()
-              return Math.max(1, position().width - 4 - (text ? stringWidth(text) + 2 : 0))
+              return Math.max(1, position().width - 8 - (text ? stringWidth(text) + 2 : 0))
             }
             const confirmingAction = () => {
               const action = destructive()
               return action !== undefined && action.id === confirming()
             }
+            const isSelected = () => index === store.selected
             return (
-              <AutocompleteRail
-                enabled={newDesigns()}
-                color={
+              <box
+                paddingLeft={1}
+                paddingRight={1}
+                backgroundColor={
                   confirmingAction()
-                    ? theme.text.feedback.error.base
-                    : index === store.selected
-                      ? theme.text.formfield.focused
-                      : undefined
+                    ? theme.background.action.destructive.focused
+                    : isSelected()
+                      ? dialogSurface().background.raised.high
+                      : dialogSurface().background.base
                 }
+                flexDirection="row"
+                onMouseMove={() => moveTo(index)}
+                onMouseDown={() => moveTo(index)}
+                onMouseUp={() => select()}
               >
-                <box
-                  paddingLeft={1}
-                  paddingRight={1}
-                  flexGrow={newDesigns() ? 1 : undefined}
-                  backgroundColor={
+                <text
+                  width={2}
+                  flexShrink={0}
+                  fg={
                     confirmingAction()
-                      ? theme.background.action.destructive.focused
-                      : index === store.selected
-                        ? theme.background.action.primary.focused
-                        : rowBackground()
+                      ? theme.text.feedback.error.base
+                      : isSelected()
+                        ? theme.text.brand
+                        : theme.text.muted
                   }
-                  flexDirection="row"
-                  onMouseMove={() => moveTo(index)}
-                  onMouseDown={() => moveTo(index)}
-                  onMouseUp={() => select()}
                 >
+                  {isSelected() ? "❯ " : "  "}
+                </text>
+                <text
+                  fg={
+                    confirmingAction()
+                      ? theme.text.action.destructive.focused
+                      : isSelected()
+                        ? theme.text.brand
+                        : theme.text.base
+                  }
+                  flexShrink={0}
+                  wrapMode="none"
+                >
+                  {Locale.truncateMiddle(
+                    confirmingAction() ? (destructive()?.confirm ?? "") : option().display,
+                    contentWidth(),
+                  )}
+                </text>
+                <Show when={!confirmingAction() && option().description}>
                   <text
-                    fg={
-                      confirmingAction()
-                        ? theme.text.action.destructive.focused
-                        : index === store.selected
-                          ? theme.text.action.primary.focused
-                          : theme.text.base
-                    }
-                    flexShrink={0}
+                    fg={isSelected() ? theme.text.base : theme.text.muted}
                     wrapMode="none"
+                    flexShrink={1}
+                    minWidth={0}
                   >
-                    {Locale.truncateMiddle(
-                      confirmingAction() ? (destructive()?.confirm ?? "") : option().display,
-                      contentWidth(),
-                    )}
+                    {"  " + option().description?.replace(/\s+/g, " ").trim()}
                   </text>
-                  <Show when={!confirmingAction() && option().description}>
-                    <text
-                      fg={index === store.selected ? theme.text.action.primary.focused : theme.text.muted}
-                      wrapMode="none"
-                      flexShrink={1}
-                      minWidth={0}
-                    >
-                      {" " + option().description?.replace(/\s+/g, " ").trim()}
-                    </text>
-                  </Show>
-                  <Show when={!confirmingAction() && label()}>
-                    <box flexGrow={1} minWidth={2} />
-                    <text
-                      flexShrink={0}
-                      fg={index === store.selected ? theme.text.action.primary.focused : theme.text.muted}
-                    >
-                      {label()}
-                    </text>
-                  </Show>
-                </box>
-              </AutocompleteRail>
+                </Show>
+                <Show when={!confirmingAction() && label()}>
+                  <box flexGrow={1} minWidth={2} />
+                  <text flexShrink={0} fg={isSelected() ? theme.text.brand : theme.text.muted}>
+                    {label()}
+                  </text>
+                </Show>
+              </box>
             )
           }}
         </Index>
       </scrollbox>
     </box>
-  )
-}
-
-// Under new designs the popup's left border is drawn per row, so the selected row's segment
-// becomes the selection bar, matching dialog rows. `color` overrides the border color.
-function AutocompleteRail(props: { enabled: boolean; color?: RGBA; children: JSX.Element }) {
-  const theme = useTheme()
-  return (
-    <Show when={props.enabled} fallback={props.children}>
-      <box flexDirection="row">
-        <text width={1} flexShrink={0} fg={props.color ?? theme.border.base}>
-          ┃
-        </text>
-        {props.children}
-      </box>
-    </Show>
   )
 }
 

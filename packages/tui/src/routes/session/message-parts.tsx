@@ -9,12 +9,11 @@ import type {
 import { viewerMedia, type MediaItem } from "../../component/media/model"
 import { MediaStrip } from "../../component/media/strip"
 import { useTranscriptMedia } from "../../config/flag"
-import { Spinner } from "../../component/spinner"
 import { useMedia } from "../../context/media"
 import { createSyntaxStyleMemo, useTheme, useThemes } from "../../context/theme"
 import { reasoningSummary } from "../../context/thinking"
 import { usePlugin } from "../../plugin/context"
-import { SplitBorder } from "../../ui/border"
+import { PROSE_MAX_WIDTH } from "../../ui/layout"
 import { Locale } from "../../util/locale"
 import { inPart } from "./gallery"
 import { use } from "./render-context"
@@ -23,6 +22,7 @@ import { canonicalToolName } from "../../util/tool-display"
 import { useSessionLinks } from "../../ui/session-link"
 import { useInlineMath } from "../../ui/inline-math"
 import { useFindHighlight } from "./find-view"
+import { ClaudeStarSpinner, ClaudeSubRow, StatusDot } from "./claude-tool"
 
 export const INLINE_TOOL_ICON_WIDTH = 2
 
@@ -53,10 +53,9 @@ export function ReasoningPart(props: {
   part: SessionMessageAssistantReasoning
   message: SessionMessageAssistant
 }) {
-  const theme = useTheme()
   const ctx = use()
   // Collapsed by default in hide mode: a single line throughout, so the
-  // layout never shifts. Click to open the full markdown block, click to close.
+  // layout never shifts. Click or Ctrl+O to open the full markdown block.
   const [expanded, setExpanded] = createSignal(false)
 
   const content = createMemo(() => reasoningContent(props.part))
@@ -64,6 +63,7 @@ export function ReasoningPart(props: {
     () => props.part.time?.completed !== undefined || props.message.time.completed !== undefined,
   )
   const inMinimal = createMemo(() => ctx.thinkingMode() === "hide")
+  const isOpen = createMemo(() => !inMinimal() || expanded() || Boolean(ctx.transcriptExpanded?.()))
   const duration = createMemo(() => {
     const end = props.part.time?.completed ?? props.message.time.completed
     const start = props.part.time?.created ?? props.message.time.created
@@ -77,34 +77,22 @@ export function ReasoningPart(props: {
 
   return (
     <Show when={content()}>
-      <box paddingLeft={3} flexDirection="column" flexShrink={0}>
-        <box
-          border={!inMinimal() || expanded() ? ["left"] : undefined}
-          customBorderChars={SplitBorder.customBorderChars}
-          borderColor={theme.decrease(theme.background.base)}
-          paddingLeft={!inMinimal() || expanded() ? 1 : 0}
-        >
-          <box onMouseUp={toggle}>
-            <ReasoningHeader
-              toggleable={inMinimal()}
-              open={!inMinimal() || expanded()}
-              done={isDone()}
-              title={inMinimal() && !expanded() ? summary().title : null}
-              duration={isDone() ? Locale.duration(duration()) : undefined}
-            />
-          </box>
+      <box flexDirection="column" flexShrink={0}>
+        <box onMouseUp={toggle}>
+          <ReasoningHeader
+            toggleable={inMinimal()}
+            open={isOpen()}
+            done={isDone()}
+            title={inMinimal() && !isOpen() ? summary().title : null}
+            duration={isDone() ? Locale.duration(duration()) : undefined}
+          />
         </box>
-        <Show when={!inMinimal() || expanded()}>
-          <box marginTop={1}>
-            <box
-              border={["left"]}
-              customBorderChars={SplitBorder.customBorderChars}
-              borderColor={theme.decrease(theme.background.base)}
-              paddingLeft={inMinimal() ? 3 : 1}
-            >
+        <Show when={isOpen()}>
+          <ClaudeSubRow>
+            <box maxWidth={PROSE_MAX_WIDTH}>
               <ReasoningBody content={content()} streaming={!isDone()} sourceStreaming={true} />
             </box>
-          </box>
+          </ClaudeSubRow>
         </Show>
       </box>
     </Show>
@@ -163,42 +151,35 @@ function ReasoningHeader(props: {
   duration?: string
 }) {
   const theme = useTheme()
-  const fg = () =>
-    props.open
-      ? RGBA.fromValues(
-          theme.text.feedback.warning.base.r,
-          theme.text.feedback.warning.base.g,
-          theme.text.feedback.warning.base.b,
-          0.6,
-        )
-      : theme.text.feedback.warning.base
 
   return (
     <Switch>
       <Match when={!props.done}>
         <box flexDirection="row">
-          <Spinner color={fg()}>{props.title ? "Thinking: " + props.title : "Thinking"}</Spinner>
+          <ClaudeStarSpinner color={theme.text.brand} />
+          <text fg={theme.text.muted} attributes={TextAttributes.ITALIC} wrapMode="none" truncate>
+            {props.title ? `Thinking: ${props.title}` : "Thinking…"}
+          </text>
         </box>
       </Match>
       <Match when={true}>
-        <text fg={fg()} wrapMode="none">
-          <Show when={props.toggleable}>
-            <span>{props.open ? "- " : "+ "}</span>
-          </Show>
-          <span>Thought</span>
-          <Show when={props.title || props.duration}>
-            <span>: </span>
-          </Show>
-          <Show when={props.title}>
-            <span>{props.title}</span>
-          </Show>
-          <Show when={props.duration}>
-            <span>
-              {props.title ? " · " : ""}
-              {props.duration}
-            </span>
-          </Show>
-        </text>
+        <box flexDirection="row">
+          <text width={2} flexShrink={0} fg={theme.text.muted} selectable={false}>
+            {"✻ "}
+          </text>
+          <text fg={theme.text.muted} attributes={TextAttributes.ITALIC} wrapMode="none" truncate>
+            <span>Thought</span>
+            <Show when={props.duration}>
+              <span> for {props.duration}</span>
+            </Show>
+            <Show when={props.title}>
+              <span> · {props.title}</span>
+            </Show>
+            <Show when={props.toggleable && !props.open}>
+              <span> (ctrl+o to expand)</span>
+            </Show>
+          </text>
+        </box>
       </Match>
     </Switch>
   )
@@ -223,23 +204,26 @@ export function TextPart(props: {
   }))
   return (
     <Show when={props.part.text.trim()}>
-      <box paddingLeft={3} flexShrink={0}>
-        {/* Configure custom nodes before parsing; apply content before streaming so completion keeps the final tokens. */}
-        <markdown
-          ref={(renderable) => {
-            links(renderable)
-            math(renderable)
-            find(renderable)
-          }}
-          syntaxStyle={syntax()}
-          renderBlock={plugins.markdown()}
-          content={props.part.text.trim()}
-          streaming={props.message.time.completed === undefined}
-          tableOptions={{ style: "grid", cellPaddingX: 1, borderColor: theme.border.base }}
-          conceal={ctx.markdownMode() === "rendered"}
-          fg={theme.markdown.text}
-          bg={theme.background.base}
-        />
+      <box flexDirection="row" flexShrink={0}>
+        <StatusDot state="prose" />
+        <box flexGrow={1} minWidth={0} maxWidth={PROSE_MAX_WIDTH}>
+          {/* Configure custom nodes before parsing; apply content before streaming so completion keeps the final tokens. */}
+          <markdown
+            ref={(renderable) => {
+              links(renderable)
+              math(renderable)
+              find(renderable)
+            }}
+            syntaxStyle={syntax()}
+            renderBlock={plugins.markdown()}
+            content={props.part.text.trim()}
+            streaming={props.message.time.completed === undefined}
+            tableOptions={{ style: "grid", cellPaddingX: 1, borderColor: theme.border.base }}
+            conceal={ctx.markdownMode() === "rendered"}
+            fg={theme.markdown.text}
+            bg={theme.background.base}
+          />
+        </box>
       </box>
       <SessionMedia match={inPart(props.message.id, props.partID)} />
     </Show>
@@ -254,15 +238,14 @@ export function SessionMedia(props: { match: (item: MediaItem) => boolean; paddi
   const gallery = () => ctx.media?.() ?? []
   const transcriptMedia = useTranscriptMedia()
   const items = createMemo(() => (transcriptMedia() ? gallery().filter(props.match) : []))
-  const paddingLeft = () => props.paddingLeft ?? 3
+  const paddingLeft = () => props.paddingLeft ?? 2
 
   return (
     <Show when={items().length > 0}>
       <box flexShrink={0} paddingTop={1} paddingLeft={paddingLeft()} paddingRight={2} paddingBottom={1}>
         <MediaStrip
           items={items()}
-          // The left border of a user message takes one more cell.
-          width={ctx.width - paddingLeft() - 3}
+          width={ctx.width - paddingLeft() - 2}
           height={Math.max(4, Math.min(8, Math.floor(ctx.terminal.height / 4)))}
           onOpen={(index) => {
             const view = viewerMedia(gallery(), items()[index])
@@ -293,37 +276,56 @@ export function InlineToolRow(props: {
   onMouseOut?: () => void
   onMouseUp?: (event: MouseEvent) => void
 }) {
+  const theme = useTheme()
+  const dotState = () => {
+    if (props.failed) return "error" as const
+    if (props.denied) return "denied" as const
+    if (props.spinner || (!props.complete && !props.failed)) return "running" as const
+    return "completed" as const
+  }
+
   return (
-    <box paddingLeft={3} onMouseOver={props.onMouseOver} onMouseOut={props.onMouseOut} onMouseUp={props.onMouseUp}>
+    <box flexDirection="column" onMouseOver={props.onMouseOver} onMouseOut={props.onMouseOut} onMouseUp={props.onMouseUp}>
       <Switch>
         <Match when={props.spinner}>
-          <Show when={props.status} fallback={<Spinner color={props.color} children={props.children} />}>
-            {(status) => (
-              <box flexDirection="row" gap={1}>
-                <Spinner color={props.color} />
-                <InlineToolLabel color={props.color} status={status()}>
+          <box flexDirection="row">
+            <StatusDot state="running" color={props.iconColor} />
+            <Show
+              when={props.status}
+              fallback={
+                <text flexGrow={1} fg={props.color ?? theme.text.base}>
+                  {props.children}
+                </text>
+              }
+            >
+              {(status) => (
+                <InlineToolLabel color={props.color ?? theme.text.base} status={status()}>
                   {props.children}
                 </InlineToolLabel>
-              </box>
-            )}
-          </Show>
+              )}
+            </Show>
+          </box>
         </Match>
         <Match when={true}>
-          <Show fallback={<Spinner color={props.color}>{props.pending}</Spinner>} when={props.complete || props.failed}>
+          <Show
+            fallback={
+              <box flexDirection="row">
+                <StatusDot state="running" color={props.iconColor} />
+                <text flexGrow={1} fg={props.color ?? theme.text.muted}>
+                  {props.pending}
+                </text>
+              </box>
+            }
+            when={props.complete || props.failed}
+          >
             <box flexDirection="row">
-              <text
-                width={INLINE_TOOL_ICON_WIDTH}
-                fg={props.failed ? props.errorColor : (props.iconColor ?? props.color)}
-                attributes={props.denied ? TextAttributes.STRIKETHROUGH : undefined}
-              >
-                {props.icon}
-              </text>
+              <StatusDot state={dotState()} color={props.failed ? props.errorColor : props.iconColor} />
               <Show
                 when={props.status}
                 fallback={
                   <text
                     flexGrow={1}
-                    fg={props.failed ? props.errorColor : props.color}
+                    fg={props.failed ? props.errorColor : (props.color ?? theme.text.base)}
                     attributes={props.denied ? TextAttributes.STRIKETHROUGH : undefined}
                   >
                     {props.failed && !props.complete ? (props.failure ?? props.children) : props.children}
@@ -332,7 +334,7 @@ export function InlineToolRow(props: {
               >
                 {(status) => (
                   <InlineToolLabel
-                    color={props.failed ? props.errorColor : props.color}
+                    color={props.failed ? props.errorColor : (props.color ?? theme.text.base)}
                     denied={props.denied}
                     status={status()}
                   >
@@ -344,10 +346,10 @@ export function InlineToolRow(props: {
           </Show>
         </Match>
       </Switch>
-      <Show when={props.failed && props.errorExpanded}>
-        <box paddingLeft={INLINE_TOOL_ICON_WIDTH}>
+      <Show when={props.failed && props.errorExpanded && props.error}>
+        <ClaudeSubRow color={props.errorColor}>
           <text fg={props.errorColor}>{props.error}</text>
-        </box>
+        </ClaudeSubRow>
       </Show>
     </box>
   )

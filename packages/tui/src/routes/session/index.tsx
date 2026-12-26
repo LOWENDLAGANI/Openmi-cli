@@ -22,7 +22,7 @@ import { SplitBorder } from "../../ui/border"
 import { useSessionLinks } from "../../ui/session-link"
 import { useInlineMath } from "../../ui/inline-math"
 import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
-import { Spinner, SPINNER_FRAMES } from "../../component/spinner"
+import { SPINNER_FRAMES } from "../../component/spinner"
 import { PatchDiff } from "../../component/patch-diff"
 import { useTheme, useThemes } from "../../context/theme"
 import {
@@ -159,6 +159,8 @@ import { containsAnchor, createTimelineAnchors, groupID } from "./anchors"
 import { rowsAfter, rowsBefore, rowWeight } from "./mount-budget"
 import { findMatches, findParts, findPattern, sameFindMatch, type FindMatch } from "./find"
 import { FindBar, FindText, useFindHighlight } from "./find-view"
+import { WelcomeCard } from "../../component/welcome-card"
+import { ClaudeSubRow, ClaudeToolCall, type StatusDotState } from "./claude-tool"
 export { InlineToolRow } from "./message-parts"
 export { toolDisplay } from "./message-parts"
 
@@ -300,10 +302,12 @@ export function Session(props: {
   const groupExploration = createMemo(() => config.session?.grouping !== "none")
   const verbosity = createMemo(() => config.session?.verbosity ?? defaultVerbosity)
   const foldCompactions = useCompactionFoldExperiment()
+  const [transcriptExpanded, setTranscriptExpanded] = createSignal(false)
   // The message with Find's current match. A compaction shows its summary for it.
   const [foundMessage, setFoundMessage] = createSignal<string>()
   // High opens exploration, instruction and compaction summaries by default; everything else starts collapsed.
   const groupExpanded = (groupID: string, kind: GroupKind | "compaction") =>
+    transcriptExpanded() ||
     (kind === "compaction" && foundMessage() === groupID) ||
     (sessionTabs.groupExpanded(sessionID, groupID) ??
       (verbosity() === "high" && (kind === "exploration" || kind === "instructions" || kind === "compaction")))
@@ -1757,6 +1761,18 @@ export function Session(props: {
       run: openQueuedPrompts,
     },
     {
+      title: transcriptExpanded() ? "Collapse tool outputs & thinking" : "Expand tool outputs & thinking",
+      id: "session.transcript.expand",
+      group: "Session",
+      slash: {
+        name: "verbose",
+      },
+      run: () => {
+        setTranscriptExpanded((value) => !value)
+        dialog.clear()
+      },
+    },
+    {
       title: "Go to parent session",
       id: "session.parent",
       group: "Session",
@@ -1842,6 +1858,7 @@ export function Session(props: {
         },
         sessionID: route.sessionID,
         thinkingMode,
+        transcriptExpanded,
         markdownMode,
         groupExploration,
         diffWrapMode,
@@ -1913,6 +1930,11 @@ export function Session(props: {
                   updateAwayFromBottom()
                 }}
               >
+                <Show when={!session()?.parentID && hidden() === 0}>
+                  <box paddingTop={1} flexShrink={0}>
+                    <WelcomeCard width={contentWidth()} />
+                  </box>
+                </Show>
                 <For each={visibleRows()}>
                   {(row, index) => (
                     <SessionRowView
@@ -2420,15 +2442,7 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
   const ctx = use()
   const config = useConfig()
   const data = useData()
-  const local = useLocal()
   const theme = useTheme()
-  const model = createMemo(
-    () =>
-      ctx
-        .models()
-        .find((model) => model.providerID === props.message.model.providerID && model.id === props.message.model.id)
-        ?.name ?? `${props.message.model.providerID}/${props.message.model.id}`,
-  )
   const messages = createMemo(() => data.session.message.list(ctx.sessionID))
   const turn = () => ({ index: ctx.messageIndex(props.message.id), legacy: ctx.legacyTurns() })
   const duration = createMemo(() => SessionTurn.duration(messages(), props.message, turn()))
@@ -2436,14 +2450,15 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
   const interrupted = createMemo(() => props.message.error?.message === "Step interrupted")
   const freeLimit = createMemo(() => props.message.error?.type === "provider.free-limit")
   const limitNotice = useLimitNotice(() => props.message)
+  const showSummary = createMemo(() => interrupted() || duration() >= 30_000)
   return (
     <>
       <Show when={props.message.error && !interrupted() && !props.message.retry}>
         <Switch
           fallback={
-            <box paddingLeft={3}>
+            <ClaudeSubRow color={theme.text.feedback.error.base}>
               <text fg={theme.text.feedback.error.base}>Error: {errorMessage(props.message.error)}</text>
-            </box>
+            </ClaudeSubRow>
           }
         >
           <Match when={freeLimit()}>
@@ -2453,25 +2468,22 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
         </Switch>
       </Show>
       <AssistantRetry retry={props.message.retry} />
-      <box paddingLeft={3} marginTop={props.message.retry || (props.message.error && !interrupted()) ? 1 : 0}>
-        <text>
-          <span style={{ fg: props.message.error ? theme.text.muted : local.agent.color(props.message.agent) }}>
-            {Locale.titlecase(props.message.agent)}
-          </span>
-          <Show when={ctx.terminal.width >= 28}>
-            <span style={{ fg: theme.text.muted }}> · {model()}</span>
-          </Show>
-          <Show when={duration() && (ctx.terminal.width < 28 || ctx.terminal.width >= 36)}>
-            <span style={{ fg: theme.text.muted }}> · {Locale.duration(duration())}</span>
-          </Show>
-          <Show when={config.data.session.tps && tokensPerSecond()}>
-            {(value) => <span style={{ fg: theme.text.muted }}> · {value().toFixed(1)} tok/s</span>}
-          </Show>
-          <Show when={interrupted()}>
-            <span style={{ fg: theme.text.muted }}> · interrupted</span>
-          </Show>
-        </text>
-      </box>
+      <Show when={showSummary()}>
+        <box flexDirection="row" marginTop={props.message.retry || (props.message.error && !interrupted()) ? 1 : 0}>
+          <text width={2} flexShrink={0} fg={theme.text.muted} selectable={false}>
+            {"✻ "}
+          </text>
+          <text fg={theme.text.muted} attributes={TextAttributes.ITALIC}>
+            <Show when={interrupted()} fallback={<>Worked for {Locale.duration(duration())}</>}>
+              Interrupted
+              <Show when={duration()}> · {Locale.duration(duration())}</Show>
+            </Show>
+            <Show when={config.data.session.tps && tokensPerSecond()}>
+              {(value) => <span> · {value().toFixed(1)} tok/s</span>}
+            </Show>
+          </text>
+        </box>
+      </Show>
     </>
   )
 }
@@ -2823,8 +2835,6 @@ function UserMessage(props: { message: SessionMessageUser }) {
   const ctx = use()
   const newDesigns = useNewDesigns()
   const richMedia = useRichMedia()
-  const data = useData()
-  const local = useLocal()
   // Opted-in reads leave stored files as `media:` refs, a PromptAttachment variant the generated message type omits.
   const files = createMemo(() => deduplicateVisibleImages<PromptAttachment>(props.message.files ?? []))
   const skills = createMemo(() => props.message.skills ?? [])
@@ -2835,11 +2845,8 @@ function UserMessage(props: { message: SessionMessageUser }) {
         : [],
     ),
   )
-  const themes = useThemes()
   const theme = useTheme()
-  const mode = themes.mode
   const [hover, setHover] = createSignal(false)
-  const color = createMemo(() => local.agent.color(data.session.get(ctx.sessionID)?.agent ?? "build"))
   const delivery = createMemo(() => ctx.pendingDelivery(props.message.id))
   const dialog = useDialog()
   const renderer = useRenderer()
@@ -2850,16 +2857,12 @@ function UserMessage(props: { message: SessionMessageUser }) {
 
   return (
     <Show when={props.message.text.trim() || files().length || skills().length}>
-      <box
-        border={["left"]}
-        borderColor={delivery() ? theme.border.base : color()}
-        customBorderChars={SplitBorder.customBorderChars}
-        backgroundColor={theme.background.raised.base}
-      >
+      <box flexDirection="column" flexShrink={0}>
         <Show when={richMedia()} fallback={<SessionImages images={images()} paddingLeft={2} />}>
           <SessionMedia match={inPart(props.message.id, "file")} paddingLeft={2} />
         </Show>
         <box
+          flexDirection="row"
           onMouseOver={() => {
             setHover(true)
           }}
@@ -2890,66 +2893,45 @@ function UserMessage(props: { message: SessionMessageUser }) {
             const messageID = props.message.id
             dialog.replace(() => <DialogMessage messageID={messageID} sessionID={ctx.sessionID} />)
           }}
-          paddingTop={1}
-          paddingBottom={1}
-          paddingLeft={2}
-          paddingRight={2}
-          backgroundColor={hover() ? theme.decrease(theme.background.raised.base) : theme.background.raised.base}
+          backgroundColor={hover() ? theme.background.action.primary.hovered : undefined}
           flexShrink={0}
         >
-          <FindText
-            part={{ messageID: props.message.id, partID: "message", text: props.message.text }}
-            fg={theme.text.base}
-          />
-          <Show when={skills().length}>
-            <box flexDirection="row" paddingTop={1} gap={1} flexWrap="wrap">
+          <text
+            width={2}
+            flexShrink={0}
+            fg={delivery() ? theme.text.brand : theme.text.muted}
+            attributes={TextAttributes.BOLD}
+            selectable={false}
+          >
+            {"❯ "}
+          </text>
+          <box flexGrow={1} minWidth={0}>
+            <FindText
+              part={{ messageID: props.message.id, partID: "message", text: props.message.text }}
+              fg={theme.text.base}
+            />
+          </box>
+        </box>
+        <Show when={skills().length || files().length}>
+          <ClaudeSubRow>
+            <box flexDirection="row" gap={1} flexWrap="wrap">
               <For each={skills()}>
                 {(skill) => (
-                  <text fg={theme.text.base}>
-                    <span
-                      style={{
-                        bg: theme.hue.accent[mode() === "light" ? 300 : 200],
-                        fg: theme.background.raised.base,
-                        bold: true,
-                      }}
-                    >
-                      {" skill "}
-                    </span>
-                    <span style={{ bg: theme.decrease(theme.background.raised.base), fg: theme.text.muted }}>
-                      {` ${skill.name} `}
-                    </span>
+                  <text fg={theme.text.brand}>
+                    /{skill.name}
+                  </text>
+                )}
+              </For>
+              <For each={files()}>
+                {(file) => (
+                  <text fg={theme.text.muted}>
+                    @{file.name ?? (file.source.type === "uri" ? file.source.uri : "attachment")}
                   </text>
                 )}
               </For>
             </box>
-          </Show>
-          <Show when={files().length}>
-            <box flexDirection="row" paddingTop={1} gap={1} flexWrap="wrap">
-              <For each={files()}>
-                {(file) => {
-                  const label = file.mime === "application/x-directory" ? "dir" : "file"
-                  return (
-                    <text fg={theme.text.base}>
-                      <span
-                        style={{
-                          bg: theme.hue.accent[mode() === "light" ? 300 : 200],
-                          fg: theme.background.raised.base,
-                          bold: true,
-                        }}
-                      >
-                        {` ${label} `}
-                      </span>
-                      <span style={{ bg: theme.decrease(theme.background.raised.base), fg: theme.text.muted }}>
-                        {" "}
-                        {file.name ?? (file.source.type === "uri" ? file.source.uri : "attachment")}{" "}
-                      </span>
-                    </text>
-                  )
-                }}
-              </For>
-            </box>
-          </Show>
-        </box>
+          </ClaudeSubRow>
+        </Show>
       </box>
     </Show>
   )
@@ -3204,27 +3186,33 @@ type ToolProps = {
   part: SessionMessageAssistantTool
 }
 function GenericTool(props: ToolProps) {
+  const ctx = use()
   const theme = useTheme()
   const output = createMemo(() => stripAnsi(props.output?.trim() ?? ""))
   const input = createMemo(() => Object.entries(props.input))
   const [expanded, setExpanded] = createSignal(false)
+  const isExpanded = createMemo(() => expanded() || Boolean(ctx.transcriptExpanded?.()))
   const expandable = createMemo(() => input().length > 0 || output().length > 0)
   const loading = createMemo(() => props.part.state.status === "streaming" || props.part.state.status === "running")
+  const args = createMemo(() => primitiveInputSummary(props.input).replace(/\s+/g, " "))
 
   return (
     <>
       <InlineTool
-        icon={props.part.state.status === "error" ? "✗" : "✓"}
+        icon="⏺"
         complete={props.part.state.status === "completed"}
         pending={props.tool}
         spinner={loading()}
         part={props.part}
         onClick={expandable() ? () => setExpanded((value) => !value) : undefined}
       >
-        {genericToolSummary(props.tool, props.input)}
+        <span style={{ attributes: TextAttributes.BOLD }}>{props.tool}</span>
+        <Show when={args()}>
+          <span style={{ fg: theme.text.muted }}>({args()})</span>
+        </Show>
       </InlineTool>
-      <Show when={expanded()}>
-        <box paddingLeft={3 + INLINE_TOOL_ICON_WIDTH}>
+      <Show when={isExpanded() && expandable()}>
+        <ClaudeSubRow>
           <For each={input()}>
             {([key, value]) => (
               <box flexDirection="row">
@@ -3249,7 +3237,7 @@ function GenericTool(props: ToolProps) {
               </box>
             )}
           </Show>
-        </box>
+        </ClaudeSubRow>
       </Show>
     </>
   )
@@ -3366,28 +3354,34 @@ type BlockToolProps = {
   errorColor?: RGBA
 }
 
+function toolDotState(
+  part: SessionMessageAssistantTool | undefined,
+  permission: boolean,
+  spinner?: boolean,
+  error?: string,
+): StatusDotState {
+  if (permission) return "permission"
+  if (error || part?.state.status === "error") return "error"
+  if (spinner || part?.state.status === "streaming" || part?.state.status === "running") return "running"
+  return "completed"
+}
+
 function BlockTool(props: BlockToolProps) {
   const theme = useTheme()
-  const background = () => theme.background.raised.base
-  const ctx = use()
   const renderer = useRenderer()
   const [hover, setHover] = createSignal(false)
   const error = createMemo(() =>
     stripAnsi(props.error ?? (props.part?.state.status === "error" ? props.part.state.error.message : "")),
   )
   const permission = useToolPermission(() => props.part)
+  const state = createMemo(() => toolDotState(props.part, permission(), props.spinner, error()))
+  const cleanLabel = (value: string) => value.replace(/^(?:# |← )/, "")
+
   return (
     <box
-      border={["left"]}
       flexShrink={0}
-      paddingTop={1}
-      paddingBottom={1}
-      paddingLeft={2}
-      paddingRight={2}
-      gap={1}
-      backgroundColor={hover() ? theme.decrease(background()) : background()}
-      customBorderChars={SplitBorder.customBorderChars}
-      borderColor={theme.background.base}
+      flexDirection="column"
+      backgroundColor={hover() && props.onClick ? theme.background.action.primary.hovered : undefined}
       onMouseOver={() => props.onClick && setHover(true)}
       onMouseOut={() => setHover(false)}
       onMouseUp={() => {
@@ -3400,52 +3394,33 @@ function BlockTool(props: BlockToolProps) {
         fallback={
           <Show when={props.title}>
             {(title) => (
-              <Show
-                when={props.spinner}
-                fallback={
-                  <text
-                    fg={permission() ? theme.text.feedback.warning.base : (props.headerColor ?? theme.text.muted)}
-                  >
-                    {title()}
-                  </text>
-                }
-              >
-                <Spinner color={permission() ? theme.text.feedback.warning.base : theme.text.muted}>
-                  {title().replace(/^# /, "")}
-                </Spinner>
-              </Show>
+              <ClaudeToolCall
+                state={state()}
+                verb={cleanLabel(title())}
+                argColor={props.headerColor}
+              />
             )}
           </Show>
         }
       >
         {(path) => (
-          <box flexDirection="row" gap={1} minWidth={0}>
-            <Show
-              when={props.spinner}
-              fallback={
-                <text
-                  flexShrink={0}
-                  fg={permission() ? theme.text.feedback.warning.base : (props.headerColor ?? theme.text.muted)}
-                >
-                  {path().label}
-                </text>
-              }
-            >
-              <Spinner color={permission() ? theme.text.feedback.warning.base : theme.text.muted}>
-                {path().label.replace(/^# /, "")}
-              </Spinner>
-            </Show>
-            <FilePath
-              value={path().value}
-              maxWidth={Math.max(2, ctx.width - 6 - stringWidth(path().label) - (props.spinner ? 2 : 0))}
-              fg={permission() ? theme.text.feedback.warning.base : (props.headerColor ?? theme.text.muted)}
-            />
-          </box>
+          <ClaudeToolCall
+            state={state()}
+            verb={cleanLabel(path().label)}
+            arg={path().value}
+            argColor={permission() ? theme.text.feedback.warning.base : (props.headerColor ?? theme.text.muted)}
+          />
         )}
       </Show>
-      {props.children}
+      <Show when={props.children}>
+        <box paddingLeft={4} flexDirection="column">
+          {props.children}
+        </box>
+      </Show>
       <Show when={error()}>
-        <text fg={props.errorColor ?? theme.text.feedback.error.base}>{error()}</text>
+        <ClaudeSubRow color={props.errorColor ?? theme.text.feedback.error.base}>
+          <text fg={props.errorColor ?? theme.text.feedback.error.base}>{error()}</text>
+        </ClaudeSubRow>
       </Show>
     </box>
   )
@@ -3575,116 +3550,144 @@ function ShellDisplay(props: {
     }
     return stripAnsi(props.output?.trim() ?? "")
   })
-  const maxLines = 10
-  const maxChars = createMemo(() => maxLines * Math.max(20, ctx.width - 8 - (isRunning() ? 2 : 0)))
+  const maxLines = 5
+  const maxChars = createMemo(() => maxLines * Math.max(20, ctx.width - 8))
   const prefix = createMemo(() => (workdir() && workdir() !== "." ? `cd ${workdir()} && ` : ""))
-  const input = createMemo(() => (props.command ? `${isRunning() ? "" : "$ "}${prefix()}${props.command}` : ""))
-  const collapsed = createMemo(() => collapseShellOutput(input(), output(), maxLines, maxChars()))
-  const limitedInput = createMemo(() => (expanded() ? input() : collapsed().input))
-  const limitedOutput = createMemo(() => (expanded() ? output() : collapsed().output))
+  const commandText = createMemo(() => (props.command ? `${prefix()}${props.command}` : ""))
+  const isExpanded = createMemo(() => expanded() || Boolean(ctx.transcriptExpanded?.()))
+  const collapsed = createMemo(() => collapseShellOutput(commandText(), output(), maxLines, maxChars()))
+  const limitedOutput = createMemo(() => (isExpanded() ? output() : collapsed().output))
+  const totalOutputLines = createMemo(() => (output() ? output().split("\n").length : 0))
+  const shownOutputLines = createMemo(() => (limitedOutput() ? limitedOutput().split("\n").length : 0))
+  const hiddenOutputLines = createMemo(() => Math.max(0, totalOutputLines() - shownOutputLines()))
   const expandable = createMemo(() => Boolean(props.shellID) || collapsed().overflow)
   const toggle = () => {
     const next = !expanded()
     setExpanded(next)
     if (next) void loadBackgroundOutput(!backgroundRunning())
   }
+  const dotState = createMemo(() =>
+    toolDotState(props.part, permission(), isRunning() || props.status === "streaming", props.error),
+  )
 
   return (
-    <BlockTool part={props.part} error={props.error} onClick={expandable() ? toggle : undefined}>
-      <box gap={1}>
-        <Show
-          when={props.command}
-          fallback={
-            isRunning() || props.status === "streaming" ? (
-              <Spinner color={color()}>Writing command…</Spinner>
-            ) : (
-              <text fg={theme.text.muted}>Writing command…</text>
-            )
-          }
-        >
-          <Show
-            when={isRunning()}
-            fallback={
-              <text
-                fg={theme.text.base}
-                wrapMode={expanded() ? "word" : "char"}
-                maxHeight={expanded() ? undefined : 2}
-              >
-                {limitedInput()}
-              </text>
-            }
-          >
-            <box flexDirection="row" gap={1}>
-              <Spinner color={color()} />
-              <text
-                fg={color()}
-                wrapMode={expanded() ? "word" : "char"}
-                maxHeight={expanded() ? undefined : 2}
-                flexGrow={1}
-                minWidth={0}
-              >
-                {limitedInput()}
-              </text>
-            </box>
+    <ClaudeToolCall
+      state={dotState()}
+      verb="Bash"
+      arg={commandText() ? Locale.truncate(commandText().replace(/\s+/g, " "), Math.max(24, ctx.width - 14)) : "…"}
+      argColor={color()}
+      status={props.background ? <StatusBadge>background</StatusBadge> : undefined}
+      onMouseUp={() => {
+        if (expandable()) toggle()
+      }}
+    >
+      <Show when={limitedOutput()}>
+        <ClaudeSubRow>
+          <text fg={theme.text.muted} wrapMode="word">
+            {limitedOutput()}
+          </text>
+          <Show when={!isExpanded() && hiddenOutputLines() > 0}>
+            <text fg={theme.text.muted}>
+              … +{hiddenOutputLines()} {hiddenOutputLines() === 1 ? "line" : "lines"} (ctrl+o to expand)
+            </text>
           </Show>
-          <Show when={limitedOutput()}>
-            <text fg={theme.text.muted}>{limitedOutput()}</text>
-          </Show>
-        </Show>
-        <Show when={props.background}>
-          <StatusBadge raised>Background</StatusBadge>
-        </Show>
-      </box>
-    </BlockTool>
+        </ClaudeSubRow>
+      </Show>
+      <Show when={!limitedOutput() && !isRunning() && props.status === "completed" && !props.error}>
+        <ClaudeSubRow>
+          <text fg={theme.text.muted}>(No output)</text>
+        </ClaudeSubRow>
+      </Show>
+      <Show when={props.error}>
+        <ClaudeSubRow color={theme.text.feedback.error.base}>
+          <text fg={theme.text.feedback.error.base}>{props.error}</text>
+        </ClaudeSubRow>
+      </Show>
+    </ClaudeToolCall>
   )
 }
 
 function Write(props: ToolProps) {
+  const ctx = use()
   const theme = useTheme()
   const { currentSyntax: syntax } = useThemes()
   const pathFormatter = usePathFormatter()
-  const code = createMemo(() => {
-    return stringValue(props.input.content) ?? ""
-  })
+  const [expanded, setExpanded] = createSignal(false)
+  const isExpanded = createMemo(() => expanded() || Boolean(ctx.transcriptExpanded?.()))
+  const permission = useToolPermission(() => props.part)
+  const code = createMemo(() => stringValue(props.input.content) ?? "")
+  const allLines = createMemo(() => (code() ? code().split("\n") : []))
+  const previewLimit = 10
+  const previewCode = createMemo(() =>
+    isExpanded() || allLines().length <= previewLimit ? code() : allLines().slice(0, previewLimit).join("\n"),
+  )
+  const hiddenLines = createMemo(() => Math.max(0, allLines().length - previewLimit))
+  const filePath = createMemo(() => pathFormatter.format(stringValue(props.input.path)))
+  const state = createMemo(() => toolDotState(props.part, permission()))
 
   return (
-    <Switch>
-      <Match when={props.part.state.status === "completed"}>
-        <BlockTool
-          path={{ label: "# Wrote", value: pathFormatter.format(stringValue(props.input.path)) }}
-          part={props.part}
-        >
-          <line_number fg={theme.text.muted} minWidth={3} paddingRight={1}>
-            <code
-              conceal={false}
-              fg={theme.text.base}
-              filetype={filetype(stringValue(props.input.path))}
-              syntaxStyle={syntax()}
-              content={code()}
-            />
-          </line_number>
+    <ClaudeToolCall
+      state={state()}
+      verb="Write"
+      arg={filePath() || "…"}
+      onMouseUp={() => {
+        if (hiddenLines() > 0) setExpanded((value) => !value)
+      }}
+    >
+      <Show when={props.part.state.status === "completed"}>
+        <ClaudeSubRow>
+          <text fg={theme.text.muted}>
+            Wrote {allLines().length} {allLines().length === 1 ? "line" : "lines"}
+          </text>
+          <Show when={previewCode()}>
+            <line_number fg={theme.text.muted} minWidth={3} paddingRight={1}>
+              <code
+                conceal={false}
+                fg={theme.text.base}
+                filetype={filetype(stringValue(props.input.path))}
+                syntaxStyle={syntax()}
+                content={previewCode()}
+              />
+            </line_number>
+          </Show>
+          <Show when={!isExpanded() && hiddenLines() > 0}>
+            <text fg={theme.text.muted}>
+              … +{hiddenLines()} {hiddenLines() === 1 ? "line" : "lines"} (ctrl+o to expand)
+            </text>
+          </Show>
           <Diagnostics diagnostics={props.metadata.diagnostics} filePath={stringValue(props.input.path) ?? ""} />
-        </BlockTool>
-      </Match>
-      <Match when={true}>
-        <InlineTool icon="←" pending="Preparing write…" complete={stringValue(props.input.path)} part={props.part}>
-          Write {pathFormatter.format(stringValue(props.input.path))}
-        </InlineTool>
-      </Match>
-    </Switch>
+        </ClaudeSubRow>
+      </Show>
+    </ClaudeToolCall>
   )
 }
 
 function Glob(props: ToolProps) {
+  const theme = useTheme()
   const pathFormatter = usePathFormatter()
+  const pattern = createMemo(() => stringValue(props.input.pattern))
+  const dir = createMemo(() => pathFormatter.format(stringValue(props.input.path)))
+  const count = createMemo(() => finiteNumber(props.metadata.count))
+  const arg = createMemo(() => {
+    if (!pattern()) return ""
+    return dir() ? `pattern: "${pattern()}", path: "${dir()}"` : `"${pattern()}"`
+  })
   return (
-    <InlineTool icon="✱" pending="Finding files…" complete={stringValue(props.input.pattern)} part={props.part}>
-      Glob "{stringValue(props.input.pattern)}"{" "}
-      <Show when={stringValue(props.input.path)}>in {pathFormatter.format(stringValue(props.input.path))} </Show>
-      <Show when={finiteNumber(props.metadata.count)}>
-        ({finiteNumber(props.metadata.count)} {finiteNumber(props.metadata.count) === 1 ? "match" : "matches"})
+    <>
+      <InlineTool icon="⏺" pending="Searching files…" complete={pattern()} part={props.part}>
+        <span style={{ attributes: TextAttributes.BOLD }}>Search</span>
+        <Show when={arg()}>
+          <span style={{ fg: theme.text.muted }}>({arg()})</span>
+        </Show>
+      </InlineTool>
+      <Show when={count() !== undefined}>
+        <ClaudeSubRow>
+          <text fg={theme.text.muted}>
+            Found {count()} {count() === 1 ? "file" : "files"}
+          </text>
+        </ClaudeSubRow>
       </Show>
-    </InlineTool>
+    </>
   )
 }
 
@@ -3698,28 +3701,32 @@ function Read(props: ToolProps) {
     if (!value || !Array.isArray(value)) return []
     return value.filter((p): p is string => typeof p === "string")
   })
+  const range = createMemo(() => {
+    if (props.input.offset === undefined && props.input.limit === undefined) return ""
+    const start = finiteNumber(props.input.offset) || 1
+    const end = props.input.limit ? start + (finiteNumber(props.input.limit) || 0) - 1 : ""
+    return `:${start}-${end}`
+  })
   return (
     <>
       <InlineTool
-        icon="→"
+        icon="⏺"
         pending="Reading file…"
         complete={stringValue(props.input.path)}
         spinner={isRunning()}
         part={props.part}
       >
-        Read {pathFormatter.format(stringValue(props.input.path))}
-        <Show when={props.input.offset !== undefined || props.input.limit !== undefined}>
-          :{finiteNumber(props.input.offset) || 1}-
-          {props.input.limit ? (finiteNumber(props.input.offset) || 1) + (finiteNumber(props.input.limit) || 0) - 1 : ""}
-        </Show>
+        <span style={{ attributes: TextAttributes.BOLD }}>Read</span>
+        <span style={{ fg: theme.text.muted }}>
+          ({pathFormatter.format(stringValue(props.input.path))}
+          {range()})
+        </span>
       </InlineTool>
       <For each={loaded()}>
         {(filepath) => (
-          <box paddingLeft={3}>
-            <text fg={theme.text.muted}>
-              ↳ Loaded {pathFormatter.format(filepath)}
-            </text>
-          </box>
+          <ClaudeSubRow>
+            <text fg={theme.text.muted}>Loaded {pathFormatter.format(filepath)}</text>
+          </ClaudeSubRow>
         )}
       </For>
     </>
@@ -3727,35 +3734,57 @@ function Read(props: ToolProps) {
 }
 
 function Grep(props: ToolProps) {
+  const theme = useTheme()
   const pathFormatter = usePathFormatter()
+  const pattern = createMemo(() => stringValue(props.input.pattern))
+  const dir = createMemo(() => pathFormatter.format(stringValue(props.input.path)))
+  const matches = createMemo(() => finiteNumber(props.metadata.matches))
+  const arg = createMemo(() => {
+    if (!pattern()) return ""
+    return dir() ? `pattern: "${pattern()}", path: "${dir()}"` : `"${pattern()}"`
+  })
   return (
-    <InlineTool icon="✱" pending="Searching content…" complete={stringValue(props.input.pattern)} part={props.part}>
-      Grep "{stringValue(props.input.pattern)}"{" "}
-      <Show when={stringValue(props.input.path)}>in {pathFormatter.format(stringValue(props.input.path))} </Show>
-      <Show when={finiteNumber(props.metadata.matches)}>
-        ({finiteNumber(props.metadata.matches)} {finiteNumber(props.metadata.matches) === 1 ? "match" : "matches"})
+    <>
+      <InlineTool icon="⏺" pending="Searching content…" complete={pattern()} part={props.part}>
+        <span style={{ attributes: TextAttributes.BOLD }}>Search</span>
+        <Show when={arg()}>
+          <span style={{ fg: theme.text.muted }}>({arg()})</span>
+        </Show>
+      </InlineTool>
+      <Show when={matches() !== undefined}>
+        <ClaudeSubRow>
+          <text fg={theme.text.muted}>
+            Found {matches()} {matches() === 1 ? "match" : "matches"}
+          </text>
+        </ClaudeSubRow>
       </Show>
-    </InlineTool>
+    </>
   )
 }
 
 function WebFetch(props: ToolProps) {
+  const theme = useTheme()
   return (
-    <InlineTool icon="%" pending="Fetching from the web…" complete={stringValue(props.input.url)} part={props.part}>
-      WebFetch {stringValue(props.input.url)}
+    <InlineTool icon="⏺" pending="Fetching from the web…" complete={stringValue(props.input.url)} part={props.part}>
+      <span style={{ attributes: TextAttributes.BOLD }}>Fetch</span>
+      <span style={{ fg: theme.text.muted }}>({stringValue(props.input.url)})</span>
     </InlineTool>
   )
 }
 
 function WebSearch(props: ToolProps) {
   const ctx = use()
+  const theme = useTheme()
   const provider = createMemo(() => stringValue(props.metadata.provider))
   return (
-    <InlineTool icon="◈" pending="Searching web…" complete={stringValue(props.input.query)} part={props.part}>
-      <Show when={provider()} fallback="Web Search">
+    <InlineTool icon="⏺" pending="Searching web…" complete={stringValue(props.input.query)} part={props.part}>
+      <span style={{ attributes: TextAttributes.BOLD }}>WebSearch</span>
+      <span style={{ fg: theme.text.muted }}>("{stringValue(props.input.query)}")</span>
+      <Show when={provider()}>
         {(value) => (
-          <>
-            Web Search via{" "}
+          <span style={{ fg: theme.text.muted }}>
+            {" "}
+            via{" "}
             <RetryProvider
               value={{
                 id: `${ctx.sessionID}:${props.part.time.created}:${props.part.id}`,
@@ -3764,10 +3793,9 @@ function WebSearch(props: ToolProps) {
               }}
               enabled={ctx.config.animations ?? true}
             />
-          </>
+          </span>
         )}
-      </Show>{" "}
-      "{stringValue(props.input.query)}"
+      </Show>
     </InlineTool>
   )
 }
@@ -3780,6 +3808,7 @@ const subagentMoney = new Intl.NumberFormat("en-US", {
 function Subagent(props: ToolProps) {
   const { navigate } = useRoute()
   const data = useData()
+  const theme = useTheme()
   const sessionID = createMemo(
     () =>
       stringValue(props.metadata.sessionID) ??
@@ -3801,22 +3830,35 @@ function Subagent(props: ToolProps) {
     return data.session.cost(id)
   })
   const costLabel = createMemo(() => (cost() > 0 ? subagentMoney.format(cost()) : undefined))
+  const agentType = createMemo(() =>
+    Locale.titlecase(stringValue(props.input.agent) ?? stringValue(props.input.subagent_type) ?? "Task"),
+  )
 
   return (
-    <InlineTool
-      icon={isRunning() ? "│" : continuation() ? "↳" : props.part.state.status === "completed" ? "✓" : "│"}
-      spinner={isRunning()}
-      running={isRunning()}
-      complete={description()}
-      pending="Delegating…"
-      part={props.part}
-      onClick={() => {
-        const id = sessionID()
-        if (id) navigate({ type: "session", sessionID: id })
-      }}
-    >
-      {`${continuation() ? "Continue subagent" : `${Locale.titlecase(stringValue(props.input.agent) ?? stringValue(props.input.subagent_type) ?? "General")} Subagent`} — ${description() ?? "Subagent"}${model() ? ` · ${model()}` : ""}${costLabel() ? ` · ${costLabel()}` : ""}`}
-    </InlineTool>
+    <>
+      <InlineTool
+        icon="⏺"
+        spinner={isRunning()}
+        running={isRunning()}
+        complete={description()}
+        pending="Delegating…"
+        part={props.part}
+        onClick={() => {
+          const id = sessionID()
+          if (id) navigate({ type: "session", sessionID: id })
+        }}
+      >
+        <span style={{ attributes: TextAttributes.BOLD }}>{continuation() ? "Continue" : agentType()}</span>
+        <span style={{ fg: theme.text.muted }}>({description() ?? "Subagent"})</span>
+      </InlineTool>
+      <ClaudeSubRow>
+        <text fg={theme.text.muted}>
+          {isRunning() ? "Running…" : "Done"}
+          {model() ? ` · ${model()}` : ""}
+          {costLabel() ? ` · ${costLabel()}` : ""}
+        </text>
+      </ClaudeSubRow>
+    </>
   )
 }
 
@@ -3965,6 +4007,17 @@ function Execute(props: ToolProps) {
   )
 }
 
+function diffSummaryText(file: { additions?: number; deletions?: number }) {
+  const additions = file.additions ?? 0
+  const deletions = file.deletions ?? 0
+  const parts: string[] = []
+  if (additions > 0) parts.push(`Added ${additions} ${additions === 1 ? "line" : "lines"}`)
+  if (deletions > 0) parts.push(`removed ${deletions} ${deletions === 1 ? "line" : "lines"}`)
+  if (parts.length === 0) return ""
+  const text = parts.join(", ")
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 function Edit(props: ToolProps) {
   const ctx = use()
   const theme = useTheme()
@@ -3985,9 +4038,17 @@ function Edit(props: ToolProps) {
   return (
     <Switch>
       <Match when={file()}>
-        {(item) => (
-          <BlockTool path={{ label: "← Edit", value: pathFormatter.format(path()) }} part={props.part}>
-            <box paddingLeft={1} paddingRight={1}>
+        {(item) => {
+          const summary = createMemo(() => diffSummaryText(item()))
+          return (
+            <BlockTool path={{ label: "Update", value: pathFormatter.format(path()) }} part={props.part}>
+              <Show when={summary()}>
+                <box marginLeft={-2}>
+                  <ClaudeSubRow>
+                    <text fg={theme.text.muted}>{summary()}</text>
+                  </ClaudeSubRow>
+                </box>
+              </Show>
               <PatchDiff
                 diff={item().patch}
                 hunkFg={theme.diff.text.hunkHeader}
@@ -4008,19 +4069,19 @@ function Edit(props: ToolProps) {
                 addedLineNumberBg={theme.diff.lineNumber.background.added}
                 removedLineNumberBg={theme.diff.lineNumber.background.removed}
               />
-            </box>
-            <Diagnostics diagnostics={props.metadata.diagnostics} filePath={stringValue(props.input.path) ?? ""} />
-          </BlockTool>
-        )}
+              <Diagnostics diagnostics={props.metadata.diagnostics} filePath={stringValue(props.input.path) ?? ""} />
+            </BlockTool>
+          )
+        }}
       </Match>
       <Match when={true}>
         <BlockTool
           path={
             stringValue(props.input.path)
-              ? { label: "← Edit", value: pathFormatter.format(stringValue(props.input.path)) }
+              ? { label: "Update", value: pathFormatter.format(stringValue(props.input.path)) }
               : undefined
           }
-          title={stringValue(props.input.path) ? undefined : "# Preparing edit…"}
+          title={stringValue(props.input.path) ? undefined : "Preparing edit…"}
           part={props.part}
           spinner={props.part.state.status === "streaming"}
         />
@@ -4060,7 +4121,7 @@ function ApplyPatch(props: ToolProps) {
             {(file) => (
               <BlockTool
                 path={{
-                  label: file.type === "add" ? "# Created" : file.type === "delete" ? "# Deleted" : "← Patched",
+                  label: file.type === "add" ? "Create" : file.type === "delete" ? "Delete" : "Update",
                   value: pathFormatter.format(file.resource),
                 }}
                 part={props.part}
@@ -4080,13 +4141,13 @@ function ApplyPatch(props: ToolProps) {
           path={
             targets().length === 1
               ? {
-                  label: props.part.state.status === "error" ? "# Patch failed" : "Patching",
+                  label: props.part.state.status === "error" ? "Patch failed" : "Update",
                   value: pathFormatter.format(targets()[0]),
                 }
               : undefined
           }
           title={
-            targets().length === 1 ? undefined : props.part.state.status === "error" ? "# Patch failed" : "Patching"
+            targets().length === 1 ? undefined : props.part.state.status === "error" ? "Patch failed" : "Updating…"
           }
           part={props.part}
           spinner={props.part.state.status === "streaming" || props.part.state.status === "running"}
@@ -4104,20 +4165,24 @@ function TodoWrite(props: ToolProps) {
   return (
     <Switch>
       <Match when={props.part.state.status === "completed" && todos().length > 0}>
-        <BlockTool title="# Todos" part={props.part}>
-          <box>
-            <For each={todos()}>{(todo) => <TodoItem theme={theme} todo={todo} />}</For>
+        <BlockTool title="Update Todos" part={props.part}>
+          <box marginLeft={-2}>
+            <ClaudeSubRow>
+              <For each={todos()}>{(todo) => <TodoItem theme={theme} todo={todo} />}</For>
+            </ClaudeSubRow>
           </box>
         </BlockTool>
       </Match>
       <Match when={true}>
         <InlineTool
-          icon="⚙"
+          icon="⏺"
           pending="Updating todos…"
           complete={props.part.state.status === "completed" || props.part.state.status === "error"}
           part={props.part}
         >
-          {props.part.state.status === "error" ? "Todo update failed" : "Cleared todos"}
+          <span style={{ attributes: TextAttributes.BOLD }}>
+            {props.part.state.status === "error" ? "Todo update failed" : "Update Todos"}
+          </span>
         </InlineTool>
       </Match>
     </Switch>
@@ -4138,22 +4203,29 @@ function Question(props: ToolProps) {
   return (
     <Switch>
       <Match when={answers()}>
-        <BlockTool title="# Questions" part={props.part}>
-          <box gap={1}>
-            <For each={questions()}>
-              {(q, i) => (
-                <box flexDirection="column">
-                  <text fg={theme.text.muted}>{q.question}</text>
-                  <text fg={theme.text.base}>{format(answers()?.[i()])}</text>
-                </box>
-              )}
-            </For>
+        <BlockTool title="Questions" part={props.part}>
+          <box marginLeft={-2}>
+            <ClaudeSubRow>
+              <box gap={1}>
+                <For each={questions()}>
+                  {(q, i) => (
+                    <box flexDirection="column">
+                      <text fg={theme.text.muted}>{q.question}</text>
+                      <text fg={theme.text.base}>{format(answers()?.[i()])}</text>
+                    </box>
+                  )}
+                </For>
+              </box>
+            </ClaudeSubRow>
           </box>
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="→" pending="Asking questions…" complete={count()} part={props.part}>
-          Asked {count()} question{count() !== 1 ? "s" : ""}
+        <InlineTool icon="⏺" pending="Asking questions…" complete={count()} part={props.part}>
+          <span style={{ attributes: TextAttributes.BOLD }}>Ask</span>
+          <span style={{ fg: theme.text.muted }}>
+            ({count()} {count() === 1 ? "question" : "questions"})
+          </span>
         </InlineTool>
       </Match>
     </Switch>
@@ -4161,10 +4233,12 @@ function Question(props: ToolProps) {
 }
 
 function Skill(props: ToolProps) {
+  const theme = useTheme()
   const name = createMemo(() => stringValue(props.metadata.name) ?? stringValue(props.input.id))
   return (
-    <InlineTool icon="→" pending="Loading skill…" complete={name()} part={props.part}>
-      Skill "{name()}"
+    <InlineTool icon="⏺" pending="Loading skill…" complete={name()} part={props.part}>
+      <span style={{ attributes: TextAttributes.BOLD }}>Skill</span>
+      <span style={{ fg: theme.text.muted }}>({name()})</span>
     </InlineTool>
   )
 }
@@ -4253,34 +4327,42 @@ function PatchedFiles(props: { files: ReturnType<typeof parseScriptChanges>; par
   return (
     <box flexDirection="column" gap={1}>
       <Index each={props.files}>
-        {(file) => (
-          <BlockTool
-            path={{
-              label: file().type === "add" ? "# Created" : file().type === "delete" ? "# Deleted" : "← Patched",
-              value: pathFormatter.format(file().relativePath),
-            }}
-            part={props.part}
-          >
-            <Show
-              when={file().type !== "delete" && file().patch.includes("@@")}
-              fallback={
-                <Show when={changeCounts(file())}>
-                  {(counts) => (
-                    <text>
-                      <Show when={counts().additions}>
-                        {(text) => <span style={{ fg: theme.diff.text.added }}>{text()}</span>}
-                      </Show>
-                      <Show when={counts().additions && counts().deletions}> </Show>
-                      <Show when={counts().deletions}>
-                        {(text) => <span style={{ fg: theme.diff.text.removed }}>{text()}</span>}
-                      </Show>
-                      {counts().unit}
-                    </text>
-                  )}
-                </Show>
-              }
+        {(file) => {
+          const summary = createMemo(() => diffSummaryText(file()))
+          return (
+            <BlockTool
+              path={{
+                label: file().type === "add" ? "Create" : file().type === "delete" ? "Delete" : "Update",
+                value: pathFormatter.format(file().relativePath),
+              }}
+              part={props.part}
             >
-              <box paddingLeft={1} paddingRight={1}>
+              <Show when={summary()}>
+                <box marginLeft={-2}>
+                  <ClaudeSubRow>
+                    <text fg={theme.text.muted}>{summary()}</text>
+                  </ClaudeSubRow>
+                </box>
+              </Show>
+              <Show
+                when={file().type !== "delete" && file().patch.includes("@@")}
+                fallback={
+                  <Show when={!summary() && changeCounts(file()) ? changeCounts(file()) : undefined}>
+                    {(counts) => (
+                      <text>
+                        <Show when={counts().additions}>
+                          {(text) => <span style={{ fg: theme.diff.text.added }}>{text()}</span>}
+                        </Show>
+                        <Show when={counts().additions && counts().deletions}> </Show>
+                        <Show when={counts().deletions}>
+                          {(text) => <span style={{ fg: theme.diff.text.removed }}>{text()}</span>}
+                        </Show>
+                        {counts().unit}
+                      </text>
+                    )}
+                  </Show>
+                }
+              >
                 <PatchDiff
                   diff={file().patch}
                   hunkFg={theme.diff.text.hunkHeader}
@@ -4301,10 +4383,10 @@ function PatchedFiles(props: { files: ReturnType<typeof parseScriptChanges>; par
                   addedLineNumberBg={theme.diff.lineNumber.background.added}
                   removedLineNumberBg={theme.diff.lineNumber.background.removed}
                 />
-              </box>
-            </Show>
-          </BlockTool>
-        )}
+              </Show>
+            </BlockTool>
+          )
+        }}
       </Index>
     </box>
   )
