@@ -1,7 +1,8 @@
 export * as OpenmiCloud from "./openmi-cloud.js"
 
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import fs from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 import { Global } from "@opencode/util/global"
 import { noTimeoutFetch } from "./no-timeout-fetch.js"
@@ -827,6 +828,54 @@ export async function fetchModels(token?: string | null): Promise<OpenmiModel[]>
   })
 }
 
+const starterClaimAttempted = new Set<string>()
+
+async function computeCliDeviceId(): Promise<string> {
+  const linuxId = await fs
+    .readFile("/etc/machine-id", "utf8")
+    .catch(() => fs.readFile("/var/lib/dbus/machine-id", "utf8").catch(() => ""))
+  const macs = Object.values(os.networkInterfaces())
+    .flatMap((entries) => entries ?? [])
+    .filter((entry) => !entry.internal && Boolean(entry.mac) && entry.mac !== "00:00:00:00:00:00")
+    .map((entry) => entry.mac.toLowerCase())
+    .sort()
+  const seed = [
+    "openmi-cli-v1",
+    linuxId.trim(),
+    os.platform(),
+    os.arch(),
+    os.hostname(),
+    os.cpus()[0]?.model ?? "",
+    macs[0] ?? "",
+  ].join("|")
+  return `cli:${createHash("sha256").update(seed).digest("hex")}`
+}
+
+export async function claimStarterQuota(accessToken?: string): Promise<{
+  status: string
+  granted_units: number
+  quota_wallet?: number
+  reason?: string
+} | null> {
+  const token = accessToken ?? (await requireCredentials()).access_token
+  const deviceId = await computeCliDeviceId()
+  const response = await fetch(`${apiBaseUrl()}/functions/v1/claim-starter`, {
+    method: "POST",
+    headers: headersWithAuth(token, { "content-type": "application/json", accept: "application/json" }),
+    body: JSON.stringify({ platform: "cli", device_id: deviceId }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null)
+  if (!response) return null
+  if (!response.ok && response.status !== 403) return null
+  const body = (await parseBody(response)) as Record<string, unknown> | undefined
+  return {
+    status: String(body?.status ?? (response.ok ? "granted" : "denied")),
+    granted_units: Number(body?.granted_units ?? 0),
+    quota_wallet: typeof body?.quota_wallet === "number" ? body.quota_wallet : undefined,
+    reason: typeof body?.reason === "string" ? body.reason : undefined,
+  }
+}
+
 export async function fetchCredits(): Promise<OpenmiCredits> {
   const credentials = await requireCredentials()
   const response = await fetch(`${apiBaseUrl()}/functions/v1/credits`, {
@@ -843,7 +892,30 @@ export async function fetchCredits(): Promise<OpenmiCredits> {
       retryable: response.status >= 500 || response.status === 429,
     })
   }
-  return body as OpenmiCredits
+  const credits = body as OpenmiCredits
+  const status = credits.starter_quota_status ?? (credits.starter_quota_granted ? "granted" : "unclaimed")
+  const userKey = credentials.user_id || credentials.email || "default"
+  if (credits.starter_quota_granted || status !== "unclaimed" || starterClaimAttempted.has(userKey)) {
+    return credits
+  }
+  starterClaimAttempted.add(userKey)
+  const claim = await claimStarterQuota(credentials.access_token)
+  if (!claim) return credits
+  if (claim.status === "granted" || claim.status === "already_granted") {
+    return {
+      ...credits,
+      quota_wallet: claim.quota_wallet ?? (credits.quota_wallet ?? 0) + claim.granted_units,
+      starter_quota_granted: true,
+      starter_quota_status: "granted",
+    }
+  }
+  if (claim.status === "denied") {
+    return {
+      ...credits,
+      starter_quota_status: "denied",
+    }
+  }
+  return credits
 }
 
 export async function searchWeb(
