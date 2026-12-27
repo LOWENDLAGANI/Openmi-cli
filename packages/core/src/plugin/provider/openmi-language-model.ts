@@ -471,6 +471,12 @@ function friendlyHttpMessage(status: number, code: string, providerMessage: stri
     }
     return providerMessage || "You are out of Openmi credits. Top up or upgrade at https://www.openmi.space/pay."
   }
+  if (status === 426 || code === "version_outdated") {
+    const base =
+      providerMessage ||
+      "Your Openmi CLI version is outdated and no longer supported."
+    return `${base} Run \`openmi upgrade\` or download the latest version at https://www.openmi.space/download.`
+  }
   if (status === 403) {
     if (upstream) return `The AI provider rejected the request: ${providerMessage || "forbidden"}.`
     if (code === "plan_required") {

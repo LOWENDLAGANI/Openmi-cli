@@ -184,11 +184,85 @@ export async function clearCredentials(): Promise<void> {
   await fs.rm(credentialsPath(), { force: true }).catch(() => {})
 }
 
+function resolveClientHeaderPlatform(): "cli" | "desktop" {
+  return detectClientPlatform() === "desktop" ? "desktop" : "cli"
+}
+
+function resolveClientHeaderVersion(): string {
+  return clientAppVersion || process.env.OPENMI_VERSION?.trim() || ""
+}
+
 function headersWithAuth(token?: string, extra?: Record<string, string>): Headers {
   const headers = new Headers(extra)
   headers.set("apikey", supabaseAnonKey())
+  headers.set("X-Openmi-Client", resolveClientHeaderPlatform())
+  const version = resolveClientHeaderVersion()
+  if (version) headers.set("X-Openmi-Version", version)
   if (token) headers.set("Authorization", `Bearer ${token}`)
   return headers
+}
+
+export interface ClientVersionStatus {
+  allowed: boolean
+  platform: string
+  current_version: string
+  min_version: string
+  force_update: boolean
+  reason: string
+  download_url: string
+  message: string
+}
+
+export function formatVersionOutdatedMessage(body: unknown, fallback?: string): string {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : undefined
+  const serverMsg = typeof record?.message === "string" ? record.message.trim() : ""
+  const minVer = typeof record?.min_version === "string" ? record.min_version.trim() : ""
+  const downloadUrl =
+    typeof record?.download_url === "string" && record.download_url.trim()
+      ? record.download_url.trim()
+      : "https://www.openmi.space/download"
+  const base =
+    serverMsg ||
+    fallback ||
+    (minVer
+      ? `Your Openmi CLI version is outdated. Minimum required version is v${minVer}.`
+      : "Your Openmi CLI version is outdated and no longer supported.")
+  return `${base}\nRun \`openmi upgrade\` or download the latest release at ${downloadUrl}.`
+}
+
+export async function checkClientVersion(timeoutMs = 4_000): Promise<ClientVersionStatus | undefined> {
+  const platform = resolveClientHeaderPlatform()
+  const version = resolveClientHeaderVersion()
+  const signal = AbortSignal.timeout(timeoutMs)
+
+  // 1. Primary: public client-version Edge Function
+  const edgeUrl = `${apiBaseUrl()}/functions/v1/client-version?platform=${encodeURIComponent(platform)}&version=${encodeURIComponent(version)}`
+  const edgeResponse = await fetch(edgeUrl, {
+    method: "GET",
+    headers: headersWithAuth(undefined, { accept: "application/json" }),
+    signal,
+  }).catch(() => undefined)
+
+  if (edgeResponse?.ok) {
+    const parsed = (await edgeResponse.json().catch(() => undefined)) as ClientVersionStatus | undefined
+    if (parsed && typeof parsed.allowed === "boolean") return parsed
+  }
+
+  // 2. Fallback: public SQL RPC check_client_version
+  const rpcResponse = await fetch(`${apiBaseUrl()}/rest/v1/rpc/check_client_version`, {
+    method: "POST",
+    headers: headersWithAuth(undefined, {
+      "content-type": "application/json",
+      accept: "application/json",
+    }),
+    body: JSON.stringify({ p_platform: platform, p_version: version }),
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch(() => undefined)
+
+  if (!rpcResponse?.ok) return undefined
+  const rpcParsed = (await rpcResponse.json().catch(() => undefined)) as ClientVersionStatus | undefined
+  if (rpcParsed && typeof rpcParsed.allowed === "boolean") return rpcParsed
+  return undefined
 }
 
 function errorMessageFrom(body: unknown, fallback: string): string {

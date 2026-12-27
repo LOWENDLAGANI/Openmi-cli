@@ -160,6 +160,22 @@ Effect.gen(function* () {
   })
   OpenmiCloud.setClientVersion(OPENMI_VERSION)
   const firstArg = args[0] ?? ""
+  const skipVersionGate =
+    firstArg === "--version" ||
+    firstArg === "-v" ||
+    firstArg === "--help" ||
+    firstArg === "-h" ||
+    firstArg === "upgrade" ||
+    firstArg === "uninstall"
+  if (!skipVersionGate) {
+    const versionStatus = yield* Effect.promise(() => OpenmiCloud.checkClientVersion())
+    if (versionStatus && !versionStatus.allowed) {
+      const msg = OpenmiCloud.formatVersionOutdatedMessage(versionStatus)
+      process.stderr.write(`\n[openmi] Update Required\n${msg}\n\n`)
+      process.exitCode = 1
+      return
+    }
+  }
   const skipTelemetry =
     firstArg === "--version" ||
     firstArg === "-v" ||
