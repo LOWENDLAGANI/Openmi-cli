@@ -8,6 +8,7 @@ import { randomBytes } from "crypto"
 import path from "path"
 import { selfCommand } from "../util/process"
 import { RemoteTunnel } from "./remote-tunnel"
+import { inferServerURL, parseServerURL } from "./service-urls"
 
 // The CLI's service configuration file, plus the Service.EnsureOptions binding that
 // points the client package's service operations at this CLI: which
@@ -21,6 +22,8 @@ export const Info = Schema.Struct({
   // Set once the user has accepted exposing the service to the internet, or had remote access on before, so turning
   // remote access off and on again does not ask a second time.
   remoteAccepted: Schema.optional(Schema.Literal(true)),
+  // Static external URL (e.g. Tailscale MagicDNS/IP or named Cloudflare Tunnel) advertised in server.info and pairing links.
+  url: Schema.optional(Schema.String),
   hostname: Schema.optional(Schema.String),
   port: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(65_535))),
   password: Schema.optional(Schema.String),
@@ -38,7 +41,7 @@ export class InvalidError extends Schema.TaggedError<InvalidError>()("ServiceCon
   }
 }
 
-const keys = ["disabled", "remote", "hostname", "port", "password", "cors", "env"] as const
+const keys = ["disabled", "remote", "url", "hostname", "port", "password", "cors", "env"] as const
 type Key = (typeof keys)[number]
 
 const decodeInfo = Schema.decodeUnknownResult(Schema.fromJsonString(Info))
@@ -278,6 +281,9 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
     case "remote": {
       return String((yield* read()).remote !== undefined)
     }
+    case "url": {
+      return (yield* read()).url ?? ""
+    }
     case "hostname": {
       return (yield* read()).hostname ?? ""
     }
@@ -320,6 +326,12 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
         return
       }
       yield* disableRemote()
+      return
+    }
+    case "url": {
+      const normalized = parseServerURL(inferServerURL(value.trim()))
+      yield* Service.stop(yield* options())
+      yield* write({ ...(yield* read()), url: normalized })
       return
     }
     case "hostname": {
@@ -374,6 +386,12 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
     case "remote": {
       yield* Service.stop(yield* options())
       yield* disableRemote()
+      return
+    }
+    case "url": {
+      yield* Service.stop(yield* options())
+      const { url: _url, ...next } = yield* read()
+      yield* write(next)
       return
     }
     case "hostname": {

@@ -98,6 +98,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       if (!password) return yield* Effect.fail(new Error("Missing server password"))
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
+      const staticURLs = config.url ? [config.url] : []
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
         {
@@ -177,7 +178,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                 }),
             },
         transform,
-        () => remote.urls,
+        () => [...new Set([...staticURLs, ...remote.urls])],
       )
       const server = yield* launch.pipe(
         Effect.catch((error) => {

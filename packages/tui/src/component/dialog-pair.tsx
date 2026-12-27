@@ -22,13 +22,20 @@ export function DialogPair() {
     Promise.all([client.api.server.info(), client.api.server.pair()])
       .then(([server, pairing]) => {
         const link = (url: string) => new URL(`/auth/connect/${pairing.code}`, url).href
+        const isLoopback = (url: string) => {
+          const host = new URL(url).hostname
+          return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1"
+        }
+        const remote = server.urls.filter((url) => !isLoopback(url))
         const local = server.urls[0] ? new URL(server.urls[0]) : undefined
         if (local) local.hostname = "localhost"
+        const links = server.urls.map(link)
         return {
-          links: server.urls.map(link),
+          links,
+          qr: remote.length > 0 ? JSON.stringify({ code: pairing.code, urls: remote }) : links[0],
           localhost: local ? link(local.href) : undefined,
           minutes: Math.round(pairing.expires_in / 60),
-          loopback: server.urls.some((url) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname)),
+          loopback: remote.length === 0 && server.urls.some(isLoopback),
         }
       })
       .catch((error) => {
@@ -68,7 +75,7 @@ export function DialogPair() {
           </box>
           <Show when={value.loopback}>
             <text fg={theme.text.muted} wrapMode="word">
-              Run `openmi service set hostname 0.0.0.0` to access the service remotely.
+              Run `openmi service set hostname 0.0.0.0` or `openmi service set url &lt;url&gt;` to pair from your phone.
             </text>
           </Show>
         </box>
@@ -78,8 +85,8 @@ export function DialogPair() {
           flexShrink={0}
           alignItems={horizontal() ? "flex-end" : "center"}
         >
-          <Show when={value.links[0]}>
-            {(url) => <text fg={theme.text.base}>{renderUnicodeCompact(url(), { border: 1 })}</text>}
+          <Show when={value.qr}>
+            {(payload) => <text fg={theme.text.base}>{renderUnicodeCompact(payload(), { border: 1 })}</text>}
           </Show>
         </box>
       </box>

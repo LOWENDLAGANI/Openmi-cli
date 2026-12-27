@@ -588,6 +588,8 @@ const Root = Spec.make(typeof OPENMI_CLI_NAME === "string" ? OPENMI_CLI_NAME : "
         Spec.make("restart", { description: "Restart the background server" }),
         Spec.make("status", { description: "Show background server status" }),
         Spec.make("stop", { description: "Stop the background server" }),
+        Spec.make("install", { description: "Install background server to auto-start on login/boot" }),
+        Spec.make("uninstall", { description: "Remove background server auto-start registration" }),
         Spec.make("get", {
           description: "Get service configuration",
           params: {

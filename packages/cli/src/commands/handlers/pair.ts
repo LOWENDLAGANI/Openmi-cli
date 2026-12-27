@@ -57,7 +57,7 @@ export default Runtime.handler(
       ].join(EOL) + EOL,
     )
 
-    if (input.remote || Option.isSome(input.url)) return
+    if (input.remote || Option.isSome(input.url) || remote.length > 0) return
     const url = new URL(endpoint.url)
     if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return
     process.stderr.write(
@@ -66,7 +66,9 @@ export default Runtime.handler(
         `  ssh -L ${url.port}:${url.hostname}:${url.port} <host>`,
         `  If port ${url.port} is busy locally, forward another port and use it in the link.`,
         "",
-        "  To connect from other devices, run `openmi service set hostname 0.0.0.0`.",
+        "  To connect from your phone on LAN, run `openmi service set hostname 0.0.0.0`.",
+        "  For a static Tailscale/Cloudflare URL, run `openmi service set url <https://...>`.",
+        "  Or run `openmi pair --remote` to connect over the internet.",
         "",
       ].join(EOL) + EOL,
     )
