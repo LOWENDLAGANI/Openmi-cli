@@ -106,6 +106,7 @@ const Handlers = Runtime.handlers(Commands, {
     remove: () => import("./commands/handlers/machine/remove"),
     update: () => import("./commands/handlers/machine/update"),
   },
+  remote: () => import("./commands/handlers/remote"),
   pair: () => import("./commands/handlers/pair"),
   reload: () => import("./commands/handlers/reload"),
   session: {

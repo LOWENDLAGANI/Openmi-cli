@@ -676,6 +676,15 @@ const Root = Spec.make(typeof OPENMI_CLI_NAME === "string" ? OPENMI_CLI_NAME : "
         }),
       ],
     }),
+    Spec.make("remote", {
+      description: "One-command remote setup: start encrypted tunnel, enable auto-start, and print QR code + URL for Openmi Android",
+      params: {
+        off: Flag.Boolean("off").pipe(
+          Flag.withDescription("Disable remote internet access"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("pair", {
       description: "Print one-time links to connect a browser or app",
       params: {

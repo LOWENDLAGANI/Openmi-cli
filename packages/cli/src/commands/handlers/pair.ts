@@ -38,11 +38,9 @@ export default Runtime.handler(
     process.stdout.write(
       [
         "",
-        `  Open a link to connect. Links work once and expire in ${Math.round(pairing.expires_in / 60)} minutes.`,
-        "",
-        ...(links.length ? links.map((link) => `  ${link}`) : ["  (no server URLs)"]),
         ...(remote.length
           ? [
+              `  Scan this QR code in Openmi Android to connect (expires in ${Math.round(pairing.expires_in / 60)} minutes):`,
               "",
               // renderUnicodeCompact separates rows with "\n" on every platform, so splitting on EOL ("\r\n" on Windows) indents only the first row.
               renderUnicodeCompact(JSON.stringify({ code: pairing.code, urls: remote }), {
@@ -51,8 +49,11 @@ export default Runtime.handler(
                 .split("\n")
                 .map((line) => "  " + line)
                 .join(EOL),
+              "",
+              "  Or paste this URL:",
             ]
-          : []),
+          : [`  Open a link to connect. Links work once and expire in ${Math.round(pairing.expires_in / 60)} minutes.`, ""]),
+        ...(links.length ? links.map((link) => `  ${link}`) : ["  (no server URLs)"]),
         "",
       ].join(EOL) + EOL,
     )
