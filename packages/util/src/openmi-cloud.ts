@@ -71,6 +71,8 @@ export interface OpenmiCredits {
   daily_token_limit?: number | null
   free_starter_quota?: number | null
   starter_quota_granted?: boolean
+  starter_quota_status?: "unclaimed" | "granted" | "denied"
+  starter_quota_denied_reason?: string | null
   is_paid?: boolean
   has_paid?: boolean
   paid_until?: string | null
