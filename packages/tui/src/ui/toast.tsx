@@ -167,13 +167,15 @@ function init() {
     if (!paused) start(next.duration)
   }
 
+  let disposed = false
+
   const toast = {
     show(options: ToastInput) {
       const toastOptions = { ...options, duration: options.duration ?? 5000 }
       if (options.variant === "error") {
         const fullMessage = options.title ? `${options.title}: ${options.message}` : options.message
         void OpenmiCloud.reportError(fullMessage, "tui").then((result) => {
-          if (!result.sent) return
+          if (disposed || !result.sent) return
           const notice: ToastOptions = {
             variant: "info",
             message: "Error reported automatically",
@@ -221,7 +223,10 @@ function init() {
       return store.queue.length
     },
   }
-  onCleanup(clear)
+  onCleanup(() => {
+    disposed = true
+    clear()
+  })
   return toast
 }
 

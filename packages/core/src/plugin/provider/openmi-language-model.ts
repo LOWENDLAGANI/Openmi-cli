@@ -20,12 +20,13 @@ import { OpenmiCloud } from "@opencode/util/openmi-cloud"
 const TEXT_ID = "text"
 const REASONING_ID = "reasoning"
 const MAX_TOOLS_BYTES = 30_000
+const MAX_QUEUE_HANDOFFS = 24
 
 /**
  * LanguageModelV3 implementation for Openmi Cloud's `/functions/v1/chat` SSE proxy.
  *
- * The proxy only forwards `{ role, content }` messages and OpenAI-style function tools, so OpenCode's
- * tool calls and tool results are flattened into the same text protocol the old Openmi CLI used.
+ * Uses OpenAI-compatible `{ role, content, tool_calls }` / `{ role: "tool", tool_call_id, name, content }`
+ * messages and OpenAI-style function tools, with queue handoff support for busy free-pool requests.
  */
 export class Model implements LanguageModelV3 {
   readonly specificationVersion = "v3"
@@ -47,35 +48,26 @@ export class Model implements LanguageModelV3 {
     const request = buildRequest(this.modelId, options)
     const url = `${OpenmiCloud.apiBaseUrl()}/functions/v1/chat`
 
-    let response: Response
-    try {
-      response = await OpenmiCloud.chat(request, signal)
-    } catch (cause) {
-      if (signal.aborted) throw cause
-      if (cause instanceof OpenmiCloud.CloudError) throw cause
-      throw new OpenmiCloud.CloudError(
-        `Could not reach Openmi Cloud: ${cause instanceof Error ? cause.message : String(cause)}`,
-        { code: "network", retryable: true },
-      )
-    }
-
-    if (!response.ok) throw await httpError(response, url, request)
-
+    let currentResponse = await openChatStream(request, url, signal)
     void OpenmiCloud.trackModel(this.modelId, this.modelTier)
 
-    const reader = response.body?.getReader()
-    if (!reader) throw new Error("Openmi Cloud returned an empty response stream.")
+    let activeReader = currentResponse.body?.getReader()
+    if (!activeReader) throw new Error("Openmi Cloud returned an empty response stream.")
 
     const decoder = new TextDecoder()
     const stream = new ReadableStream<LanguageModelV3StreamPart>({
       start: async (controller) => {
-        let buffer = ""
         let textOpen = false
         let reasoningOpen = false
         let toolCalls = 0
+        let emittedText = false
         let sawToolCall = false
+        let sawDone = false
         let finishRaw: string | undefined
-        let finished = false
+        let usage: LanguageModelV3Usage = emptyUsage()
+        let queueTicket: string | undefined
+        let handoffCount = 0
+        const seenCallIDs = new Set<string>()
 
         const openText = () => {
           if (textOpen) return
@@ -102,101 +94,195 @@ export class Model implements LanguageModelV3 {
           closeReasoning()
         }
 
-        const processBlock = (block: string): boolean => {
+        type BlockAction = { kind: "continue" } | { kind: "done" } | { kind: "handoff"; retryAfterSec: number }
+
+        const processBlock = (block: string): BlockAction => {
           const data = block
             .split(/\r?\n/)
             .filter((line) => line.startsWith("data:"))
             .map((line) => line.slice(5).trimStart())
             .join("\n")
             .trim()
-          if (!data) return false
+          if (!data) return { kind: "continue" }
           if (data === "[DONE]") {
+            sawDone = true
             finishRaw = sawToolCall ? "tool_calls" : "stop"
-            return true
+            return { kind: "done" }
           }
           let chunk: Record<string, unknown>
           try {
             const parsed: unknown = JSON.parse(data)
-            if (!parsed || typeof parsed !== "object") return false
+            if (!parsed || typeof parsed !== "object") return { kind: "continue" }
             chunk = parsed as Record<string, unknown>
           } catch {
-            return false
+            return { kind: "continue" }
           }
           const type = typeof chunk.type === "string" ? chunk.type : ""
           switch (type) {
             case "text_delta": {
               const text = typeof chunk.text === "string" ? chunk.text : ""
-              if (!text) return false
+              if (!text) return { kind: "continue" }
+              emittedText = true
               openText()
               controller.enqueue({ type: "text-delta", id: TEXT_ID, delta: text })
-              return false
+              return { kind: "continue" }
             }
             case "thinking_delta": {
               const text = typeof chunk.text === "string" ? chunk.text : ""
-              if (!text) return false
+              if (!text) return { kind: "continue" }
               openReasoning()
               controller.enqueue({ type: "reasoning-delta", id: REASONING_ID, delta: text })
-              return false
+              return { kind: "continue" }
+            }
+            case "queue": {
+              if (typeof chunk.ticket_id === "string" && chunk.ticket_id.trim()) {
+                queueTicket = chunk.ticket_id.trim()
+              }
+              return { kind: "continue" }
+            }
+            case "queue_handoff": {
+              if (typeof chunk.ticket_id === "string" && chunk.ticket_id.trim()) {
+                queueTicket = chunk.ticket_id.trim()
+              }
+              const retryRaw = typeof chunk.retry_after === "number" ? chunk.retry_after : Number(chunk.retry_after)
+              const retryAfterSec = Number.isFinite(retryRaw) ? Math.min(5, Math.max(1, retryRaw)) : 2
+              return { kind: "handoff", retryAfterSec }
             }
             case "tool_call": {
               closeFragments()
-              const callID =
-                typeof chunk.call_id === "string" && chunk.call_id ? chunk.call_id : `openmi_call_${toolCalls++}`
-              const toolName = typeof chunk.tool_name === "string" ? chunk.tool_name : ""
-              if (!toolName) return false
-              const input = JSON.stringify(chunk.arguments ?? {})
+              const rawCallID =
+                (typeof chunk.call_id === "string" && chunk.call_id.trim()) ||
+                (typeof chunk.id === "string" && chunk.id.trim()) ||
+                `openmi_call_${toolCalls++}`
+              let callID = rawCallID
+              while (seenCallIDs.has(callID)) {
+                callID = `${rawCallID}_${toolCalls++}`
+              }
+              seenCallIDs.add(callID)
+              const toolName =
+                (typeof chunk.tool_name === "string" && chunk.tool_name.trim()) ||
+                (typeof chunk.name === "string" && chunk.name.trim()) ||
+                ""
+              if (!toolName) return { kind: "continue" }
+              const input = serializeToolArguments(chunk.arguments)
               sawToolCall = true
               controller.enqueue({ type: "tool-call", toolCallId: callID, toolName, input })
-              return false
+              return { kind: "continue" }
             }
             case "done": {
+              sawDone = true
+              usage = extractUsage(chunk)
               finishRaw =
                 typeof chunk.finish_reason === "string" && chunk.finish_reason
                   ? chunk.finish_reason
                   : sawToolCall
                     ? "tool_calls"
                     : "stop"
-              return true
+              return { kind: "done" }
             }
             case "error": {
+              const code = typeof chunk.code === "string" && chunk.code ? chunk.code : "stream_error"
               const message =
                 typeof chunk.message === "string" && chunk.message
                   ? chunk.message
                   : "Openmi Cloud reported an unspecified error."
-              throw new Error(message)
+              const retryable = isTransientSseError(code, message)
+              throw new APICallError({
+                message,
+                url,
+                requestBodyValues: request,
+                statusCode: retryable ? 503 : 500,
+                responseBody: JSON.stringify({ error: { code, message } }),
+                isRetryable: retryable,
+              })
             }
-            // failover, queue and queue_handoff are informational; keep reading the stream.
+            // failover is informational; keep reading the stream.
             default:
-              return false
+              return { kind: "continue" }
           }
         }
 
         try {
           controller.enqueue({ type: "stream-start", warnings: [] })
-          while (!finished) {
-            const { done, value } = await reader.read()
-            if (done) break
-            buffer += decoder.decode(value, { stream: true })
-            while (!finished) {
-              const match = /\r?\n\r?\n/.exec(buffer)
-              if (!match || match.index === undefined) break
-              const block = buffer.slice(0, match.index)
-              buffer = buffer.slice(match.index + match[0].length)
-              if (processBlock(block)) finished = true
+          while (!sawDone) {
+            let buffer = ""
+            let handoffSec: number | undefined
+            let finished = false
+            const reader = activeReader
+            if (!reader) break
+
+            while (!finished && handoffSec === undefined) {
+              const { done, value } = await reader.read()
+              if (done) break
+              buffer += decoder.decode(value, { stream: true })
+              while (!finished && handoffSec === undefined) {
+                const match = /\r?\n\r?\n/.exec(buffer)
+                if (!match || match.index === undefined) break
+                const block = buffer.slice(0, match.index)
+                buffer = buffer.slice(match.index + match[0].length)
+                const action = processBlock(block)
+                if (action.kind === "done") finished = true
+                else if (action.kind === "handoff") handoffSec = action.retryAfterSec
+              }
+              if (finished || handoffSec !== undefined) {
+                await reader.cancel().catch(() => {})
+                break
+              }
             }
-            if (finished) {
-              await reader.cancel().catch(() => {})
-              break
+
+            if (!finished && handoffSec === undefined && buffer.trim()) {
+              const action = processBlock(buffer)
+              if (action.kind === "done") finished = true
+              else if (action.kind === "handoff") handoffSec = action.retryAfterSec
             }
+
+            if (handoffSec !== undefined) {
+              if (handoffCount >= MAX_QUEUE_HANDOFFS) {
+                throw new APICallError({
+                  message: "Queue wait timed out during high traffic. Please try again.",
+                  url,
+                  requestBodyValues: request,
+                  statusCode: 429,
+                  responseBody: JSON.stringify({
+                    error: { code: "queue_timeout", message: "Queue wait timed out during high traffic." },
+                  }),
+                  isRetryable: true,
+                })
+              }
+              handoffCount++
+              await sleepAbortable(handoffSec * 1000, signal)
+              currentResponse = await openChatStream(request, url, signal, queueTicket)
+              activeReader = currentResponse.body?.getReader()
+              if (!activeReader) throw new Error("Openmi Cloud returned an empty response stream after queue handoff.")
+              continue
+            }
+
+            break
           }
-          if (!finished && buffer.trim()) processBlock(buffer)
+
+          if (!sawDone && !sawToolCall && !emittedText) {
+            throw new APICallError({
+              message: "Openmi Cloud closed the stream before finishing its response.",
+              url,
+              requestBodyValues: request,
+              statusCode: 502,
+              responseBody: JSON.stringify({
+                error: {
+                  code: "stream_truncated",
+                  message: "Openmi Cloud closed the stream before finishing its response.",
+                },
+              }),
+              isRetryable: true,
+            })
+          }
+
           closeFragments()
           const raw = finishRaw ?? (sawToolCall ? "tool_calls" : "stop")
           controller.enqueue({
             type: "finish",
             finishReason: toFinishReason(raw),
-            usage: emptyUsage(),
-            providerMetadata: responseMetadata(response),
+            usage,
+            providerMetadata: responseMetadata(currentResponse),
           })
           controller.close()
         } catch (cause) {
@@ -214,14 +300,148 @@ export class Model implements LanguageModelV3 {
       },
       cancel: () => {
         abort.abort()
-        return reader.cancel().catch(() => {})
+        return activeReader?.cancel().catch(() => {}) ?? Promise.resolve()
       },
     })
     return { stream }
   }
 }
 
-function buildRequest(modelId: string, options: LanguageModelV3CallOptions): OpenmiCloud.ChatRequest {
+async function openChatStream(
+  request: OpenmiCloud.ChatRequest,
+  url: string,
+  signal: AbortSignal,
+  queueTicket?: string,
+): Promise<Response> {
+  let response: Response
+  try {
+    response = await OpenmiCloud.chat(request, signal, queueTicket ? { queueTicket } : undefined)
+  } catch (cause) {
+    if (signal.aborted) throw cause
+    if (cause instanceof OpenmiCloud.CloudError) {
+      if (cause.status !== undefined) {
+        throw new APICallError({
+          message: cause.message,
+          url,
+          requestBodyValues: request,
+          statusCode: cause.status,
+          responseBody: JSON.stringify({ error: cause.code ?? "cloud_error", message: cause.message }),
+          isRetryable: cause.retryable,
+        })
+      }
+      if (cause.retryable) {
+        throw new APICallError({
+          message: cause.message,
+          url,
+          requestBodyValues: request,
+          statusCode: 503,
+          responseBody: JSON.stringify({ error: cause.code ?? "network", message: cause.message }),
+          isRetryable: true,
+        })
+      }
+      throw cause
+    }
+    const message = `Could not reach Openmi Cloud: ${cause instanceof Error ? cause.message : String(cause)}`
+    throw new APICallError({
+      message,
+      url,
+      requestBodyValues: request,
+      statusCode: 503,
+      responseBody: JSON.stringify({ error: "network", message }),
+      isRetryable: true,
+    })
+  }
+  if (!response.ok) throw await httpError(response, url, request)
+  return response
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"))
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+}
+
+function isTransientSseError(code: string, message: string): boolean {
+  const normCode = code.trim().toLowerCase()
+  if (
+    normCode === "502" ||
+    normCode === "503" ||
+    normCode === "504" ||
+    normCode === "upstream_error" ||
+    normCode === "upstream_timeout" ||
+    normCode === "upstream_unreachable" ||
+    normCode === "stream_truncated" ||
+    normCode === "stream_error" ||
+    normCode === "overloaded"
+  ) {
+    return true
+  }
+  const lower = message.toLowerCase()
+  return (
+    lower.includes("timed out") ||
+    lower.includes("timeout") ||
+    lower.includes("stalled") ||
+    lower.includes("closed the stream") ||
+    lower.includes("edge time limit") ||
+    lower.includes("temporarily unavailable") ||
+    lower.includes("overloaded") ||
+    lower.includes("bad gateway") ||
+    lower.includes("retry your request")
+  )
+}
+
+function serializeToolArguments(value: unknown): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed) return "{}"
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return trimmed
+    } catch {
+      return trimmed
+    }
+    return JSON.stringify({ value: trimmed })
+  }
+  if (value && typeof value === "object") return JSON.stringify(value)
+  return "{}"
+}
+
+function extractUsage(chunk: Record<string, unknown>): LanguageModelV3Usage {
+  const usageObj =
+    (chunk.usage && typeof chunk.usage === "object" ? (chunk.usage as Record<string, unknown>) : undefined) ??
+    (chunk.metadata &&
+    typeof chunk.metadata === "object" &&
+    (chunk.metadata as Record<string, unknown>).usage &&
+    typeof (chunk.metadata as Record<string, unknown>).usage === "object"
+      ? ((chunk.metadata as Record<string, unknown>).usage as Record<string, unknown>)
+      : undefined)
+  const readNum = (key: string): number | undefined => {
+    const fromUsage = usageObj?.[key]
+    if (typeof fromUsage === "number" && Number.isFinite(fromUsage)) return fromUsage
+    const fromChunk = chunk[key]
+    if (typeof fromChunk === "number" && Number.isFinite(fromChunk)) return fromChunk
+    return undefined
+  }
+  const inputTotal = readNum("prompt_tokens") ?? readNum("input_tokens")
+  const outputTotal = readNum("completion_tokens") ?? readNum("output_tokens")
+  return {
+    inputTokens: { total: inputTotal, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+    outputTokens: { total: outputTotal, text: undefined, reasoning: undefined },
+  }
+}
+
+export function buildRequest(modelId: string, options: LanguageModelV3CallOptions): OpenmiCloud.ChatRequest {
   const request: OpenmiCloud.ChatRequest = {
     model: modelId,
     stream: true,
@@ -246,7 +466,7 @@ function reasoningEffort(options: LanguageModelV3CallOptions): "low" | "medium" 
   return normalized === "low" || normalized === "medium" || normalized === "high" ? normalized : undefined
 }
 
-function fitTools(tools: LanguageModelV3FunctionTool[]): OpenmiCloud.ChatTool[] {
+export function fitTools(tools: LanguageModelV3FunctionTool[]): OpenmiCloud.ChatTool[] {
   const mapped: OpenmiCloud.ChatTool[] = tools.map((tool) => ({
     type: "function",
     function: {
@@ -255,6 +475,7 @@ function fitTools(tools: LanguageModelV3FunctionTool[]): OpenmiCloud.ChatTool[] 
       parameters: tool.inputSchema ?? { type: "object", properties: {} },
     },
   }))
+  let smallest = mapped
   for (const limit of [500, 300, 180, 100, 60, 0]) {
     const candidate = mapped.map((tool) => ({
       type: "function" as const,
@@ -263,59 +484,106 @@ function fitTools(tools: LanguageModelV3FunctionTool[]): OpenmiCloud.ChatTool[] 
         description: (tool.function.description ?? "").slice(0, limit),
       },
     }))
+    smallest = candidate
     if (JSON.stringify(candidate).length <= MAX_TOOLS_BYTES) return candidate
   }
-  return mapped
+  return smallest
 }
 
-type PendingCall = { name: string; args: string }
+type PendingCall = { id: string; name: string }
 
-function convertPrompt(prompt: LanguageModelV3Prompt): OpenmiCloud.ChatMessage[] {
+export function convertPrompt(prompt: LanguageModelV3Prompt): OpenmiCloud.ChatMessage[] {
   const messages: OpenmiCloud.ChatMessage[] = []
   const pending = new Map<string, PendingCall>()
+  let syntheticCallIndex = 0
 
-  const toolResultMessage = (part: LanguageModelV3ToolResultPart): OpenmiCloud.ChatMessage => {
+  // Providers reject an assistant message with `tool_calls` that is not followed by matching `role: "tool"` replies.
+  const flushUnansweredCalls = () => {
+    for (const call of pending.values()) {
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        name: call.name,
+        content: "[Tool call did not complete]",
+      })
+    }
+    pending.clear()
+  }
+
+  const pushToolResult = (part: LanguageModelV3ToolResultPart) => {
     const call = pending.get(part.toolCallId)
-    pending.delete(part.toolCallId)
-    const name = call?.name ?? part.toolName
-    const args = call?.args ?? "{}"
-    return { role: "tool", content: `[tool_call: ${name}(${args})]\n${toolResultText(part.output)}` }
+    const content = toolResultText(part.output)
+    if (call) {
+      pending.delete(part.toolCallId)
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        name: call.name,
+        content,
+      })
+      return
+    }
+    // Orphaned tool result without a matching assistant tool_call (e.g. after history truncation/compaction).
+    messages.push({
+      role: "user",
+      content: `[Tool result for ${part.toolName}]:\n${content}`,
+    })
   }
 
   for (const message of prompt) {
     if (message.role === "system") {
+      flushUnansweredCalls()
       messages.push({ role: "system", content: message.content })
       continue
     }
     if (message.role === "user") {
+      flushUnansweredCalls()
       messages.push({ role: "user", content: userContent(message.content) })
       continue
     }
     if (message.role === "assistant") {
+      flushUnansweredCalls()
       const texts: string[] = []
+      const toolCalls: OpenmiCloud.ChatToolCall[] = []
+      const inlineResults: LanguageModelV3ToolResultPart[] = []
       for (const part of message.content) {
-        if (part.type === "text") texts.push(part.text)
-        else if (part.type === "tool-call") {
-          pending.set(part.toolCallId, {
-            name: part.toolName,
-            args: typeof part.input === "string" ? part.input : JSON.stringify(part.input ?? {}),
+        if (part.type === "text") {
+          texts.push(part.text)
+        } else if (part.type === "tool-call") {
+          const id = part.toolCallId || `openmi_hist_call_${syntheticCallIndex++}`
+          const args = serializeToolArguments(part.input)
+          pending.set(id, { id, name: part.toolName })
+          toolCalls.push({
+            id,
+            type: "function",
+            function: { name: part.toolName, arguments: args },
           })
+        } else if (part.type === "tool-result") {
+          inlineResults.push(part)
         }
       }
-      if (texts.length > 0 && texts.join("").trim().length > 0) {
-        messages.push({ role: "assistant", content: texts.join("\n") })
+      const joined = texts.join("\n")
+      if (toolCalls.length > 0) {
+        messages.push({
+          role: "assistant",
+          content: joined.trim().length > 0 ? joined : null,
+          tool_calls: toolCalls,
+        })
+      } else if (joined.trim().length > 0) {
+        messages.push({ role: "assistant", content: joined })
       }
-      for (const part of message.content) {
-        if (part.type === "tool-result") messages.push(toolResultMessage(part))
+      for (const part of inlineResults) {
+        pushToolResult(part)
       }
       continue
     }
     if (message.role === "tool") {
       for (const part of message.content) {
-        if (part.type === "tool-result") messages.push(toolResultMessage(part))
+        if (part.type === "tool-result") pushToolResult(part)
       }
     }
   }
+  flushUnansweredCalls()
   return messages
 }
 
@@ -337,10 +605,9 @@ function userContent(parts: UserMessage["content"]): OpenmiCloud.ChatMessage["co
         hasImage = true
         converted.push({ type: "image_url", image_url: { url } })
       } else {
-        converted.push({
-          type: "text",
-          text: `[Attachment omitted: ${part.filename ?? part.mediaType} is not an inline image supported by Openmi Cloud]`,
-        })
+        const notice = `[Attachment omitted: ${part.filename ?? part.mediaType} is not an inline image supported by Openmi Cloud]`
+        texts.push(notice)
+        converted.push({ type: "text", text: notice })
       }
     }
   }

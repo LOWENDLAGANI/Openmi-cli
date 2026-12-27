@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { Global } from "@opencode/util/global"
+import { noTimeoutFetch } from "./no-timeout-fetch.js"
 
 /** Production Openmi Cloud backend (Supabase project). */
 export const DEFAULT_API_URL = "https://umjlmqeghfrfpduhkits.supabase.co"
@@ -248,6 +249,9 @@ export async function checkClientVersion(timeoutMs = 4_000): Promise<ClientVersi
     if (parsed && typeof parsed.allowed === "boolean") return parsed
   }
 
+  // If the primary request could not reach the server or already timed out, skip the fallback to avoid double latency.
+  if (!edgeResponse || signal.aborted) return undefined
+
   // 2. Fallback: public SQL RPC check_client_version
   const rpcResponse = await fetch(`${apiBaseUrl()}/rest/v1/rpc/check_client_version`, {
     method: "POST",
@@ -256,7 +260,7 @@ export async function checkClientVersion(timeoutMs = 4_000): Promise<ClientVersi
       accept: "application/json",
     }),
     body: JSON.stringify({ p_platform: platform, p_version: version }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal,
   }).catch(() => undefined)
 
   if (!rpcResponse?.ok) return undefined
@@ -880,9 +884,21 @@ export async function searchWeb(
   })
 }
 
+export interface ChatToolCall {
+  id: string
+  type: "function"
+  function: {
+    name: string
+    arguments: string
+  }
+}
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool"
-  content: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>
+  content: string | null | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>
+  tool_calls?: ChatToolCall[]
+  tool_call_id?: string
+  name?: string
 }
 
 export interface ChatTool {
@@ -899,15 +915,37 @@ export interface ChatRequest {
   tools?: ChatTool[]
 }
 
-export async function chat(request: ChatRequest, signal?: AbortSignal): Promise<Response> {
+export interface ChatOptions {
+  queueTicket?: string
+}
+
+export async function chat(request: ChatRequest, signal?: AbortSignal, options?: ChatOptions): Promise<Response> {
   const credentials = await requireCredentials()
-  return fetch(`${apiBaseUrl()}/functions/v1/chat`, {
-    method: "POST",
-    headers: headersWithAuth(credentials.access_token, {
-      "content-type": "application/json",
-      accept: "text/event-stream",
-    }),
-    body: JSON.stringify(request),
-    signal,
-  })
+  const payload = JSON.stringify(request)
+  const extra: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "text/event-stream",
+    ...(options?.queueTicket ? { "X-Openmi-Queue-Ticket": options.queueTicket } : {}),
+  }
+  const send = (token: string) =>
+    noTimeoutFetch(`${apiBaseUrl()}/functions/v1/chat`, {
+      method: "POST",
+      headers: headersWithAuth(token, extra),
+      body: payload,
+      signal,
+    })
+
+  const response = await send(credentials.access_token)
+  if (response.status !== 401 || !credentials.refresh_token) return response
+
+  const cloned = (await response.clone().json().catch(() => undefined)) as Record<string, unknown> | undefined
+  const code = typeof cloned?.error === "string" ? cloned.error : typeof cloned?.code === "string" ? cloned.code : ""
+  if (code === "upstream_error" || code === "byok_upstream_error") return response
+
+  try {
+    const refreshed = await refreshCredentials(credentials)
+    return await send(refreshed.access_token)
+  } catch {
+    return response
+  }
 }

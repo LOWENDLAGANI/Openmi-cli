@@ -166,7 +166,9 @@ Effect.gen(function* () {
     firstArg === "--help" ||
     firstArg === "-h" ||
     firstArg === "upgrade" ||
-    firstArg === "uninstall"
+    firstArg === "uninstall" ||
+    firstArg === "serve" ||
+    firstArg === "service"
   if (!skipVersionGate) {
     const versionStatus = yield* Effect.promise(() => OpenmiCloud.checkClientVersion())
     if (versionStatus && !versionStatus.allowed) {
