@@ -717,6 +717,64 @@ export async function trackFeature(feature: string, props: Record<string, unknow
   return trackEvent("feature_used", { ...props, feature: cleaned })
 }
 
+const NON_BUG_ERROR_PATTERNS = [
+  /\b(quota\s*(exhausted|exceeded|depleted|reached|limit|used|denied)|out of quota|no quota|insufficient\s*(quota|credits?|balance|coins?|tokens?|funds?)|not enough\s*(credits?|coins?|quota|balance)|daily\s*(token\s*)?limit|monthly\s*limit|usage\s*limit|token\s*limit|starter[_\s-]?quota|claim[_\s-]?starter|free\s*tier|paid[_\s-]?only|ultra[_\s-]?only|upgrade\s*(required|to\s+|your\s+plan)|plan\s*(required|limit)|pass\s*expired|subscription\s*expired|payment\s*required|http\s*402)\b/i,
+  /\b(rate[_\s-]?limit(?:ed|ing)?|too many requests|slow[_\s-]?down|queue[_\s-]?timeout|queue wait timed out|concurrency[_\s-]?limit|high traffic|try again in\s+\d|cooldown|http\s*429)\b/i,
+  /\b(not[_\s-]?signed[_\s-]?in|please sign in|sign in to|log in to|login\s*(required|denied|expired)|session\s*(has\s*)?expired|invalid\s*(login|credentials?|email|password|otp|code|token|voucher|discount)|wrong\s*password|incorrect\s*password|email not confirmed|already\s*(registered|exists)|account\s*(already|banned|suspended|disabled|locked)|user\s*banned|banned|suspended|unauthorized|forbidden|access\s*denied|admin access denied|passphrase|oauth[_\s-]?state[_\s-]?expired|data\s*consent|consent\s*required|accept[_\s-]?data[_\s-]?consent|version[_\s-]?outdated|update\s*required|minimum required version|outdated\s*(version|client|app|cli)|device\s*code\s*expired|authorization\s*denied|http\s*(401|403|426))\b/i,
+  /\b(aborted|aborterror|user\s*cancell?ed|cancell?ed\s*by\s*user|request\s*(was\s*)?aborted|rejected\s*by\s*user|permission\s*denied\s*by\s*user|nothing to undo|no assistant messages|leave shell mode|unknown command|doesn't support images|does not support images|enter a valid|enter a url|please enter|is required|required field|must be at least|voucher\s*expired|discount\s*expired|file\s*too\s*large|image\s*too\s*large|payload\s*too\s*large|http\s*413|no internet|offline|you are offline)\b/i,
+]
+
+const MAX_SESSION_ERROR_REPORTS = 3
+const reportedErrors = new Set<string>()
+
+export function isReportableBugError(message: string, context = ""): boolean {
+  const clean = message.trim()
+  if (clean.length < 3) return false
+  const combined = `${context} ${clean}`
+  return !NON_BUG_ERROR_PATTERNS.some((pattern) => pattern.test(combined))
+}
+
+export async function reportError(
+  message: string,
+  context = "cli",
+  options: { path?: string; platform?: "cli" | "desktop"; timeoutMs?: number } = {},
+): Promise<{ sent: boolean; notified: boolean }> {
+  const safeMessage = message.trim().slice(0, 500)
+  const safeContext = context.trim().slice(0, 96) || "cli"
+  if (!isReportableBugError(safeMessage, safeContext)) return { sent: false, notified: false }
+  if (isTelemetryDisabledByEnv()) return { sent: false, notified: false }
+  if (!(await isTelemetryEnabledInSettings())) return { sent: false, notified: false }
+
+  const key = safeMessage.toLowerCase()
+  if (reportedErrors.size >= MAX_SESSION_ERROR_REPORTS || reportedErrors.has(key)) {
+    return { sent: false, notified: false }
+  }
+  reportedErrors.add(key)
+
+  const platform = options.platform ?? (detectClientPlatform() === "desktop" ? "desktop" : "cli")
+  const version = clientAppVersion || process.env.OPENMI_VERSION?.trim() || ""
+
+  const response = await postJson({
+    path: "/functions/v1/track",
+    body: {
+      event: "error_report",
+      path: options.path ?? "",
+      props: {
+        platform,
+        message: safeMessage,
+        context: safeContext,
+        app_version: version.slice(0, 40),
+      },
+    },
+    timeoutMs: options.timeoutMs ?? 6_000,
+  }).catch(() => undefined)
+
+  if (!response?.ok) return { sent: false, notified: false }
+  const body = (await parseBody(response)) as { ok?: unknown; ignored?: unknown; notified?: unknown } | undefined
+  if (!body?.ok || body.ignored === true) return { sent: false, notified: false }
+  return { sent: true, notified: body.notified === true }
+}
+
 export async function logout(): Promise<{ remote: boolean }> {
   const credentials = await readCredentials()
   await clearCredentials()

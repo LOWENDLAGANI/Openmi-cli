@@ -6,6 +6,7 @@ import { useTerminalDimensions } from "../util/terminal-dimensions"
 import { SplitBorder } from "./border"
 import { TextAttributes } from "@opentui/core"
 import { errorMessage } from "../util/error"
+import { OpenmiCloud } from "@opencode/util/openmi-cloud"
 export type ToastOptions = {
   title?: string
   message: string
@@ -169,6 +170,23 @@ function init() {
   const toast = {
     show(options: ToastInput) {
       const toastOptions = { ...options, duration: options.duration ?? 5000 }
+      if (options.variant === "error") {
+        const fullMessage = options.title ? `${options.title}: ${options.message}` : options.message
+        void OpenmiCloud.reportError(fullMessage, "tui").then((result) => {
+          if (!result.sent) return
+          const notice: ToastOptions = {
+            variant: "info",
+            message: "Error reported automatically",
+            duration: 2500,
+          }
+          if (store.currentToast) {
+            setStore("queue", (queue) => [...queue, notice])
+            return
+          }
+          setStore("currentToast", notice)
+          start(notice.duration)
+        })
+      }
       if (store.currentToast && (paused || store.queue.length > 0)) {
         setStore("queue", (queue) => [...queue, toastOptions])
         return

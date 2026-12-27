@@ -5,8 +5,8 @@
 
 pub use opencode_ui::toast::{
     ActionMeta, ComposerClearance, DURATION, FailureNotice, ToastButton, ToastHost, dismiss,
-    dismiss_id, fail, fail_details, from_server, hotkey, key, plain, poll, retitle, say, show,
-    succeed, update_id, uploads_shown, view, visibility, waiting, write_title,
+    dismiss_id, hotkey, key, plain, poll, retitle, say, show, succeed, update_id, uploads_shown,
+    view, visibility, waiting, write_title,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use opencode_ui::toast::noted;
@@ -377,3 +377,49 @@ pub fn error(s: &mut App, e: &crate::errors::UserError) {
         },
     );
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn maybe_auto_report(message: &str, context: &str) -> bool {
+    crate::workspace::system::cloud_analytics::report_error(message, context)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn maybe_auto_report(_message: &str, _context: &str) -> bool {
+    false
+}
+
+/// Shows a failure toast and silently auto-reports unexpected bugs.
+pub fn fail(s: &mut App, title: impl Into<String>, description: impl Into<String>) {
+    let title = title.into();
+    let mut description = description.into();
+    let combined = if description.is_empty() { title.clone() } else { format!("{title}: {description}") };
+    if maybe_auto_report(&combined, "desktop") {
+        if description.is_empty() {
+            description = "Error reported automatically.".to_owned();
+        } else {
+            description.push_str(" · Reported");
+        }
+    }
+    opencode_ui::toast::fail(s, title, description);
+}
+
+/// Shows a structured failure toast and silently auto-reports unexpected bugs.
+pub fn fail_details(s: &mut App, notice: FailureNotice<'_>) -> u64 {
+    let combined = format!("{}: {} {}", notice.what, notice.why, notice.quote.unwrap_or_default());
+    if maybe_auto_report(&combined, "desktop") {
+        let next = match notice.next {
+            Some(existing) if !existing.is_empty() => format!("{existing} · Error reported automatically."),
+            _ => "Error reported automatically.".to_owned(),
+        };
+        let enriched = FailureNotice { next: Some(&next), ..notice };
+        return opencode_ui::toast::fail_details(s, enriched);
+    }
+    opencode_ui::toast::fail_details(s, notice)
+}
+
+/// Shows a server-originated error toast and silently auto-reports unexpected bugs.
+pub fn from_server(s: &mut App, e: String) {
+    let _ = maybe_auto_report(&e, "desktop server");
+    opencode_ui::toast::from_server(s, e);
+}
+

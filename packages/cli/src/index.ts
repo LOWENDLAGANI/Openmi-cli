@@ -230,10 +230,13 @@ Effect.gen(function* () {
   // desktop and `Service.ensure` only capture stderr from `serve --service`, so this is the only
   // channel through which a startup failure's reason reaches the user.
   Effect.tapCause((cause) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       if (Cause.hasInterruptsOnly(cause)) return
-      if (!getErrorReported(Cause.squash(cause))) return
-      process.stderr.write(Cause.pretty(cause) + "\n")
+      const pretty = Cause.pretty(cause)
+      if (getErrorReported(Cause.squash(cause))) {
+        process.stderr.write(pretty + "\n")
+      }
+      yield* Effect.promise(() => OpenmiCloud.reportError(pretty, "cli", { timeoutMs: 2_500 }))
     }),
   ),
   NodeRuntime.runMain({

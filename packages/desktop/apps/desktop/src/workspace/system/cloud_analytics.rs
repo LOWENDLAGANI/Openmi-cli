@@ -171,3 +171,183 @@ pub(crate) fn emit_app_open() {
             let _ = req.send(body.as_str());
         });
 }
+
+const NON_BUG_SUBSTRINGS: &[&str] = &[
+    "quota exhausted",
+    "quota exceeded",
+    "quota depleted",
+    "quota reached",
+    "quota limit",
+    "quota denied",
+    "out of quota",
+    "no quota",
+    "insufficient quota",
+    "insufficient credit",
+    "insufficient balance",
+    "insufficient coin",
+    "insufficient token",
+    "insufficient funds",
+    "not enough credit",
+    "not enough coin",
+    "not enough quota",
+    "daily limit",
+    "daily token limit",
+    "monthly limit",
+    "usage limit",
+    "token limit",
+    "starter quota",
+    "starter_quota",
+    "claim_starter",
+    "free tier",
+    "paid only",
+    "paid_only",
+    "ultra only",
+    "ultra_only",
+    "upgrade required",
+    "upgrade your plan",
+    "plan required",
+    "pass expired",
+    "subscription expired",
+    "payment required",
+    "http 402",
+    "rate limit",
+    "rate_limit",
+    "rate-limit",
+    "too many requests",
+    "slow down",
+    "slow_down",
+    "queue timeout",
+    "queue_timeout",
+    "queue wait timed out",
+    "concurrency limit",
+    "concurrency_limit",
+    "high traffic",
+    "cooldown",
+    "http 429",
+    "not signed in",
+    "not_signed_in",
+    "please sign in",
+    "login required",
+    "login denied",
+    "login expired",
+    "session expired",
+    "session has expired",
+    "invalid login",
+    "invalid credentials",
+    "invalid email",
+    "invalid password",
+    "invalid voucher",
+    "wrong password",
+    "incorrect password",
+    "email not confirmed",
+    "already registered",
+    "account banned",
+    "user banned",
+    "banned",
+    "suspended",
+    "unauthorized",
+    "forbidden",
+    "access denied",
+    "passphrase",
+    "oauth_state_expired",
+    "data consent",
+    "consent required",
+    "accept_data_consent",
+    "version outdated",
+    "version_outdated",
+    "update required",
+    "minimum required version",
+    "device code expired",
+    "authorization denied",
+    "http 401",
+    "http 403",
+    "http 426",
+    "aborted",
+    "aborterror",
+    "user cancelled",
+    "user canceled",
+    "cancelled by user",
+    "canceled by user",
+    "rejected by user",
+    "nothing to undo",
+    "no assistant messages",
+    "unknown command",
+    "file too large",
+    "image too large",
+    "payload too large",
+    "http 413",
+    "no internet",
+    "you are offline",
+];
+
+pub(crate) fn is_reportable_bug_error(message: &str, context: &str) -> bool {
+    let trimmed = message.trim();
+    if trimmed.len() < 3 {
+        return false;
+    }
+    let combined = format!("{context} {trimmed}").to_ascii_lowercase();
+    !NON_BUG_SUBSTRINGS.iter().any(|needle| combined.contains(needle))
+}
+
+const MAX_SESSION_ERROR_REPORTS: usize = 3;
+
+static REPORT_DEDUP: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+    std::sync::OnceLock::new();
+
+/// Silently sends a bug error report in the background when `message` looks like an unexpected
+/// bug/error rather than an intentional user/account/quota/rate-limit condition.
+/// Sends at most once per unique error message, capped per session.
+/// Returns `true` when a report was queued for sending.
+pub(crate) fn report_error(message: &str, context: &str) -> bool {
+    if telemetry_disabled() || !is_reportable_bug_error(message, context) {
+        return false;
+    }
+    let safe_message: String = message.trim().chars().take(500).collect();
+    let safe_context: String = context.trim().chars().take(96).collect();
+    let key = safe_message.to_ascii_lowercase();
+    {
+        let lock = REPORT_DEDUP.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+        let Ok(mut seen) = lock.lock() else {
+            return false;
+        };
+        if seen.len() >= MAX_SESSION_ERROR_REPORTS || !seen.insert(key) {
+            return false;
+        }
+    }
+
+    let _ = std::thread::Builder::new()
+        .name("openmi-error-report".into())
+        .spawn(move || {
+            let base = std::env::var("OPENMI_API_URL")
+                .ok()
+                .map(|s| s.trim().trim_end_matches('/').to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| DEFAULT_API_URL.to_owned());
+            let url = format!("{base}/functions/v1/track");
+            let payload = serde_json::json!({
+                "event": "error_report",
+                "path": "/desktop",
+                "props": {
+                    "platform": "desktop",
+                    "message": safe_message,
+                    "context": if safe_context.is_empty() { "desktop" } else { &safe_context },
+                    "app_version": env!("CARGO_PKG_VERSION"),
+                }
+            });
+            let Ok(body) = serde_json::to_string(&payload) else {
+                return;
+            };
+            let agent = net_trust::build_agent(
+                net_trust::with_external_buffers(net_trust::agent_config())
+                    .timeout_global(Some(Duration::from_secs(6)))
+                    .http_status_as_error(false)
+                    .build(),
+            );
+            let _ = agent
+                .post(&url)
+                .header("Content-Type", "application/json")
+                .send(body.as_str());
+        });
+    true
+}
+
