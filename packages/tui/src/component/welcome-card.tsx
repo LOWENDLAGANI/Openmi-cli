@@ -44,7 +44,7 @@ export function WelcomeCard(props: { width?: number }) {
 
   const modelSummary = createMemo(() => {
     const parsed = local.model.parsed()
-    if (!parsed.model) return "Openmi Cloud"
+    if (!parsed.model) return ""
     if (!parsed.provider) return parsed.model
     return `${parsed.model} · ${parsed.provider}`
   })

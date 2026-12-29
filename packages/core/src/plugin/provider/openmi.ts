@@ -15,20 +15,6 @@ const REFRESH_INTERVAL_MS = 5 * 60_000
 const WATCH_INTERVAL = "10 seconds"
 const CACHE_FILE = "models.json"
 
-// Used when Openmi Cloud is unreachable and no cached catalog exists. Mirrors the backend defaults.
-const FALLBACK_MODELS: OpenmiCloud.OpenmiModel[] = [
-  { id: "openmi-default", label: "Openmi Default", context_window: 128000, supports_vision: true },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", context_window: 128000, supports_vision: true },
-  { id: "openai/gpt-4o", label: "GPT-4o", context_window: 128000, supports_vision: true, paid_only: true },
-  {
-    id: "anthropic/claude-3.5-sonnet",
-    label: "Claude 3.5 Sonnet",
-    context_window: 200000,
-    supports_vision: true,
-    paid_only: true,
-  },
-]
-
 /**
  * Openmi Cloud provider: the only model provider the CLI ships.
  *
@@ -38,9 +24,9 @@ const FALLBACK_MODELS: OpenmiCloud.OpenmiModel[] = [
 export const OpenmiPlugin = define({
   id: "openmi.provider.cloud",
   effect: Effect.fn("OpenmiPlugin")(function* (ctx) {
-    const state = {
-      models: FALLBACK_MODELS.map(toModelInfo),
-      tiers: buildTierMap(FALLBACK_MODELS),
+    const state: { models: Model.Info[]; tiers: Map<string, string> } = {
+      models: [],
+      tiers: new Map(),
     }
 
     yield* ctx.provider.transform((editor) => {
@@ -175,11 +161,9 @@ async function loadCatalog(): Promise<OpenmiCloud.OpenmiModel[]> {
       return remote
     }
   } catch {
-    // Fall back to the cached catalog, then the bundled defaults.
+    // Fall back to the cached catalog if Openmi Cloud is unreachable.
   }
-  const cached = await readCache()
-  if (cached.length > 0) return cached
-  return FALLBACK_MODELS
+  return readCache()
 }
 
 async function readCache(): Promise<OpenmiCloud.OpenmiModel[]> {

@@ -666,7 +666,7 @@ impl Local {
 
     pub fn parsed(&self) -> (String, String, bool) {
         let Some(selection) = self.selection() else {
-            return ("Connect a provider".into(), "No provider selected".into(), false);
+            return (String::new(), String::new(), false);
         };
         let provider = self
             .provider(&selection.model.provider_id)
