@@ -722,20 +722,49 @@ export async function trackFeature(feature: string, props: Record<string, unknow
   return trackEvent("feature_used", { ...props, feature: cleaned })
 }
 
+const ALWAYS_REPORT_BUG_PATTERNS = [
+  /\bcontent\s+must\s+be\s+a\s+string\b/i,
+  /\bis\s+not\s+in\s+the\s+configured\s+model\s+catalog\b/i,
+  /\bupstream\s+provider\s+returned\s+an?\s+empty\s+response\b/i,
+]
+
 const NON_BUG_ERROR_PATTERNS = [
   /\b(quota\s*(exhausted|exceeded|depleted|reached|limit|used|denied)|out of quota|no quota|insufficient\s*(quota|credits?|balance|coins?|tokens?|funds?)|not enough\s*(credits?|coins?|quota|balance)|daily\s*(token\s*)?limit|monthly\s*limit|usage\s*limit|token\s*limit|starter[_\s-]?quota|claim[_\s-]?starter|free\s*tier|paid[_\s-]?only|ultra[_\s-]?only|upgrade\s*(required|to\s+|your\s+plan)|plan\s*(required|limit)|pass\s*expired|subscription\s*expired|payment\s*required|http\s*402)\b/i,
   /\b(rate[_\s-]?limit(?:ed|ing)?|too many requests|slow[_\s-]?down|queue[_\s-]?timeout|queue wait timed out|concurrency[_\s-]?limit|high traffic|try again in\s+\d|cooldown|http\s*429)\b/i,
   /\b(not[_\s-]?signed[_\s-]?in|please sign in|sign in to|log in to|login\s*(required|denied|expired)|session\s*(has\s*)?expired|invalid\s*(login|credentials?|email|password|otp|code|token|voucher|discount)|wrong\s*password|incorrect\s*password|email not confirmed|already\s*(registered|exists)|account\s*(already|banned|suspended|disabled|locked)|user\s*banned|banned|suspended|unauthorized|forbidden|access\s*denied|admin access denied|passphrase|oauth[_\s-]?state[_\s-]?expired|data\s*consent|consent\s*required|accept[_\s-]?data[_\s-]?consent|version[_\s-]?outdated|update\s*required|minimum required version|outdated\s*(version|client|app|cli)|device\s*code\s*expired|authorization\s*denied|http\s*(401|403|426))\b/i,
   /\b(aborted|aborterror|user\s*cancell?ed|cancell?ed\s*by\s*user|request\s*(was\s*)?aborted|rejected\s*by\s*user|permission\s*denied\s*by\s*user|nothing to undo|no assistant messages|leave shell mode|unknown command|doesn't support images|does not support images|enter a valid|enter a url|please enter|is required|required field|must be at least|voucher\s*expired|discount\s*expired|file\s*too\s*large|image\s*too\s*large|payload\s*too\s*large|http\s*413|no internet|offline|you are offline)\b/i,
+  // Auth cooldowns, input validation, duplicate account linking, and /verify code errors.
+  /\b(for security purposes,\s*you can only request this after|unable to validate email address(?::\s*invalid format)?|identity is already linked to another user|code is invalid,?\s*already used,?\s*or expired|base url must be a valid https url)\b/i,
+  // Third-party BYOK mistakes, upstream model unavailability, and Free API pool cooldowns.
+  /\b(?:byok|custom)\s+provider\b[\s\S]*?(?:(?:http\s*|status(?:\s+code)?\s*|\()(?:404|503)\b|\b(?:404\s+page\s+not\s+found|not\s+found|does\s+not\s+exist|is\s+not\s+recognized|model_unavailable|no\s+compatible\s+model\s+available|temporarily\s+unavailable)\b)/i,
+  /\b(?:404\s+page\s+not\s+found|model_unavailable|the\s+model\s+is\s+temporarily\s+unavailable|no\s+compatible\s+model\s+available|no\s+available\s+auto\s+model\s+responded|all\s+free\s+api\s+providers\s+are\s+on\s+a\s+(?:\d+-?minute\s+)?timeout)\b|\b(?:the\s+)?model\s+["'`]?[^\s"'`,:;]+["'`]?\s+(?:does\s+not\s+exist|is\s+not\s+recognized)\b/i,
+  // Transient DNS/offline network drops, GitHub update-check blips, and diagnostic test errors.
+  /\b(?:dns\s+error:\s*failed\s+to\s+lookup\s+address\s+information|no\s+address\s+associated\s+with\s+hostname|name\s+or\s+service\s+not\s+known|unable\s+to\s+resolve\s+host|failed\s+to\s+connect\s+to|error\s+reading\s+a\s+body\s+from\s+connection|software\s+caused\s+connection\s+abort|sockettimeoutexception|(?:connect|connection|read|write|request|network|socket)\s+timed?\s*out|github\s+releases(?:\s+is)?\s+temporarily\s+unavailable|download\s+server\s+temporarily\s+unavailable)\b/i,
+  /\bupdate\s+check\s+failed:[\s\S]*?(?:\b(?:503|504)\b|\btimed?\s*out\b|\btimeout\b|\bsoftware\s+caused\s+connection\s+abort\b|\btemporarily\s+unavailable\b)/i,
+  /\bdiagnostics\b[\s\S]*?\btest\s+error\b|\btest\s+error\b[\s\S]*?\bdiagnostics\b/i,
+]
+
+const NON_BUG_EXACT_MESSAGE_PATTERNS = [
+  /^(?:(?:update\s+check\s+failed:\s*)?timeout|timed\s+out)\.?$/i,
 ]
 
 const MAX_SESSION_ERROR_REPORTS = 3
 const reportedErrors = new Set<string>()
 
+function isDiagnosticOrTestMode(): boolean {
+  const env = process.env
+  if (env.NODE_ENV === "test" || env.BUN_ENV === "test" || env.VITEST || env.JEST_WORKER_ID) return true
+  const diagnostic = (env.OPENMI_DIAGNOSTIC ?? env.OPENMI_DIAGNOSTICS ?? "").trim().toLowerCase()
+  if (diagnostic === "1" || diagnostic === "true" || diagnostic === "yes" || diagnostic === "on") return true
+  return process.argv.some((arg) => arg === "--diagnostic" || arg === "--diagnostics")
+}
+
 export function isReportableBugError(message: string, context = ""): boolean {
   const clean = message.trim()
   if (clean.length < 3) return false
   const combined = `${context} ${clean}`
+  if (ALWAYS_REPORT_BUG_PATTERNS.some((pattern) => pattern.test(combined))) return true
+  if (NON_BUG_EXACT_MESSAGE_PATTERNS.some((pattern) => pattern.test(clean))) return false
   return !NON_BUG_ERROR_PATTERNS.some((pattern) => pattern.test(combined))
 }
 
@@ -747,6 +776,7 @@ export async function reportError(
   const safeMessage = message.trim().slice(0, 500)
   const safeContext = context.trim().slice(0, 96) || "cli"
   if (!isReportableBugError(safeMessage, safeContext)) return { sent: false, notified: false }
+  if (isDiagnosticOrTestMode()) return { sent: false, notified: false }
   if (isTelemetryDisabledByEnv()) return { sent: false, notified: false }
   if (!(await isTelemetryEnabledInSettings())) return { sent: false, notified: false }
 

@@ -6,8 +6,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const DEFAULT_API_URL: &str = "https://umjlmqeghfrfpduhkits.supabase.co";
 
 fn telemetry_disabled() -> bool {
-    if std::env::args().any(|a| a == "--fixture" || a == "--story" || a == "--headless") {
+    if std::env::args().any(|a| {
+        a == "--fixture"
+            || a == "--story"
+            || a == "--headless"
+            || a == "--diagnostic"
+            || a == "--diagnostics"
+    }) {
         return true;
+    }
+    if let Ok(v) =
+        std::env::var("OPENMI_DIAGNOSTIC").or_else(|_| std::env::var("OPENMI_DIAGNOSTICS"))
+    {
+        let s = v.trim();
+        if s == "1"
+            || s.eq_ignore_ascii_case("true")
+            || s.eq_ignore_ascii_case("yes")
+            || s.eq_ignore_ascii_case("on")
+        {
+            return true;
+        }
     }
     if let Ok(v) = std::env::var("OPENMI_TELEMETRY") {
         let s = v.trim();
@@ -172,6 +190,12 @@ pub(crate) fn emit_app_open() {
         });
 }
 
+const ALWAYS_REPORT_SUBSTRINGS: &[&str] = &[
+    "content must be a string",
+    "is not in the configured model catalog",
+    "upstream provider returned an empty response",
+];
+
 const NON_BUG_SUBSTRINGS: &[&str] = &[
     "quota exhausted",
     "quota exceeded",
@@ -278,6 +302,68 @@ const NON_BUG_SUBSTRINGS: &[&str] = &[
     "http 413",
     "no internet",
     "you are offline",
+    // Auth cooldowns, input validation, and account-linking rules.
+    "for security purposes, you can only request this after",
+    "unable to validate email address",
+    "identity is already linked to another user",
+    "code is invalid, already used, or expired",
+    "base url must be a valid https url",
+    // Upstream model unavailability and Free API pool cooldowns.
+    "404 page not found",
+    "model_unavailable",
+    "the model is temporarily unavailable",
+    "no compatible model available",
+    "no available auto model responded",
+    "all free api providers are on a 1-minute timeout",
+    "all free api providers are on a timeout",
+    // Transient DNS, network drops, and GitHub update blips.
+    "dns error: failed to lookup address information",
+    "no address associated with hostname",
+    "name or service not known",
+    "unable to resolve host",
+    "failed to connect to",
+    "error reading a body from connection",
+    "software caused connection abort",
+    "sockettimeoutexception",
+    "connect timed out",
+    "connection timed out",
+    "read timed out",
+    "write timed out",
+    "request timed out",
+    "network timed out",
+    "socket timed out",
+    "github releases temporarily unavailable",
+    "github releases is temporarily unavailable",
+    "download server temporarily unavailable",
+    "skipped viewtransition due to document being hidden",
+    "failed to fetch",
+    "networkerror when attempting to fetch resource",
+];
+
+const BYOK_NOISE_SUBSTRINGS: &[&str] = &[
+    "http 404",
+    "http 503",
+    "status 404",
+    "status 503",
+    "status code 404",
+    "status code 503",
+    "(404)",
+    "(503)",
+    "not found",
+    "does not exist",
+    "is not recognized",
+    "model_unavailable",
+    "no compatible model available",
+    "temporarily unavailable",
+];
+
+const UPDATE_CHECK_NOISE_SUBSTRINGS: &[&str] = &[
+    "503",
+    "504",
+    "timeout",
+    "timed out",
+    "software caused connection abort",
+    "temporarily unavailable",
 ];
 
 pub(crate) fn is_reportable_bug_error(message: &str, context: &str) -> bool {
@@ -285,8 +371,49 @@ pub(crate) fn is_reportable_bug_error(message: &str, context: &str) -> bool {
     if trimmed.len() < 3 {
         return false;
     }
+    let clean_lower = trimmed.to_ascii_lowercase();
     let combined = format!("{context} {trimmed}").to_ascii_lowercase();
-    !NON_BUG_SUBSTRINGS.iter().any(|needle| combined.contains(needle))
+    if ALWAYS_REPORT_SUBSTRINGS
+        .iter()
+        .any(|needle| combined.contains(needle))
+    {
+        return true;
+    }
+    if matches!(
+        clean_lower.trim_end_matches('.'),
+        "timeout" | "timed out" | "update check failed: timeout" | "load failed" | "typeerror: load failed"
+    ) {
+        return false;
+    }
+    if NON_BUG_SUBSTRINGS
+        .iter()
+        .any(|needle| combined.contains(needle))
+    {
+        return false;
+    }
+    if (combined.contains("byok provider") || combined.contains("custom provider"))
+        && BYOK_NOISE_SUBSTRINGS
+            .iter()
+            .any(|needle| combined.contains(needle))
+    {
+        return false;
+    }
+    if combined.contains("model ")
+        && (combined.contains("does not exist") || combined.contains("is not recognized"))
+    {
+        return false;
+    }
+    if combined.contains("update check failed:")
+        && UPDATE_CHECK_NOISE_SUBSTRINGS
+            .iter()
+            .any(|needle| combined.contains(needle))
+    {
+        return false;
+    }
+    if combined.contains("diagnostics") && combined.contains("test error") {
+        return false;
+    }
+    true
 }
 
 const MAX_SESSION_ERROR_REPORTS: usize = 3;
