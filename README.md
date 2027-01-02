@@ -3,7 +3,7 @@
     <img src="https://www.openmi.space/logo.svg" alt="Openmi logo" width="96">
   </a>
 </p>
-<h1 align="center">Openmi CLI</h1>
+<h1 align="center">Openmi CLI  - NOT RELEASED YET</h1>
 <p align="center"><strong>Openmi — Making for everyone.</strong> Your AI coding agent in the terminal, powered by Openmi Cloud.</p>
 
 ---
